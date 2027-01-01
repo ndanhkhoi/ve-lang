@@ -161,10 +161,13 @@ h1 img { display: block; width: 300px; margin: -14px 0 -8px -8px; filter: drop-s
 #name { flex: 1; min-width: 0; min-height: 46px; padding: 0 14px; color: var(--ink); background: #fbf0d4; border: 3px solid #8a6330; border-radius: 8px; box-shadow: inset 0 2px 4px rgb(70 42 10 / .35); user-select: text; -webkit-user-select: text; }
 #warning { font-size: 14px; min-height: 1.4em; }
 #failed { max-width: 30em; }
-.credit { position: absolute; left: 48px; bottom: 12px; right: 14px; font-size: 12px; opacity: .85; }
+.credit { position: absolute; left: 48px; bottom: 8px; right: 14px; font-size: 12px; }
+.credit summary { width: max-content; padding: 8px 2px; cursor: pointer; list-style: none; opacity: .8; text-decoration: underline; text-underline-offset: 3px; }
+.credit summary::-webkit-details-marker { display: none; }
+.credit p { position: absolute; bottom: 100%; margin: 0; padding: 8px 12px; color: #3d2810; background: rgb(255 246 222 / .95); border-radius: 10px; }
 #story { position: fixed; inset: 0; overflow: hidden; background: linear-gradient(#bfe0e6, #f6e6bd 62%, #e6cf95); opacity: 0; pointer-events: none; transition: opacity .6s; }
 #story.on { opacity: 1; pointer-events: auto; }
-#story img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .9s; }
+#story img { filter: saturate(1.18) brightness(1.05); position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .9s; }
 #story img.on { opacity: 1; animation: drift 9s ease-out forwards; }
 #story p { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); translate: -50% 0; width: max-content; max-width: min(34em, 86vw); margin: 0; padding: 12px 26px; text-align: center; text-wrap: balance; font-size: 20px; line-height: 1.4; color: #3d2810; background: rgb(255 246 222 / .93); border: 2px solid #9a6a34; border-radius: 14px; box-shadow: 0 4px 16px rgb(60 36 8 / .28); }
 @keyframes drift { from { scale: 1.07; } to { scale: 1; } }

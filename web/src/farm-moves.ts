@@ -137,6 +137,22 @@ export class FarmPoser {
     }
   }
 
+  /** One hand on a rail at `grip` (in the world), the other arm held out, knees soft and back a little bent. */
+  balance(grip: Vector3, right: boolean, amount: number): void {
+    const { bones, root } = this;
+    root.updateWorldMatrix(true, true);
+    const facing = root.getWorldQuaternion(new Quaternion());
+    const direction = (v: Vector3) => v.clone().applyQuaternion(facing);
+    const before = BONES.map((name) => bones[name].quaternion.clone());
+    const side = direction(V(1, 0, 0));
+    for (const [name, lean] of [['Spine', 0.1], ['Spine1', 0.1], ['Neck', 0.12], ['Head', 0.1]] as const) this.turn(bones[name], new Quaternion().setFromAxisAngle(side, lean));
+    const [near, far, x] = right ? (['Right', 'Left', 1] as const) : (['Left', 'Right', -1] as const);
+    this.reach(bones[`${near}Arm`], bones[`${near}ForeArm`], bones[`${near}Hand`], grip, direction(V(-0.7 * x, -0.5, -0.5)));
+    const sway = 0.06 * Math.sin(this.where(bones.Hips).x * 5);
+    this.reach(bones[`${far}Arm`], bones[`${far}ForeArm`], bones[`${far}Hand`], root.localToWorld(V(0.56 * x, 1.02 + sway, 0.12)), direction(V(0.3 * x, -0.9, -0.3)));
+    BONES.forEach((name, i) => bones[name].quaternion.copy(before[i].slerp(bones[name].quaternion.clone(), amount)));
+  }
+
   /** Sits on something `seat` metres above the ground under the root, feet flat; `hands` rests them on the knees. */
   sit(seat: number, hands: boolean): void {
     const { bones, root } = this;

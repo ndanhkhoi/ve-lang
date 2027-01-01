@@ -23,7 +23,7 @@ export function walkThrough(x: number, z: number, delta: number): void {
   const [now, trail] = touch.walkers.value;
   if (now.x > 900) trail.set(x, z);
   now.set(x, z);
-  trail.lerp(now, 1 - Math.exp(-2.6 * delta));
+  trail.lerp(now, 1 - Math.exp(-1.7 * delta));
 }
 
 /** Pushes leaves out of the walker's way. Runs after `transformed` has its sway; `stand` is where the plant stands. */
@@ -34,8 +34,8 @@ if (here.y < 1.7) {
   vec3 shove = vec3(0.0);
   for (int i = 0; i < 2; i++) {
     vec2 away = here.xz - walkers[i];
-    float close = (1.0 - smoothstep(0.1, 0.62, length(away))) * (i == 0 ? 1.0 : 0.6);
-    shove += vec3(normalize(away + 0.001) * close * 0.24, close * -0.22).xzy;
+    float close = (1.0 - smoothstep(0.12, 0.85, length(away))) * (i == 0 ? 1.0 : 0.75);
+    shove += vec3(normalize(away + 0.001) * close * 0.4, close * -0.34).xzy;
   }
   shove.y *= max(position.y, 0.0);
   shove.xz *= min(swingHeight, 0.8) * 1.3;
@@ -84,6 +84,6 @@ vec2 dropSlope(vec2 p) {
   vec2 away = p - (cell + 0.25 + 0.5 * chance.xy) * 0.42;
   float d = length(away);
   float crest = d - age * 0.2;
-  return away / (d + 0.01) * sin(crest * 70.0) * exp(-crest * crest * 900.0) * (1.0 - age);
+  return away / (d + 0.01) * sin(crest * 60.0) * exp(-crest * crest * 620.0) * (1.0 - age) * 1.7;
 }
 `;

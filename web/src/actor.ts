@@ -1,4 +1,4 @@
-import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2 } from 'three';
+import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2, Vector3 } from 'three';
 import { share } from './look';
 import { clearView } from './materials';
 import { FarmPoser, type Job } from './farm-moves';
@@ -20,6 +20,10 @@ export class Actor {
   /** Who this person looks at when they come near. */
   watching: Object3D | null = null;
   private interest = 0;
+  /** The rail this person holds while balancing, and with which hand. */
+  rail: { at: Vector3; right: boolean } | null = null;
+  private gripped = { at: new Vector3(), right: true };
+  private hold = 0;
   /** Height of the seat when this person is sitting. */
   seat: number | null = null;
   /** How far the eyes are closed and the mouth is open. */
@@ -161,6 +165,9 @@ export class Actor {
     const open = this.talking ? 0.5 + 0.5 * Math.sin(this.gait.time * 13) * Math.sin(this.gait.time * 5.3 + 1) : 0;
     this.face.value.set(t <= 0 ? 0 : t < 0.09 ? t / 0.09 : Math.max(0, 1 - (t - 0.09) / 0.15), this.face.value.y + (open - this.face.value.y) * (1 - Math.exp(-18 * delta)));
     if (this.seat !== null) this.poser.sit(this.seat, this.move === null);
+    if (this.rail) Object.assign(this.gripped, this.rail);
+    this.hold += ((this.rail ? 1 : 0) - this.hold) * (1 - Math.exp(-7 * delta));
+    if (this.hold > 0.02) this.poser.balance(this.gripped.at, this.gripped.right, this.hold);
     if (this.watching) {
       const eyes = this.watching.position.clone();
       const near = eyes.distanceTo(this.root.position);

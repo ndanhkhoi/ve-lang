@@ -274,7 +274,9 @@ export class World {
     for (let i = 0; i < at.count; i++) {
       const x = at.getX(i);
       const z = at.getZ(i);
-      const rim = smoothstep(0.78, 0.6, Math.max(Math.abs(x), Math.abs(z)));
+      // The hoe never leaves a ruler's edge: rounded corners, and a rim that runs in and out.
+      const out = (Math.abs(x) ** 5 + Math.abs(z) ** 5) ** 0.2 + 0.035 * Math.sin(x * 9 + z * 3) + 0.03 * Math.sin(z * 13 - x * 5) + 0.02 * Math.sin((x - z) * 23);
+      const rim = smoothstep(0.79, 0.6, out);
       at.setXYZ(i, x, rim * (0.085 + 0.035 * Math.cos((x / 1.5) * Math.PI * 6) + r(-0.012, 0.012)) - 0.02, z);
     }
     heap.computeVertexNormals();
@@ -447,7 +449,7 @@ export class World {
     ]);
     grove('banana', 3.9, [...bank(70, 1.5, 7, [0.85, 1.3]), ...behind(36, 27.4, 31, [0.85, 1.3])]);
     const clumps: Spot[] = [
-      { x: -27.3, z: 20.9, scale: 1.1 }, { x: -11.2, z: 25.6, scale: 1.2 }, { x: 13.4, z: 25.9, scale: 1.15 }, { x: 28.2, z: 22, scale: 1.1 }, { x: 29.8, z: 9.4, scale: 1.2 }, { x: 18.9, z: 5, scale: 1 }, { x: 9.1, z: 3.1, scale: 0.95 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
+      { x: -27.3, z: 20.9, scale: 1.1 }, { x: -11.2, z: 25.6, scale: 1.2 }, { x: 13.4, z: 25.9, scale: 1.15 }, { x: 30.6, z: 21.8, scale: 1.1 }, { x: 29.8, z: 9.4, scale: 1.2 }, { x: 18.9, z: 5, scale: 1 }, { x: 9.1, z: 3.1, scale: 0.95 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
     ];
     const clump = bananaPlant(6);
     this.scatter(clump.trunk, wood, clumps);
@@ -646,6 +648,7 @@ export class World {
     put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
     put('stall', STALLS.map((p, i) => ({ ...p, turn: (i - 1) * 0.06 })));
     put('tin-house', [{ x: NEIGHBOURS.tin.x, z: NEIGHBOURS.tin.z, y: 0, turn: Math.PI / 2 }]);
+    put('pots', [{ x: NEIGHBOURS.thatch.x - 2.5, z: NEIGHBOURS.thatch.z - 3.2, turn: Math.PI / 2 }, { x: 8.55, z: 10.35, turn: 0.3 }]);
     // Nhà sàn: its front posts stand in the river.
     put('stilt-house', [{ x: NEIGHBOURS.river.x, z: NEIGHBOURS.river.z, y: WATER_LEVEL - 0.92, turn: 0 }]);
     put('d-bong-giay', [{ x: NEIGHBOURS.tin.x + 2.9, z: NEIGHBOURS.tin.z - 4, scale: 0.8, turn: 1 }, { x: NEIGHBOURS.tin.x + 3.1, z: NEIGHBOURS.tin.z - 2.5, scale: 0.62, turn: 3 }]);

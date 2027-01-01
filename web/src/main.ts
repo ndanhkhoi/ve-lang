@@ -17,7 +17,7 @@ import { Contacts } from './contact';
 import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
-import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, SELLERS, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
+import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, hidden, LOG_BRIDGE, logHeight, PLOTS, type Point, SELLERS, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
 import { nature, setLook } from './look';
 import { clock } from './clock';
 import { halvePictures, thinNear } from './materials';
@@ -625,8 +625,12 @@ class Game {
     } else {
       // Left alone for a while, people shift their weight, look about and stretch.
       this.still = free ? this.still + delta : 0;
-      player.walk(this.still < 7 ? 'standing_idle' : Math.floor(this.still / 9) % 3 === 0 ? 'happy_idle' : Math.floor(this.still / 9) % 3 === 1 ? 'bored_idle' : 'breathing_idle');
+      player.walk(this.still < 3.5 ? 'standing_idle' : Math.floor(this.still / 9) % 3 === 0 ? 'happy_idle' : Math.floor(this.still / 9) % 3 === 1 ? 'bored_idle' : 'breathing_idle');
     }
+    // On the log one hand slides along the rail, the other keeps the balance.
+    const east = Math.sin(this.facing) > 0;
+    const held = this.at.x + (east ? 0.24 : -0.24);
+    player.rail = balancing(this.at) ? { at: new Vector3(held, logHeight(held) + 0.97, LOG_BRIDGE.z + 0.33), right: east } : null;
     player.turnTo(this.facing, 1 - Math.exp(-13 * delta));
     this.remark -= delta;
     const ground = floorHeight(this.at);
@@ -651,7 +655,7 @@ class Game {
     const { pitch } = this.orbit;
     for (let d = 0.8; d < wish; d += 0.25) {
       const p = { x: this.focus.x + Math.sin(yaw) * Math.cos(pitch) * d, z: this.focus.z + Math.cos(yaw) * Math.cos(pitch) * d };
-      if (this.focus.y + Math.sin(pitch) * d < 4.6 && inHouse(p)) return Math.max(d - 0.3, 0.9);
+      if (hidden(p, this.focus.y + Math.sin(pitch) * d, this.focus)) return Math.max(d - 0.3, 0.9);
     }
     return wish;
   }
@@ -749,6 +753,7 @@ class Game {
     this.splashes.update(delta);
     this.world.update(delta, this.state.hour, this.sky.dark);
     this.sound.engine(this.world.passing.engine);
+    this.guide.dim = 1 - 0.6 * this.sky.dark;
     this.guide.update(delta, this.at, this.playing && this.guiding && !this.hud.busy && !this.busy && !this.work ? this.goal() : null);
     this.contacts.update();
     this.animals.update(delta, this.at, this.sky.dark > 0.6);

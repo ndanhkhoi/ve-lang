@@ -6,7 +6,7 @@ export class Contacts {
   private mesh: InstancedMesh;
   private fixed: number;
 
-  constructor(scene: Scene, things: (Point & { r: number })[], private people: Record<string, { root: { position: Vector3 } }>) {
+  constructor(scene: Scene, things: (Point & { r: number })[], private people: Record<string, { root: { position: Vector3; visible: boolean } }>) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 64;
     const pen = canvas.getContext('2d')!;
@@ -31,7 +31,7 @@ export class Contacts {
   }
 
   update(): void {
-    Object.values(this.people).forEach(({ root }, i) => this.put(this.fixed + i, root.position, 0.8));
+    Object.values(this.people).forEach(({ root }, i) => this.put(this.fixed + i, root.position, root.visible ? 0.8 : 0));
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

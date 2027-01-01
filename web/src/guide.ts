@@ -113,6 +113,8 @@ export class Guide {
   private pointer: Sprite;
   private way: Point[] = [];
   private stale = 0;
+  /** How bright the arrows are; they calm down after dark. */
+  set dim(amount: number) { (this.arrows.material as MeshBasicMaterial).opacity = this.pointer.material.opacity = amount; }
 
   constructor(scene: Scene) {
     const look = { transparent: true, depthWrite: false, fog: false, toneMapped: false };

@@ -89,7 +89,7 @@ export const BUFFALO = { x: 29.4, z: 13.2, turn: 2.5 };
 export const COOP: Point = { x: 16.4, z: 22.4 };
 export const POLES: Point[] = [-67.5, -54, -40.5, -27, -13.5, 0, 13.5, 27, 40.5, 54, 67.5].map((x) => ({ x, z: 19.3 }));
 /** The hibiscus hedge that lines the lane, with a gap at every gate. Its stems hold people back; only the outer twigs give way. */
-export const HEDGE: Point[] = Array.from({ length: 72 }, (_, i) => ({ x: -29 + i * 0.82, z: 19.9 })).concat(Array.from({ length: 22 }, (_, i) => ({ x: -9.2 + i * 0.86, z: 16.45 })))
+export const HEDGE: Point[] = Array.from({ length: 72 }, (_, i) => ({ x: -29 + i * 0.82, z: 20.05 })).concat(Array.from({ length: 22 }, (_, i) => ({ x: -9.2 + i * 0.86, z: 15.95 })))
   .filter((p) => [0, -22, 23.6, -4.6].every((gate) => Math.abs(p.x - gate) > 1.7));
 /** The clothes line by the landing and the luffa trellis by the bridge. */
 export const CLOTHES: Point = { x: -7.7, z: 6.5 };
@@ -127,7 +127,7 @@ const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
   ...JARS.map((p) => ({ ...p, r: 0.4 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
   ...[-1.25, 1.25].map((d) => ({ x: CLOTHES.x, z: CLOTHES.z + d, r: 0.25 })), { ...CLOTHES, r: 0.45 }, ...[[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]].map(([dx, dz]) => ({ x: TRELLIS.x + dx, z: TRELLIS.z + dz, r: 0.22 })),
-  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.5 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
+  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.72 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
   ...(['ma', 'ba', 'ti', 'bac-ba'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
 ];
 
@@ -249,5 +249,9 @@ export function walk(from: Point, dx: number, dz: number): Point {
 
 /** True where the walls of the house would fill the camera's view. */
 export const inHouse = (p: Point) => WALLS.some((b) => inside(b, p, -0.35));
+/** Roofs reach out past their walls, above head height. */
+const EAVES: Box[] = [box(HOUSE.x0 - 1, HOUSE.x1 + 1, HOUSE.z0 - 1, PORCH.z1 + 0.8), ...WALLS.slice(1).map((b) => box(b.x0 - 1, b.x1 + 1, b.z0 - 1, b.z1 + 1)), ...STALLS.map((p) => box(p.x - 2, p.x + 2, p.z - 1.7, p.z + 1.7))];
+/** True where a wall or a roof would stand between a camera at `p`, `y` high, and somebody at `from`. */
+export const hidden = (p: Point, y: number, from: Point) => y < 4.6 && (inHouse(p) || (y > 2 && EAVES.some((b) => inside(b, p) && !inside(b, from))));
 /** Under the thatch a camera has to stay low. */
 export const underRoof = (p: Point) => inside({ ...PORCH, z0: HOUSE.z0 }, p, -0.9);
