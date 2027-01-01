@@ -59,8 +59,15 @@ export class Hud {
     mute.addEventListener('click', () => label(this.on.mute()));
     $('#bag-open').addEventListener('click', () => on.bag());
     $('#talk').addEventListener('click', () => this.advance());
-    for (const id of ['#board-list', '#bar']) $(id).addEventListener('scroll', () => this.fade(id), { passive: true });
+    for (const id of ['#board-list', '#bar']) $(id).addEventListener('scroll', () => { this.fade(id); this.label(); }, { passive: true });
     for (const close of document.querySelectorAll('.close')) close.addEventListener('click', () => this.close());
+  }
+
+  /** The name stands right over the thing it names. */
+  private label(): void {
+    const slot = $('#bar [aria-checked=true]') as HTMLElement | null;
+    const name = $('#held');
+    if (slot) name.style.translate = `${Math.max(0, slot.offsetLeft - $('#bar').scrollLeft + slot.offsetWidth / 2 - name.offsetWidth / 2)}px 0`;
   }
 
   /** Shows that a list goes on past its edge. */
@@ -143,6 +150,7 @@ export class Hud {
     }
     this.fade('#bar');
     $('#held').textContent = `${isCrop(held) ? 'Giống ' : ''}${isCrop(held) ? itemName(held).toLowerCase() : itemName(held)}`;
+    this.label();
   }
 
   /** The big button: what it would do here, or why not. */
@@ -267,7 +275,7 @@ export class Hud {
     });
     const buy = (key: string, cost: number, action: () => void, owned?: number) => [
       owned !== undefined && h('small', { className: 'owned' }, `Có ${owned}`),
-      h('button', { className: 'wood green', key, disabled: state.money < cost, onclick: action }, price(cost)),
+      h('button', { className: 'wood green', key, disabled: state.money < cost, onclick: action }, 'Mua', price(cost)),
     ];
     this.board('Ghe bác Ba', state, tabs, this.shopCards(state, on, buy), [h('img', { src: 'portraits/bac-ba.webp', alt: '' }), h('p', {}, line)], true);
   }
@@ -365,7 +373,8 @@ export class Hud {
     const foot: Children = [];
     if (this.chosen) {
       const { id, seed } = this.chosen;
-      foot.push(picture(seed ? `giong-${id}` : id), h('p', {}, h('b', {}, `${seed ? 'Giống ' : ''}${seed ? itemName(id).toLowerCase() : itemName(id)}`), itemNote(id, seed)));
+      const asked = !seed && state.request?.want === id ? `${SPEAKER[state.request.from]} đang nhờ món này.` : '';
+      foot.push(picture(seed ? `giong-${id}` : id), h('p', {}, h('b', {}, `${seed ? 'Giống ' : ''}${seed ? itemName(id).toLowerCase() : itemName(id)}`), itemNote(id, seed)), asked && h('p', { className: 'asked' }, asked));
       if (!isCrop(id) && GOODS[id].energy) {
         const full = state.energy >= state.maxEnergy;
         foot.push(h('button', { className: 'wood green', key: 'use', disabled: full, onclick: () => this.on.eat(id) }, full ? 'Đang no' : 'Ăn uống'));
