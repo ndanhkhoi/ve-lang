@@ -137,10 +137,10 @@ export function foliagePicture(pixels: number): HTMLCanvasElement {
 function foliage(shape: Shape, normals: Vector3[], center: Vector3, size: Vector3, cards: number, r: ReturnType<typeof random>) {
   for (let i = 0; i < cards; i++) {
     const out = V(r(-1, 1), r(-0.8, 1), r(-1, 1)).normalize();
-    const at = center.clone().add(out.clone().multiply(size).multiplyScalar(r(0.55, 0.95)));
-    const a = V(r(-1, 1), r(-1, 1), r(-1, 1)).cross(out).normalize().multiplyScalar(size.x * r(0.45, 0.65));
+    const at = center.clone().add(out.clone().multiply(size).multiplyScalar(r(0.5, 1.2)));
+    const a = V(r(-1, 1), r(-1, 1), r(-1, 1)).cross(out).normalize().multiplyScalar(size.x * r(0.42, 0.7));
     const b = a.clone().cross(out).normalize().multiplyScalar(a.length());
-    const shade = new Color().setScalar(0.5 + 0.5 * (out.y * 0.5 + 0.5));
+    const shade = new Color().setScalar((0.34 + 0.6 * (out.y * 0.5 + 0.5)) * r(0.82, 1.1));
     shape.quad([at.clone().sub(a).sub(b), at.clone().add(a).sub(b), at.clone().add(a).add(b), at.clone().sub(a).add(b)], [[0, 0], [1, 0], [1, 1], [0, 1]], shade);
     for (let k = 0; k < 4; k++) normals.push(out.clone().setY(out.y + 0.35).normalize());
   }
@@ -154,12 +154,12 @@ export function fruitTree(seed: number): { trunk: BufferGeometry; crown: BufferG
   const normals: Vector3[] = [];
   const wood = () => hex('#7d7264');
   trunk.tube([V(0, -0.3, 0), V(0.05, 1, 0.03), V(0, 2, 0.1)], (t) => 0.2 - 0.06 * t, wood, 7, 2);
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 15; i++) {
     const a = i * 2.4;
-    const d = i === 0 ? 0 : r(0.9, 1.7);
-    const center = V(Math.sin(a) * d, r(2.5, 4.4) - d * 0.35, Math.cos(a) * d);
+    const d = i === 0 ? 0 : r(0.6, 2);
+    const center = V(Math.sin(a) * d, r(2.1, 5) - d * 0.45, Math.cos(a) * d);
     trunk.tube([V(0, 1.9, 0.1), center], (t) => 0.09 - 0.06 * t, wood, 4);
-    foliage(crown, normals, center, V(1, 0.85, 1).multiplyScalar(r(0.9, 1.25)), 20, r);
+    foliage(crown, normals, center, V(1, 0.7, 1).multiplyScalar(r(0.6, 1.05)), 12, r);
   }
   return { trunk: trunk.build(), crown: crown.build(normals) };
 }
@@ -169,7 +169,7 @@ export function bush(seed: number): BufferGeometry {
   const r = random(seed);
   const shape = new Shape();
   const normals: Vector3[] = [];
-  for (let i = 0; i < 4; i++) foliage(shape, normals, V(r(-1, 1), r(0.5, 1), r(-1, 1)), V(1.1, 0.9, 1.1), 13, r);
+  for (let i = 0; i < 7; i++) foliage(shape, normals, V(r(-1.5, 1.5), r(0.1, 1.2), r(-1.1, 1.1)), V(1, 0.8, 1).multiplyScalar(r(0.5, 0.95)), 8, r);
   return shape.build(normals);
 }
 

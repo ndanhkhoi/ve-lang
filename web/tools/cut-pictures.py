@@ -91,8 +91,8 @@ def interface():
     if os.path.exists(brand("icon")):
         icon = Image.open(brand("icon")).convert("RGB")
         for size in (180, 192, 512):
-            icon.resize((size, size), Image.LANCZOS).save(os.path.join(ROOT, "web/public", f"icon-{size}.png"))
-        icon.resize((512, 512), Image.LANCZOS).save(os.path.join(ROOT, "web/public/icon-maskable.png"))
+            icon.resize((size, size), Image.LANCZOS).quantize(200).save(os.path.join(ROOT, "web/public", f"icon-{size}.png"))
+        icon.resize((512, 512), Image.LANCZOS).quantize(200).save(os.path.join(ROOT, "web/public/icon-maskable.png"))
     people = os.path.join(ROOT, "web/public/portraits")
     os.makedirs(people, exist_ok=True)
     for file in sorted(os.listdir(source("portraits")[:-4])) if os.path.isdir(source("portraits")[:-4]) else []:

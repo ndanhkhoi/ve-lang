@@ -1,6 +1,6 @@
 import './style.css';
 import {
-  ACESFilmicToneMapping, type AnimationClip, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HemisphereLight, LinearFilter, LoadingManager, PCFShadowMap, PerspectiveCamera,
+  type AnimationClip, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HemisphereLight, LinearFilter, LoadingManager, PCFShadowMap, PerspectiveCamera,
   PMREMGenerator, Scene, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -14,6 +14,7 @@ import { actionPicture, Hud } from './hud';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
 import { floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, walk } from './layout';
+import { setLook } from './look';
 import { clock, halvePictures } from './materials';
 import { Sky } from './sky';
 import { Sound } from './sound';
@@ -460,7 +461,7 @@ class Game {
   }
 }
 
-const SUN = new Vector3(0.62, 0.72, 0.42).normalize();
+const SUN = new Vector3(-0.7, 0.52, 0.5).normalize();
 
 async function boot(): Promise<void> {
   feelNative();
@@ -486,8 +487,8 @@ async function boot(): Promise<void> {
     return fail('Máy này không mở được đồ họa 3D. Bạn thử trình duyệt khác, hoặc bật tăng tốc phần cứng giúp nghen.');
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio, light ? [1.3, 1, 0.75][ease] : 2));
-  renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.9;
+  setLook(renderer, SUN);
+  renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = ease < 2;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = !light;
@@ -525,7 +526,7 @@ async function boot(): Promise<void> {
     maker.dispose();
   });
   scene.environmentIntensity = 1.05;
-  const sun = new DirectionalLight('#ffe9c4', 3.3);
+  const sun = new DirectionalLight();
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(light ? 1024 : 2560);
   Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 80 });

@@ -124,9 +124,11 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 far = texture2D(map, vMapUv * 0.17).rgb;
         vec3 grass = texture2D(map, vMapUv).rgb * vec3(0.66, 0.92, 0.5) * (0.6 + 1.5 * far.g);
-        vec3 yard = texture2D(yardMap, vMapUv * 1.1).rgb * vec3(1.0, 1.04, 1.05) * (0.8 + 0.9 * far.r);
+        // Delta soil is grey-brown silt; the scan is redder and speckled with weeds, so most of its colour is replaced.
+        vec3 scan = texture2D(yardMap, vMapUv * 1.1, 0.8).rgb;
+        vec3 yard = mix(scan, dot(scan, vec3(0.45, 0.45, 0.1)) * vec3(1.42, 1.14, 0.8), 0.78) * (0.82 + 0.7 * far.r);
         vec3 mud = texture2D(mudMap, vMapUv * 1.2).rgb * 0.62;
-        float patchy = (far.r - 0.3) * 0.9;
+        float patchy = (far.r - 0.3) * 0.45;
         float yardPart = smoothstep(0.3, 0.7, vGround.x + patchy * step(0.01, vGround.x));
         float mudPart = smoothstep(0.25, 0.75, vGround.y);
         diffuseColor.rgb *= mix(mix(grass, yard, yardPart), mud, mudPart);`)
@@ -147,11 +149,15 @@ export function waterMaterial(ripples: Texture): MeshStandardMaterial {
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.time = clock;
+    // Near the horizon the canal mirrors the trees on the far bank, which the sky picture knows nothing about.
+    const mirror = /* glsl */ `#include <lights_fragment_end>
+      vec3 bounced = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+      reflectedLight.indirectSpecular *= mix(vec3(0.16, 0.21, 0.1), vec3(0.92, 0.96, 0.98), smoothstep(0.1, 0.42, bounced.y));`;
     // Three readings at sizes that never line up hide the repeats; far away the ripples flatten out.
     shader.fragmentShader = `uniform float time;\n${shader.fragmentShader}`.replace('#include <normal_fragment_maps>',
       ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz',
         `mix((texture2D(normalMap, vNormalMapUv + time * vec2(0.008, 0.013)).xyz + texture2D(normalMap, vNormalMapUv.yx * 0.43 - time * vec2(0.006, -0.009)).xyz
-          + texture2D(normalMap, mat2(0.8, 0.6, -0.6, 0.8) * vNormalMapUv * 0.19 + time * 0.003).xyz) / 3.0, vec3(0.5, 0.5, 1.0), smoothstep(8.0, 45.0, length(vViewPosition)) * 0.75)`));
+          + texture2D(normalMap, mat2(0.8, 0.6, -0.6, 0.8) * vNormalMapUv * 0.19 + time * 0.003).xyz) / 3.0, vec3(0.5, 0.5, 1.0), smoothstep(8.0, 45.0, length(vViewPosition)) * 0.75)`)).replace('#include <lights_fragment_end>', mirror);
   };
   return material;
 }

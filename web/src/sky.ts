@@ -3,8 +3,8 @@ import { isWet, type WeatherId } from './farm-state';
 
 type Mood = { sun: number; sunColor: string; sky: number; around: number; fill: number; fog: string; thick: number };
 const MOODS: Record<WeatherId, Mood> = {
-  nang: { sun: 3.3, sunColor: '#ffe9c4', sky: 1, around: 1.05, fill: 0.75, fog: '#c9d6d6', thick: 0.014 },
-  gat: { sun: 4.1, sunColor: '#ffdca0', sky: 1.15, around: 1.05, fill: 0.7, fog: '#e6dcbf', thick: 0.012 },
+  nang: { sun: 4.6, sunColor: '#ffdcaa', sky: 1, around: 0.72, fill: 0.5, fog: '#e2d8b6', thick: 0.014 },
+  gat: { sun: 5.4, sunColor: '#ffdda6', sky: 1.1, around: 0.8, fill: 0.55, fog: '#e6dcbf', thick: 0.012 },
   mua: { sun: 0.75, sunColor: '#cfd8e2', sky: 0.42, around: 0.85, fill: 0.9, fog: '#8f9c9f', thick: 0.026 },
   dong: { sun: 0.35, sunColor: '#aebccc', sky: 0.22, around: 0.62, fill: 0.75, fog: '#5f6b70', thick: 0.033 },
 };

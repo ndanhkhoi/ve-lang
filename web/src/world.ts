@@ -406,10 +406,11 @@ export class World {
       { x: 2.5, z: -15.8, scale: 0.75 }, { x: -3.5, z: -15.9, scale: 0.7 }, { x: 10.4, z: 9.5, scale: 0.75 },
     ]);
     this.scatter(bananaPlant(6), lowLeaf, [
-      ...bank(40, 1.5, 6, [0.9, 1.4]), { x: 9, z: 6.3, scale: 0.95 }, { x: 8.9, z: 8, scale: 0.85 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
+      ...bank(40, 1.5, 6, [0.9, 1.4]), { x: -6.5, z: 20, scale: 1.2 }, { x: -4.9, z: 20.8, scale: 1 }, { x: 5.6, z: 20.4, scale: 1.15 }, { x: 11.5, z: 21, scale: 1.25 }, { x: 0.6, z: 21.4, scale: 1.05 }, { x: 9, z: 6.3, scale: 0.95 }, { x: 8.9, z: 8, scale: 0.85 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
     ]);
     const far = coconutPalm(8, true);
-    const farSpots = bank(75, 2, 20, [0.95, 1.5]);
+    const behind = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-18, 18), z: r(from, to), scale: r(...scale) }));
+    const farSpots = [...bank(75, 2, 20, [0.95, 1.5]), ...behind(16, 20, 32, [0.95, 1.4])];
     this.scatter(far.trunk, bark, farSpots);
     this.scatter(far.crown, palmLeaf, farSpots);
     const tree = fruitTree(12);
