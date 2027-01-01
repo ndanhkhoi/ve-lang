@@ -54,7 +54,7 @@ vec2 ringSlope(vec2 p) {
     vec2 away = p - rings[i].xy;
     float d = length(away);
     float crest = d - age * 0.85;
-    slope += away / (d + 0.01) * sin(crest * 20.0) * exp(-crest * crest * 9.0 - age * 1.3) * rings[i].w * 0.6;
+    slope += away / (d + 0.01) * sin(crest * 20.0) * exp(-crest * crest * 9.0 - age * 1.1) * rings[i].w * 1.05;
   }
   return slope;
 }
@@ -62,14 +62,14 @@ vec2 ringSlope(vec2 p) {
 vec2 bodySlope(vec2 p) {
   vec2 away = p - body.xy;
   float d = length(away);
-  return away / (d + 0.01) * sin(d * 26.0 - worldTime * 7.0) * exp(-max(d - 0.16, 0.0) * 2.4) * body.z * body.w * 0.3 * (0.6 + 0.4 * sin(p.x * 5.1 + p.y * 3.7 + worldTime));
+  return away / (d + 0.01) * sin(d * 26.0 - worldTime * 7.0) * exp(-max(d - 0.16, 0.0) * 2.4) * body.z * body.w * 0.6 * (0.6 + 0.4 * sin(p.x * 5.1 + p.y * 3.7 + worldTime));
 }
 float foamAt(vec2 p) {
   float d = length(p - body.xy);
   float rim = d + 0.035 * sin(atan(p.y - body.y, p.x - body.x) * 7.0 + worldTime * 2.3) + 0.02 * sin(p.x * 60.0 + worldTime * 3.0);
   // Broken flecks that drift and dissolve, never a closed ring.
   float flecks = smoothstep(0.25, 0.85, 0.5 + 0.28 * sin(p.x * 31.0 + 2.4 * sin(p.y * 17.0 - worldTime * 1.3)) + 0.28 * sin(p.y * 37.0 + 2.1 * sin(p.x * 21.0 + worldTime * 1.7)));
-  float foam = (1.0 - smoothstep(0.0, 0.16, abs(rim - 0.24))) * body.z * (0.12 + 0.6 * body.w) * flecks;
+  float foam = (1.0 - smoothstep(0.0, 0.16, abs(rim - 0.24))) * body.z * (0.2 + 0.8 * body.w) * (0.35 + 0.65 * flecks);
   for (int i = 0; i < 10; i++) {
     float age = worldTime - rings[i].z;
     if (age > 1.6 || rings[i].w < 0.45) continue;

@@ -127,7 +127,14 @@ export class Village {
     const grey = hex('#8f8a78');
     const heads = POLES.map((p) => {
       const y = groundHeight(p);
-      shape.tube([V(p.x, y - 0.2, p.z), V(p.x, y + 3.4, p.z), V(p.x, y + 6.8, p.z)], (t) => 0.15 - 0.055 * t, (t) => grey.clone().multiplyScalar(0.72 + 0.28 * Math.min(1, t * 4)), 10, 4);
+      // Cột bê tông chữ H: two flanges that draw together upwards, joined by rungs with daylight between them.
+      for (let k = 0; k < 14; k++) {
+        const [low, high] = [y - 0.2 + k * 0.5, y + 0.3 + k * 0.5];
+        const apart = 0.13 - 0.0042 * k;
+        const tone = grey.clone().multiplyScalar(0.7 + 0.3 * Math.min(1, k / 3));
+        for (const side of [-1, 1]) shape.block(V(0.055, 0.505, 0.19 - 0.005 * k), at(p.x + side * apart, (low + high) / 2, p.z), tone);
+        shape.block(V(apart * 2, k < 3 ? 0.5 : 0.13, 0.075), at(p.x, k < 3 ? (low + high) / 2 : high, p.z), tone.clone().multiplyScalar(0.92));
+      }
       shape.block(V(0.08, 0.1, 1.1), at(p.x, y + 6.4, p.z), hex('#6d6a63'));
       return V(p.x, y + 6.5, p.z);
     });

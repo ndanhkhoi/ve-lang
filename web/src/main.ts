@@ -373,7 +373,12 @@ class Game {
     const ground = floorHeight(plot) + 0.08;
     if (work.action === 'water' && t > 0.28 && t < 0.8) {
       const ahead = new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
-      this.splashes.throw('water', 3, TOOLS.water!.localToWorld(SPOUT.clone()), ahead.multiplyScalar(0.9).setY(-0.3), 0.28, ground);
+      this.splashes.throw('water', 6, TOOLS.water!.localToWorld(SPOUT.clone()), ahead.multiplyScalar(0.9).setY(-0.3), 0.28, ground);
+    }
+    if ((work.action === 'plant' || work.action === 'feed') && t > 0.2 && t < 0.82) {
+      // Grains slip through the fingers all along the sweep of the hand.
+      const hand = this.people.player.root.getObjectByName('mixamorigRightHand')!.getWorldPosition(new Vector3());
+      this.splashes.throw('seed', 2, hand, new Vector3(Math.sin(this.facing) * 0.7, -0.2, Math.cos(this.facing) * 0.7), 0.35, ground);
     }
     if (work.action === 'cure' && t > 0.25 && t < 0.8) {
       const ahead = new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));

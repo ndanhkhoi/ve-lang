@@ -1,7 +1,8 @@
-import { Color, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, type Scene, Vector3 } from 'three';
+import { Color, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, type Scene, Vector3 } from 'three';
 
-const COUNT = 140;
-const LOOK = { soil: { color: new Color('#5b3a24'), size: 0.02 }, water: { color: new Color('#cfe3ea'), size: 0.009 }, seed: { color: new Color('#d9b65f'), size: 0.008 }, chaff: { color: new Color('#d8b85a'), size: 0.012 } };
+const COUNT = 320;
+const LOOK = { soil: { color: new Color('#5b3a24'), size: 0.02 }, water: { color: new Color('#e8f4f8'), size: 0.0075 }, seed: { color: new Color('#f0cf74'), size: 0.009 }, chaff: { color: new Color('#d8b85a'), size: 0.012 } };
+const UP = new Vector3(0, 1, 0);
 export type Splash = keyof typeof LOOK;
 
 /** Bits of earth, drops of water and grains that fly up and fall. */
@@ -9,6 +10,10 @@ export class Splashes {
   private mesh = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ roughness: 0.6 }), COUNT);
   private bits = Array.from({ length: COUNT }, () => ({ at: new Vector3(), speed: new Vector3(), size: 0, floor: 0 }));
   private next = 0;
+  private place = new Matrix4();
+  private turn = new Quaternion();
+  private way = new Vector3();
+  private stretch = new Vector3();
 
   constructor(scene: Scene) {
     this.mesh.frustumCulled = false;
@@ -38,7 +43,10 @@ export class Splashes {
         bit.at.addScaledVector(bit.speed, delta);
         if (bit.at.y < bit.floor) bit.size = 0;
       }
-      this.mesh.setMatrixAt(i, new Matrix4().makeScale(bit.size, bit.size, bit.size).setPosition(bit.at));
+      // What flies fast is seen as a streak.
+      const pace = bit.speed.length();
+      this.turn.setFromUnitVectors(UP, this.way.copy(bit.speed).divideScalar(pace || 1));
+      this.mesh.setMatrixAt(i, this.place.compose(bit.at, this.turn, this.stretch.set(bit.size, bit.size * (1 + Math.min(4, pace * 1.3)), bit.size)));
     });
     this.mesh.instanceMatrix.needsUpdate = true;
   }

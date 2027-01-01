@@ -209,7 +209,10 @@ export class FarmPoser {
     tool.visible = weight > 0.12;
     tool.scale.setScalar(smoothstep(0.1, 0.55, weight));
     if (!pose.tool) return;
-    tool.position.copy(pose.tool.at);
+    // It stays in the hand that carries it, also where the arm is too short for the plan.
+    const main = action === 'till' ? 'Left' : 'Right';
+    const wrist = this.where(bones[`${main}Hand`]);
+    tool.position.copy(root.worldToLocal(wrist.addScaledVector(wrist.clone().sub(this.where(bones[`${main}ForeArm`])).normalize(), 0.06)));
     tool.rotation.set(-pose.tool.pitch, pose.tool.turn ?? 0, 0, 'YXZ');
   }
 }
