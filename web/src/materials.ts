@@ -198,7 +198,7 @@ export function bankMap(x0: number, z0: number, wide: number, deep: number): { t
 /** Green-brown canal water: clear and warm over the shallows, with a thin moving line of foam at the bank and wind patches further out. */
 export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
-    color: '#6c6238', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.13, 0.13), transparent: true, opacity: 0.93,
+    color: '#585c47', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.13, 0.13), transparent: true, opacity: 0.93,
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {
@@ -244,7 +244,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       float bank = fromBank(vFogPlace.xz);
       float shallow = 1.0 - smoothstep(0.05, 1.5, bank);
       // Silt warms the shallows and lets the bed shine through; the middle is deep and green.
-      diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.98, 0.9, 0.72), vec3(0.3, 0.26, 0.12), shallow * 0.62);
+      diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.0, 0.95, 0.82), vec3(0.235, 0.205, 0.13), shallow * 0.62);
       diffuseColor.a *= 1.0 - 0.38 * shallow * shallow;
       float lap = bank - 0.09 - 0.05 * sin(worldTime * 0.9 + vFogPlace.x * 1.7 + vFogPlace.z * 2.1) - 0.04 * sin(vFogPlace.x * 5.3 - vFogPlace.z * 4.1);
       foam = max(foam, 0.42 * smoothstep(0.07, 0.0, abs(lap)) * step(0.001, bank));
