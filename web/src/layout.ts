@@ -217,6 +217,7 @@ export const logHeight = (x: number) => 0.06 + 0.42 * Math.sin(Math.PI * clamp((
 export const centred = (p: Point, amount: number): Point => (onLog(p) ? { x: p.x, z: p.z + (LOG_BRIDGE.z - p.z) * amount } : p);
 export const balancing = (p: Point) => onLog(p) && p.x > LOG_BRIDGE.x0 + 0.5 && p.x < LOG_BRIDGE.x1 - 0.5;
 
+export const onLane = (p: Point) => inside(LANE, p);
 /** The top of the concrete lane; it climbs a little onto the walls of the rice fields. */
 export const laneTop = (x: number) => 0.055 + 0.06 * smoothstep(29, 33, x);
 

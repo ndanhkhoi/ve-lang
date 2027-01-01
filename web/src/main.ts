@@ -17,7 +17,7 @@ import { Contacts } from './contact';
 import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
-import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, hidden, LOG_BRIDGE, logHeight, PLOTS, type Point, SELLERS, shore, smoothstep, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
+import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, hidden, LOG_BRIDGE, logHeight, onLane, PLOTS, type Point, SELLERS, shore, smoothstep, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
 import { nature, setLook } from './look';
 import { clock } from './clock';
 import { halvePictures, thinNear } from './materials';
@@ -629,9 +629,9 @@ class Game {
         if (wet > 0.05) this.splashes.throw('water', Math.round(5 + pace * 90), new Vector3(this.at.x, water.level, this.at.z), new Vector3(dx, 1.3, dz), 0.7, WATER_LEVEL);
         if (this.world.rustles(this.at)) this.sound.rustle();
         if (wet > 0.05) ring(this.at.x + Math.random() * 0.2 - 0.1, this.at.z + Math.random() * 0.2 - 0.1, 0.5 + Math.min(wet, 0.5));
-        const plank = floorHeight(this.at) > 0.08;
+        const plank = floorHeight(this.at) > 0.08 && !onLane(this.at);
         if (balancing(this.at)) this.sound.creak();
-        this.sound.step(wet > 0.05 ? 'water' : plank ? 'wood' : isWet(this.state.weather) ? 'mud' : 'grass');
+        this.sound.step(wet > 0.05 ? 'water' : plank ? 'wood' : isWet(this.state.weather) ? 'mud' : onLane(this.at) ? 'lane' : 'grass');
       }
       this.still = 0;
     } else {
@@ -765,6 +765,7 @@ class Game {
     }
     this.splashes.update(delta);
     this.world.update(delta, this.state.hour, this.sky.dark);
+    this.sound.evening = this.state.hour > 15.5 && this.state.hour < 18.6;
     this.sound.engine(this.world.passing.engine);
     const trade = marketOpen(this.state.hour) ? 1 - smoothstep(7, 24, Math.hypot(this.at.x + 50, this.at.z - 18)) : 0;
     this.sound.place(smoothstep(-5, 0, shore(this.at)), this.playing ? trade : 0);

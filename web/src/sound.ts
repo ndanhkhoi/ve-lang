@@ -9,16 +9,17 @@ const TAKES = {
   cut: ['cut1', 'cut2'], coin: ['coin1', 'coin2'], water: ['water'], spray: ['spray'], tap: ['tap'], no: ['no'], eat: ['eat'], plunge: ['plunge'], splash: ['bigsplash'],
   cast: ['cast'], reel: ['reel'], pop: ['pop'], good: ['good'], win: ['win'], rooster: ['rooster'], crack: ['thunder1'], rumble: ['thunder2'], duck: ['duck'], frog: ['frog'],
   bark: ['bark1', 'bark2'], cluck: ['cluck1', 'cluck2'], page: ['page'],
-  creak: ['creak1', 'creak2'], moo: ['moo'], bell: ['bell'], laugh: ['laugh'], plate: ['plate1', 'plate2'], chop: ['chop1', 'chop2'], broom: ['broom'],
+  lane: ['step-lane1', 'step-lane2', 'step-lane3'], creak: ['creak1', 'creak2'], moo: ['moo'], bell: ['bell'], laugh: ['laugh'], plate: ['plate1', 'plate2'], chop: ['chop1', 'chop2'], broom: ['broom'],
 } as const;
 type Take = keyof typeof TAKES;
 const BEDS = ['bed-boat', 'bed-day', 'bed-wind', 'bed-night', 'bed-rain', 'bed-roof', 'bed-lap', 'bed-pond'] as const;
 type Bed = (typeof BEDS)[number];
 /** The part of a bed that repeats sits this far from the ends of its file. */
 const LEAD = 0.3;
+const LOUD = 1.5;
 type Track = 'garden' | 'fields' | 'rain';
 
-export type Ground = 'grass' | 'wood' | 'mud' | 'water';
+export type Ground = 'grass' | 'wood' | 'mud' | 'water' | 'lane';
 
 export class Sound {
   private context: AudioContext | null = null;
@@ -29,7 +30,9 @@ export class Sound {
   private player: HTMLAudioElement | null = null;
   private tune: Track = 'rain';
   private quiet = 0.1;
-  private nextCall = 20;
+  private nextCall = 9;
+  /** Late afternoon, or the tide coming in: when the coucal calls. */
+  evening = false;
   private weather: WeatherId = 'nang';
   private night = 0;
   private roof = false;
@@ -49,7 +52,7 @@ export class Sound {
     const context = (this.context = new AudioContext());
     // A soft ceiling: several sounds at once never crackle on a phone speaker.
     const limit = new DynamicsCompressorNode(context, { threshold: -10, ratio: 8, attack: 0.004, release: 0.2 });
-    this.out = new GainNode(context, { gain: this.muted ? 0 : 0.8 });
+    this.out = new GainNode(context, { gain: this.muted ? 0 : LOUD });
     this.out.connect(limit).connect(context.destination);
     // What lies all around reaches the right ear a moment after the left, so it does not sit in the middle of the head.
     const ears = new ChannelMergerNode(context, { numberOfInputs: 2 });
@@ -122,7 +125,7 @@ export class Sound {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.context) this.out.gain.setTargetAtTime(muted ? 0 : 0.8, this.context.currentTime, 0.05);
+    if (this.context) this.out.gain.setTargetAtTime(muted ? 0 : LOUD, this.context.currentTime, 0.05);
   }
 
   /** Stops the sound while the page is hidden. */
@@ -153,16 +156,18 @@ export class Sound {
     if (!this.context || this.muted) return;
     this.nextCall -= delta;
     if (this.nextCall < 0) {
-      this.nextCall = 25 + Math.random() * 50;
+      this.nextCall = 14 + Math.random() * 26;
       const pan = Math.random() * 1.6 - 0.8;
       if (this.night > 0.5 || this.weather !== 'nang') this.play('frog', 0.12, { pan, rate: 0.9 });
+      else if (this.evening) this.coucal(pan);
       else if (Math.random() < 0.3) this.play('rooster', 0.07, { pan });
+      else this.dove(pan);
     }
     if (this.market > 0.05 && (this.nextTrade -= delta) < 0) {
       // Trade goes on all around: plates, a chopping board, a bicycle bell, people laughing.
       this.nextTrade = 0.5 + Math.random() * 1.9;
       const pan = Math.random() * 1.6 - 0.8;
-      const [take, volume] = ([['plate', 0.16], ['chop', 0.3], ['chop', 0.3], ['plate', 0.13], ['bell', 0.05], ['laugh', 0.06], ['cluck', 0.1], ['coin', 0.06], ['broom', 0.1]] as const)[Math.floor(Math.random() * 9)];
+      const [take, volume] = ([['plate', 0.34], ['chop', 0.36], ['chop', 0.36], ['plate', 0.28], ['bell', 0.11], ['laugh', 0.16], ['cluck', 0.2], ['coin', 0.12], ['laugh', 0.12]] as const)[Math.floor(Math.random() * 9)];
       this.play(take, volume * this.market, { pan });
       if (take === 'chop') for (const k of [1, 2, 3]) this.play('chop', volume * this.market * 0.9, { pan, delay: k * 0.24 });
     }
@@ -185,19 +190,49 @@ export class Sound {
   }
 
   step(ground: Ground): void {
-    if (ground === 'water') this.play('wade', 0.3);
-    else this.play(ground, { grass: 0.3, wood: 0.34, mud: 0.22 }[ground]);
+    if (ground === 'water') this.play('wade', 0.24);
+    else this.play(ground, { grass: 0.24, wood: 0.24, mud: 0.2, lane: 0.16 }[ground]);
+  }
+  /** A soft hoot from the trees: `notes` are [start, length, pitch, strength]. */
+  private hoot(notes: [number, number, number, number][], volume: number, pan: number): void {
+    const { context } = this;
+    if (!context || this.muted) return;
+    const far = new BiquadFilterNode(context, { type: 'lowpass', frequency: 1400 });
+    far.connect(new StereoPannerNode(context, { pan })).connect(this.out);
+    for (const [start, length, pitch, strength] of notes) {
+      const from = context.currentTime + 0.05 + start;
+      const gain = new GainNode(context, { gain: 0 });
+      gain.gain.setValueAtTime(0, from);
+      gain.gain.linearRampToValueAtTime(volume * strength, from + length * 0.3);
+      gain.gain.linearRampToValueAtTime(0, from + length);
+      const tone = new OscillatorNode(context, { type: 'sine', frequency: pitch });
+      tone.frequency.setValueAtTime(pitch * 0.95, from);
+      tone.frequency.linearRampToValueAtTime(pitch * 1.03, from + length * 0.35);
+      tone.frequency.linearRampToValueAtTime(pitch * 0.94, from + length);
+      tone.connect(gain).connect(far);
+      tone.start(from);
+      tone.stop(from + length + 0.02);
+    }
+  }
+  /** Cu gáy: cúc cu, cu cu. */
+  private dove(pan: number): void {
+    const call = (at: number): [number, number, number, number][] => [[at, 0.2, 560, 0.7], [at + 0.27, 0.42, 620, 1], [at + 0.8, 0.3, 540, 0.8], [at + 1.16, 0.26, 520, 0.6]];
+    this.hoot([...call(0), ...call(1.9), ...call(3.8)], 0.05, pan);
+  }
+  /** Bìm bịp: a run of deep notes that sinks and quickens, then rises a little. */
+  private coucal(pan: number): void {
+    this.hoot(Array.from({ length: 13 }, (_, i) => [i * 0.25 - i * i * 0.004, 0.15, 400 - 92 * Math.sin((Math.PI * Math.min(i, 11)) / 14), 0.6 + 0.4 * Math.sin((Math.PI * i) / 12)]), 0.085, pan);
   }
   /** The log bridge gives under every step. */
-  creak(): void { this.play('creak', 0.13, { rate: 1.15 }); }
-  moo(pan: number): void { this.play('moo', 0.16, { rate: 0.74, pan }); }
+  creak(): void { this.play('creak', 0.34, { rate: 1.15 }); }
+  moo(pan: number): void { this.play('moo', 0.34, { rate: 0.74, pan }); }
   /** A tap for every few letters somebody says, each person in their own voice. */
   say(pitch: number): void {
     const { context } = this;
     if (!context || this.muted) return;
     const now = context.currentTime;
     const gain = new GainNode(context, { gain: 0 });
-    gain.gain.linearRampToValueAtTime(0.055, now + 0.012);
+    gain.gain.linearRampToValueAtTime(0.1, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
     const tone = new OscillatorNode(context, { type: 'triangle', frequency: pitch * (0.92 + Math.random() * 0.2) });
     tone.frequency.exponentialRampToValueAtTime(pitch * (0.84 + Math.random() * 0.14), now + 0.1);
@@ -219,7 +254,7 @@ export class Sound {
   tap(): void { this.play('tap', 0.4); }
   no(): void { this.play('no', 0.3); }
   /** The dog has seen somebody he likes. */
-  bark(): void { const pan = Math.random() - 0.5; this.play('bark', 0.13, { rate: 1.05, pan }); this.play('bark', 0.1, { delay: 0.42, rate: 1.05, pan }); }
+  bark(): void { const pan = Math.random() - 0.5; this.play('bark', 0.09, { rate: 1.05, pan }); this.play('bark', 0.07, { delay: 0.42, rate: 1.05, pan }); }
   cluck(pan: number): void { this.play('cluck', 0.2, { pan }); }
   page(): void { this.play('page', 0.35); }
   morning(): void { this.play('rooster', 0.28); }
@@ -230,6 +265,6 @@ export class Sound {
   nibble(): void { this.play('pop', 0.16, { rate: 0.7 }); }
   bite(): void { this.play('plunge', 0.5, { rate: 0.85 }); this.play('reel', 0.3); }
   reel(): void { this.play('reel', 0.3); }
-  splash(): void { this.play('splash', 0.35); }
-  duck(pan: number, volume: number): void { this.play('duck', 0.22 * volume, { pan }); }
+  splash(): void { this.play('splash', 0.2); }
+  duck(pan: number, volume: number): void { this.play('duck', 0.34 * volume, { pan }); }
 }
