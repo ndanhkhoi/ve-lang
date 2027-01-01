@@ -1,5 +1,5 @@
 import {
-  BackSide, BufferAttribute, BufferGeometry, Color, type DirectionalLight, type FogExp2, type HemisphereLight, LineBasicMaterial, LineSegments, MathUtils, Mesh, type Scene,
+  BackSide, BufferAttribute, Color, type DirectionalLight, DoubleSide, type FogExp2, type HemisphereLight, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, type Scene,
   ShaderMaterial, SphereGeometry, type Texture, Vector3,
 } from 'three';
 import { isWet, type WeatherId } from './farm-state';
@@ -11,7 +11,7 @@ type Mood = { sun: number; sky: number; around: number; fill: number; haze: stri
 const MOODS: Record<WeatherId, Mood> = {
   nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#cfe6ee', grey: 0, thick: 0.0085, wind: 0.75, clouds: 0.26 },
   gat: { sun: 1.1, sky: 1.06, around: 1.06, fill: 1.1, haze: '#f0e8cc', grey: 0.15, thick: 0.008, wind: 0.35, clouds: 0.1 },
-  mua: { sun: 0.35, sky: 0.72, around: 1.15, fill: 1.5, haze: '#b4c8cf', grey: 0.6, thick: 0.016, wind: 1.3, clouds: 0 },
+  mua: { sun: 0.35, sky: 0.72, around: 1.15, fill: 1.5, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
   dong: { sun: 0.2, sky: 0.45, around: 0.95, fill: 1.35, haze: '#8b9fab', grey: 0.75, thick: 0.02, wind: 2.3, clouds: 0 },
 };
 
@@ -34,7 +34,7 @@ const HOURS = [
 const DAY = { above: new Color('#e9f0ff'), below: new Color('#c9a982') };
 const NIGHT = { above: new Color('#6c8ff0'), below: new Color('#33507f') };
 
-const DROPS = 1400;
+const DROPS = 4200;
 const BOX = { x: 22, y: 11, z: 22 };
 const MOON = new Vector3(-0.45, 0.72, -0.53).normalize();
 /** Hours the sun comes up and goes down. */
@@ -42,7 +42,7 @@ const [RISE, SET] = [5.6, 18.2];
 
 /** The sky and its light: hour by hour, in sunshine, heat, rain and storm. */
 export class Sky {
-  private rain: LineSegments;
+  private rain: Mesh;
   private dome: Mesh<SphereGeometry, ShaderMaterial>;
   private flash = 0;
   private nextFlash = 6;
@@ -88,24 +88,34 @@ export class Sky {
     this.dome.renderOrder = -1;
     scene.add(this.dome);
 
-    const at = new Float32Array(DROPS * 6);
-    for (let i = 0; i < DROPS; i++) {
-      const [x, y, z] = [Math.random() * BOX.x, Math.random() * BOX.y, Math.random() * BOX.z];
-      at.set([x, y, z, x, y, z], i * 6);
-    }
-    const material = new LineBasicMaterial({ color: '#dfe9ee', transparent: true, opacity: 0.34, depthWrite: false });
-    material.onBeforeCompile = (shader) => {
-      share(shader);
-      shader.uniforms.middle = { value: this.middle };
-      // Each drop wraps around inside a box that travels with the camera, so the rain never runs out. Wind slants it.
-      shader.vertexShader = `uniform vec3 middle;\n${shader.vertexShader}`.replace('#include <begin_vertex>', /* glsl */ `
-        vec3 box = vec3(${BOX.x.toFixed(1)}, ${BOX.y.toFixed(1)}, ${BOX.z.toFixed(1)});
-        vec3 fall = vec3(-0.11 * wind, 1.0, -0.06 * wind);
-        vec3 drop = position - fall * worldTime * 11.0;
-        vec3 corner = middle - box * 0.5;
-        vec3 transformed = mod(drop - corner, box) + corner + (gl_VertexID % 2 == 1 ? fall * 0.34 : vec3(0.0));`);
-    };
-    this.rain = new LineSegments(new BufferGeometry().setAttribute('position', new BufferAttribute(at, 3)), material);
+    // Each drop is a slim streak that always turns its flat side to the camera, bright at its head and fading behind.
+    const drop = new InstancedBufferGeometry();
+    drop.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
+    drop.setIndex([0, 1, 2, 0, 2, 3]);
+    const seeds = new Float32Array(DROPS * 4);
+    for (let i = 0; i < DROPS; i++) seeds.set([Math.random() * BOX.x, Math.random() * BOX.y, Math.random() * BOX.z, Math.random()], i * 4);
+    drop.setAttribute('seed', new InstancedBufferAttribute(seeds, 4));
+    const streaks = new ShaderMaterial({
+      transparent: true, depthWrite: false, side: DoubleSide,
+      uniforms: { middle: { value: this.middle }, tint: this.dome.material.uniforms.haze },
+      vertexShader: /* glsl */ `
+        attribute vec4 seed; uniform vec3 middle; uniform float worldTime, wind; varying vec2 at; varying float thin;
+        void main() {
+          vec3 box = vec3(${BOX.x.toFixed(1)}, ${BOX.y.toFixed(1)}, ${BOX.z.toFixed(1)});
+          vec3 fall = vec3(-0.11 * wind, 1.0, -0.06 * wind);
+          vec3 corner = middle - box * 0.5;
+          vec3 head = mod(seed.xyz - fall * worldTime * (9.5 + 3.0 * seed.w) - corner, box) + corner;
+          vec3 side = normalize(cross(fall, cameraPosition - head));
+          float away = distance(cameraPosition, head);
+          vec3 p = head + fall * position.y * (0.34 + 0.3 * seed.w) + side * position.x * (0.005 + 0.001 * away);
+          at = vec2(position.x, position.y);
+          thin = (0.55 + 0.4 * seed.w) * smoothstep(0.6, 2.0, away) * (1.0 - smoothstep(8.0, 13.0, away));
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: 'uniform vec3 tint; varying vec2 at; varying float thin;\nvoid main() { gl_FragColor = vec4(mix(tint, vec3(1.0), 0.7), thin * (1.0 - at.y) * (1.0 - abs(at.x)));\n#include <colorspace_fragment>\n}',
+    });
+    share(streaks);
+    this.rain = new Mesh(drop, streaks);
     this.rain.frustumCulled = false;
     this.rain.visible = false;
     scene.add(this.rain);
@@ -115,6 +125,8 @@ export class Sky {
   set(weather: WeatherId): void {
     if (weather === this.weather) return;
     this.weather = weather;
+    // A day that begins with rain has been wet since the night.
+    if (isWet(weather)) nature.wet.value = Math.max(nature.wet.value, 0.8);
     this.rain.visible = isWet(weather);
     this.nextFlash = 4;
     this.light();
@@ -167,6 +179,9 @@ export class Sky {
     this.middle.copy(camera);
     // The breeze itself swells and drops over half a minute.
     const wind = MOODS[this.weather].wind * (0.8 + 0.35 * Math.sin(clock.value * 0.21) * Math.sin(clock.value * 0.083 + 2));
+    // The ground is soaked within half a minute and takes two to dry.
+    const soaked = isWet(this.weather) ? 1 : 0;
+    nature.wet.value = MathUtils.clamp(nature.wet.value + (soaked ? delta / 25 : -delta / 120), 0, 1);
     nature.wind.value += (wind - nature.wind.value) * (1 - Math.exp(-0.8 * delta));
     if (this.weather !== 'dong') return;
     this.nextFlash -= delta;

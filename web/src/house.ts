@@ -279,22 +279,11 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   for (let i = 0; i < 15; i++) { const [x, y] = [sx - 0.34 + (i % 5) * 0.165, 0.08 + Math.floor(i / 5) * 0.14]; kitchen.tube([V(x, y, sz - 0.28), V(x + r(-0.02, 0.02), y, sz + r(0.24, 0.34))], () => r(0.05, 0.066), () => hex('#7a6248').multiplyScalar(r(0.7, 1.1)), 7); }
   for (const [x, y] of [[k.x0 + 0.5, 1.28], [k.x0 + 0.95, 1.2], [k.x0 + 1.45, 1.3]]) shine.fruit(V(x, y, k.z0 + 0.1), V(0.15, 0.15, 0.03), () => hex('#a5874f').multiplyScalar(r(0.7, 1)), undefined, 16, 8);
 
-  // Bộ ván ngựa: the broad plank bed on the porch where everybody sits.
-  const bed = { x0: x0 + 0.35, x1: x0 + 2, z0: z1 + 0.2, z1: z1 + 0.98 };
-  for (let i = 0; i < 3; i++) { const d = (bed.z1 - bed.z0) / 3; kitchen.block(V(bed.x1 - bed.x0, 0.06, d - 0.008), at((bed.x0 + bed.x1) / 2, floor + 0.42, bed.z0 + (i + 0.5) * d), hex('#6b4a32').multiplyScalar(r(0.9, 1.1))); }
-  for (const x of [bed.x0 + 0.18, bed.x1 - 0.18]) { kitchen.block(V(0.09, 0.36, 0.09), at(x, floor + 0.2, bed.z0 + 0.1), POST); kitchen.block(V(0.09, 0.36, 0.09), at(x, floor + 0.2, bed.z1 - 0.1), POST); kitchen.block(V(0.07, 0.08, bed.z1 - bed.z0), at(x, floor + 0.35, (bed.z0 + bed.z1) / 2), POST); }
-
-  // The tea table, its stools, pot and cups.
+  // The stools at the tea table; the table itself and the bộ ván ngựa are models of their own.
   const { x: tx, z: tz } = TEA;
   const stool = (x: number, z: number) => { kitchen.block(V(0.34, 0.045, 0.28), at(x, floor + 0.36, z), hex('#6b4a32')); for (const dx of [-0.12, 0.12]) for (const dz of [-0.09, 0.09]) kitchen.block(V(0.04, 0.34, 0.04), at(x + dx, floor + 0.17, z + dz), POST); };
-  kitchen.block(V(0.72, 0.045, 0.5), at(tx, floor + 0.52, tz), hex('#70503a'));
-  for (const dx of [-0.3, 0.3]) for (const dz of [-0.19, 0.19]) kitchen.block(V(0.05, 0.5, 0.05), at(tx + dx, floor + 0.25, tz + dz), POST);
-  stool(tx + 0.68, tz + 0.04);
-  stool(tx - 0.66, tz + 0.1);
-  shine.fruit(V(tx - 0.08, floor + 0.62, tz - 0.05), V(0.085, 0.078, 0.085), () => hex('#b9b5a8'), undefined, 16, 10);
-  shine.tube([V(tx, floor + 0.61, tz - 0.05), V(tx + 0.09, floor + 0.63, tz - 0.04), V(tx + 0.13, floor + 0.7, tz - 0.03)], () => 0.013, () => hex('#b9b5a8'), 7);
-  shine.fruit(V(tx - 0.08, floor + 0.705, tz - 0.05), V(0.018, 0.018, 0.018), () => hex('#4d6f9a'), undefined, 8, 6);
-  for (const [dx, dz] of [[0.2, 0.1], [0.1, 0.16], [-0.22, 0.14]]) shine.tube([V(tx + dx, floor + 0.545, tz + dz), V(tx + dx, floor + 0.595, tz + dz)], (t) => 0.02 + 0.014 * t, () => hex('#bdbab0'), 12);
+  stool(tx + 0.72, tz + 0.04);
+  stool(tx - 0.72, tz + 0.1);
 
   // Garlic and maize drying under the eave, hats on the posts, this year's calendar.
   const hang = (x: number, kind: 'garlic' | 'corn') => {

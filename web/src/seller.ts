@@ -44,7 +44,7 @@ export class Seller {
         this.rest = 2 + Math.random() * 5;
         return;
       }
-      actor.walk('standard_walk', 0.95);
+      actor.walk('standard_walk', 0.86);
       actor.turnTo(Math.atan2(dx, dz), 1 - Math.exp(-5 * delta));
       position.x += (dx / far) * Math.min(far, delta * 1.05);
       position.z += (dz / far) * Math.min(far, delta * 1.05);

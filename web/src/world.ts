@@ -6,7 +6,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  ALTARS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, paddy, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TRAPS, water, WATER_LEVEL,
+  ALTARS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, paddy, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TEA, TRAPS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
@@ -601,6 +601,8 @@ export class World {
     put('jar', JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })));
     put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
     put('stall', STALLS.map((p, i) => ({ ...p, turn: (i - 1) * 0.06 })));
+    put('bed', [{ x: HOUSE.x0 + 1.18, z: PORCH.z0 + 0.59, y: PORCH_FLOOR, turn: 0 }]);
+    put('teaset', [{ ...TEA, y: PORCH_FLOOR, turn: 0 }]);
     put('bananas', [{ x: 2.3, z: 8.95, y: PORCH_FLOOR + 0.45, scale: 1 }]);
   }
 

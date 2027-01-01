@@ -87,7 +87,15 @@ export class Hud {
     $('#energy').textContent = `${state.energy}/${state.maxEnergy}`;
     $('#energy-fill').style.transform = `scaleX(${state.energy / state.maxEnergy})`;
     $('#energy-fill').classList.toggle('low', state.energy <= 6);
-    $('#hint-text').textContent = hint(state);
+    const told = hint(state);
+    if (told !== $('#hint-text').textContent) {
+      $('#hint-text').textContent = told;
+      // News stands out; after a while it steps back.
+      const plate = $('#hint');
+      plate.style.animation = 'none';
+      void plate.offsetWidth;
+      plate.style.animation = '';
+    }
     this.drawBar(state, held);
   }
 

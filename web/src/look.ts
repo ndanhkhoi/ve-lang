@@ -1,4 +1,4 @@
-import { Color, CustomToneMapping, Material, ShaderChunk, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { Color, CustomToneMapping, Material, ShaderChunk, Vector3, Vector4, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { clock } from './clock';
 import { HOUSE, KITCHEN, NEIGHBOURS, PORCH } from './layout';
 
@@ -10,6 +10,10 @@ export const nature = {
   /** How dark the shadows of passing clouds are. */
   clouds: { value: 0.26 },
   sunWay: { value: new Vector3(0.7, 0.5, 0.4).normalize() },
+  /** 1 once rain has soaked the ground; it dries slowly afterwards. */
+  wet: { value: 0 },
+  /** Where the camera looks (the player's chest) and how wide the view to it is kept open; 0 wide leaves everything standing. */
+  sight: { value: new Vector4() },
   /** Colour the haze takes on towards the sun. */
   glow: { value: new Color(1.16, 1.06, 0.86) },
 };
@@ -17,8 +21,9 @@ export const nature = {
 export const share = (shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms'>) => void Object.assign(shader.uniforms, nature);
 
 const COMMON = /* glsl */ `
-uniform float worldTime, wind, clouds;
+uniform float worldTime, wind, clouds, wet;
 uniform vec3 sunWay, glow;
+uniform vec4 sight;
 /** Gusts cross the land as moving fronts, so a field bends in waves. */
 float gustAt(vec2 p) {
   float front = dot(p, vec2(0.86, 0.5)) * 0.24 - worldTime * 1.05;
@@ -55,6 +60,18 @@ export function setLook(renderer: WebGLRenderer): void {
   edit('fog_pars_vertex', 'varying float vFogDepth;', `varying float vFogDepth;\nvarying vec3 vFogPlace;\n${COMMON}`);
   edit('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z;\nvFogPlace = transpose( mat3( viewMatrix ) ) * ( mvPosition.xyz - viewMatrix[ 3 ].xyz );');
   edit('fog_pars_fragment', 'varying float vFogDepth;', `varying float vFogDepth;\nvarying vec3 vFogPlace;\n${COMMON}`);
+  // Whatever stands between the camera and the player thins out to a fine grain.
+  edit('clipping_planes_fragment', '#if NUM_CLIPPING_PLANES > 0', /* glsl */ `
+    #ifdef USE_FOG
+    if ( sight.w > 0.0 && vFogPlace.y > sight.y - 0.4 ) {
+      vec3 look = sight.xyz - cameraPosition;
+      float far = dot( vFogPlace - cameraPosition, look ) / dot( look, look );
+      float aside = length( vFogPlace - cameraPosition - look * far );
+      float cover = ( 1.0 - smoothstep( sight.w * 0.55, sight.w, aside ) ) * ( 1.0 - smoothstep( 0.74, 0.86, far ) );
+      if ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) < cover * 0.9 ) discard;
+    }
+    #endif
+    #if NUM_CLIPPING_PLANES > 0`);
   edit('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', /* glsl */ `
     float towards = pow( saturate( dot( normalize( vFogPlace - cameraPosition ), sunWay ) ), 3.0 );
     float low = saturate( 1.0 - vFogPlace.y / 4.0 ) * smoothstep( 14.0, 42.0, vFogDepth ) * 0.1;

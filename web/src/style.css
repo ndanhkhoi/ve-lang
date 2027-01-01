@@ -57,7 +57,8 @@ kbd { font: inherit; }
 .bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(#c9e46a, #6ea82c); transform-origin: left; transition: transform .25s; }
 .bar i.low { background: linear-gradient(#ff9c6a, #cf4421); }
 
-#hint { position: absolute; top: 8px; left: 50%; translate: -50% 0; max-width: 430px; min-height: 44px; padding: 13px 30px 7px; display: grid; place-items: center; text-align: center; line-height: 1.25; font-weight: 700; text-shadow: 0 1px 2px rgb(20 10 2 / .95); border: 0 solid transparent; border-image: url('/ui/plate.webp') 40 112 24 112 fill / 13px 36px 8px stretch; }
+@keyframes settle { to { opacity: .62; } }
+#hint { animation: settle 1.2s 9s forwards; position: absolute; top: 8px; left: 50%; translate: -50% 0; max-width: 430px; min-height: 44px; padding: 13px 30px 7px; display: grid; place-items: center; text-align: center; line-height: 1.25; font-weight: 700; text-shadow: 0 1px 2px rgb(20 10 2 / .95); border: 0 solid transparent; border-image: url('/ui/plate.webp') 40 112 24 112 fill / 13px 36px 8px stretch; }
 
 #corner { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
 #corner button { position: relative; width: 52px; height: 52px; padding: 7px; background: url('/ui/slot.webp') center / 100% 100%; color: var(--ink); }
@@ -112,7 +113,7 @@ kbd { font: inherit; }
 #board header { display: flex; align-items: center; gap: 12px; }
 #board-title { font-size: 20px; }
 #board-tabs { display: flex; gap: 2px; margin-right: auto; }
-.tab { min-height: 44px; padding: 0 13px; font-weight: 700; color: var(--soft); border-bottom: 4px solid transparent; }
+.tab { min-height: 44px; padding: 0 11px; white-space: nowrap; font-weight: 700; color: var(--soft); border-bottom: 4px solid transparent; }
 .tab[aria-pressed=true] { color: var(--leaf); border-color: var(--leaf); }
 #board-money { font-weight: 700; font-size: 17px; }
 #board .close { width: 44px; height: 44px; padding: 9px; color: var(--red); }

@@ -18,7 +18,7 @@ import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
 import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
-import { setLook } from './look';
+import { nature, setLook } from './look';
 import { clock } from './clock';
 import { halvePictures } from './materials';
 import { appetite, bite, springOn, TIDE_NAME, tideAt, tideName } from './river';
@@ -88,6 +88,8 @@ class Game {
   private guiding = store.get(GUIDE_KEY) !== '0';
   /** Seconds spent pushing against something, and until the next remark about it. */
   private stuck = 0;
+  /** How fast the legs move, against the recorded step. */
+  private tempo = 1;
   private remark = 0;
   private waded = false;
   private inWater = false;
@@ -528,7 +530,7 @@ class Game {
       const dx = Math.cos(yaw) * x - Math.sin(yaw) * y;
       const dz = -Math.sin(yaw) * x - Math.cos(yaw) * y;
       const wet = wading(this.at);
-      const pace = ((this.input.running ? 4.3 : 2.1) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * (this.state.weary ? 0.7 : 1) * (balancing(this.at) ? 0.62 : 1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
+      const pace = ((this.input.running ? 3.8 : 1.95) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * (this.state.weary ? 0.7 : 1) * (balancing(this.at) ? 0.62 : 1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
       const before = this.at;
       this.at = centred(walk(this.at, dx * pace, dz * pace), 1 - Math.exp(-12 * delta));
       this.facing = Math.atan2(dx, dz);
@@ -545,7 +547,12 @@ class Game {
         const ahead = { x: this.at.x + Math.sin(this.facing) * 0.6, z: this.at.z + Math.cos(this.facing) * 0.6 };
         const why = whyNot(ahead);
         if (why && this.remark <= 0 && this.stuck > 0.35) { this.remark = 6; this.hud.notice(STOPPED[why]); }
-      } else player.walk(this.input.running ? 'slow_run' : 'standard_walk', this.input.running ? 1.15 : 1.35 * Math.max(size, 0.5));
+      } else {
+        // The legs keep to the ground actually covered, so no foot slides.
+        const stride = (this.input.running ? 2.4 : 1.26) * (this.state.gender === 'nam' ? 1.06 : 1);
+        this.tempo += (Math.min(Math.max(moved / Math.max(delta, 0.001) / stride, 0.5), 1.75) - this.tempo) * (1 - Math.exp(-10 * delta));
+        player.walk(this.input.running ? 'slow_run' : 'standard_walk', this.tempo);
+      }
       this.stride += moved;
       if (this.stride > (this.input.running ? 1.25 : 0.75)) { this.stride = 0;
         if (wet > 0.05) this.splashes.throw('water', Math.round(5 + pace * 90), new Vector3(this.at.x, water.level, this.at.z), new Vector3(dx, 1.3, dz), 0.7, WATER_LEVEL);
@@ -593,6 +600,7 @@ class Game {
     if (!title && underRoof(this.eye) && this.eye.y < 5.2) this.eye.y = Math.min(this.eye.y, 2.05);
     this.camera.position.copy(this.eye);
     this.camera.lookAt(this.focus);
+    nature.sight.value.set(this.focus.x, this.focus.y, this.focus.z, title ? 0 : 0.95);
     this.sun.position.copy(this.focus).addScaledVector(this.sky.way, 40);
     this.sun.target.position.copy(this.focus);
   }

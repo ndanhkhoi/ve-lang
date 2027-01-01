@@ -165,12 +165,15 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
         float patchy = (far.r - 0.3) * 0.45;
         float yardPart = smoothstep(0.3, 0.7, vGround.x + patchy * step(0.01, vGround.x));
         float mudPart = smoothstep(0.25, 0.75, vGround.y);
-        diffuseColor.rgb *= mix(mix(grass, yard, yardPart), mud, mudPart);`)
+        diffuseColor.rgb *= mix(mix(grass, yard, yardPart), mud, mudPart);
+        // Rain darkens bare earth and stands in the low spots.
+        float puddle = wet * yardPart * smoothstep(0.52, 0.34, far.g + 0.25 * far.r);
+        diffuseColor.rgb *= 1.0 - wet * (0.14 + 0.3 * yardPart) - 0.12 * puddle;`)
       .replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps.replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
         `vec3 mapN = mix(mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(yardNormal, vNormalMapUv * 1.1).xyz, yardPart),
           texture2D(mudNormal, vNormalMapUv * 1.2).xyz, mudPart) * 2.0 - 1.0;`))
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, mudPart * 0.8);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, mudPart * 0.8);\nroughnessFactor = mix(roughnessFactor, mix(0.74, 0.08, puddle), wet * yardPart);');
   };
   return material;
 }
