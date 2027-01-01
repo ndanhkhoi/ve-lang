@@ -186,6 +186,8 @@ export class Hud {
   }
 
   private speaker: Person | null = null;
+  /** Called for every few letters that appear. */
+  onLetters: ((who: Person) => void) | null = null;
   /** Who is saying something right now; null once the sentence is out. */
   get speaking(): Person | null { return !$('#talk').hidden && $('#line i')?.textContent ? this.speaker : null; }
 
@@ -202,6 +204,7 @@ export class Hud {
     let count = matchMedia('(prefers-reduced-motion: reduce)').matches ? line.length : 0;
     const step = () => {
       count = Math.min(count + 2, line.length);
+      if (count < line.length && count % 6 === 0) this.onLetters?.(who);
       said.textContent = line.slice(0, count);
       rest.textContent = line.slice(count);
       if (count === line.length) clearInterval(this.typing);

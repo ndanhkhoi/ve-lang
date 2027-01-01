@@ -9,9 +9,10 @@ const TAKES = {
   cut: ['cut1', 'cut2'], coin: ['coin1', 'coin2'], water: ['water'], spray: ['spray'], tap: ['tap'], no: ['no'], eat: ['eat'], plunge: ['plunge'], splash: ['bigsplash'],
   cast: ['cast'], reel: ['reel'], pop: ['pop'], good: ['good'], win: ['win'], rooster: ['rooster'], crack: ['thunder1'], rumble: ['thunder2'], duck: ['duck'], frog: ['frog'],
   bark: ['bark1', 'bark2'], cluck: ['cluck1', 'cluck2'], page: ['page'],
+  creak: ['creak1', 'creak2'], moo: ['moo'], bell: ['bell'], laugh: ['laugh'], plate: ['plate1', 'plate2'], chop: ['chop1', 'chop2'], broom: ['broom'],
 } as const;
 type Take = keyof typeof TAKES;
-const BEDS = ['bed-boat', 'bed-day', 'bed-wind', 'bed-night', 'bed-rain', 'bed-roof'] as const;
+const BEDS = ['bed-boat', 'bed-day', 'bed-wind', 'bed-night', 'bed-rain', 'bed-roof', 'bed-lap', 'bed-pond'] as const;
 type Bed = (typeof BEDS)[number];
 /** The part of a bed that repeats sits this far from the ends of its file. */
 const LEAD = 0.3;
@@ -27,12 +28,17 @@ export class Sound {
   private beds = new Map<Bed, GainNode>();
   private player: HTMLAudioElement | null = null;
   private tune: Track = 'rain';
-  private quiet = 2;
+  private quiet = 0.1;
   private nextCall = 20;
   private weather: WeatherId = 'nang';
   private night = 0;
   private roof = false;
   private motor = 0;
+  /** How near the water and the market are, from 0 to 1. */
+  private shore = 0;
+  private market = 0;
+  private nextTrade = 2;
+  private wide!: AudioNode;
 
   constructor(public muted: boolean) {}
 
@@ -45,6 +51,12 @@ export class Sound {
     const limit = new DynamicsCompressorNode(context, { threshold: -10, ratio: 8, attack: 0.004, release: 0.2 });
     this.out = new GainNode(context, { gain: this.muted ? 0 : 0.8 });
     this.out.connect(limit).connect(context.destination);
+    // What lies all around reaches the right ear a moment after the left, so it does not sit in the middle of the head.
+    const ears = new ChannelMergerNode(context, { numberOfInputs: 2 });
+    this.wide = new GainNode(context);
+    this.wide.connect(ears, 0, 0);
+    this.wide.connect(new DelayNode(context, { delayTime: 0.014 })).connect(ears, 0, 1);
+    ears.connect(this.out);
     for (const bed of BEDS) void this.startBed(bed);
     for (const name of Object.values(TAKES).flat()) void this.clip(name);
     this.player = new Audio();
@@ -67,9 +79,9 @@ export class Sound {
     this.beds.set(bed, gain);
     const buffer = await this.clip(bed);
     if (!buffer) return;
-    const seconds = bed === 'bed-rain' ? 12 : bed === 'bed-boat' ? 6.194 : 20;
+    const seconds = bed === 'bed-rain' || bed === 'bed-lap' || bed === 'bed-pond' ? 12 : bed === 'bed-boat' ? 6.194 : 20;
     const source = new AudioBufferSourceNode(this.context!, { buffer, loop: true, loopStart: LEAD / 2, loopEnd: LEAD / 2 + seconds });
-    source.connect(gain).connect(this.out);
+    source.connect(gain).connect(this.wide);
     source.start(0, LEAD / 2 + Math.random() * seconds);
     this.mix();
   }
@@ -85,10 +97,19 @@ export class Sound {
     if (!this.context) return;
     const wet = this.weather === 'mua' ? 0.75 : this.weather === 'dong' ? 1 : 0;
     const volume: Record<Bed, number> = {
-      'bed-day': wet ? 0 : 0.5 * (1 - this.night), 'bed-night': (wet ? 0.1 : 0.42) * this.night, 'bed-wind': 0.14 + 0.4 * wet,
+      'bed-day': wet ? 0 : 0.62 * (1 - this.night), 'bed-night': (wet ? 0.15 : 0.75) * this.night, 'bed-wind': 0.14 + 0.4 * wet,
       'bed-rain': wet * (this.roof ? 0.35 : 0.9), 'bed-roof': this.roof ? wet * 0.5 : 0, 'bed-boat': 0,
+      'bed-lap': (wet ? 0.1 : 0.34) * this.shore, 'bed-pond': wet * 0.6 * this.shore,
     };
     for (const [bed, gain] of this.beds) if (bed !== 'bed-boat') gain.gain.setTargetAtTime(volume[bed], this.context.currentTime, 0.8);
+  }
+
+  /** Where the player is: beside the water, among the stalls while they trade. */
+  place(shore: number, market: number): void {
+    this.market = market;
+    if (Math.abs(shore - this.shore) < 0.06) return;
+    this.shore = shore;
+    this.mix();
   }
 
   /** The put-put of a boat going by: `near` from 0 to 1. */
@@ -137,6 +158,14 @@ export class Sound {
       if (this.night > 0.5 || this.weather !== 'nang') this.play('frog', 0.12, { pan, rate: 0.9 });
       else if (Math.random() < 0.3) this.play('rooster', 0.07, { pan });
     }
+    if (this.market > 0.05 && (this.nextTrade -= delta) < 0) {
+      // Trade goes on all around: plates, a chopping board, a bicycle bell, people laughing.
+      this.nextTrade = 0.5 + Math.random() * 1.9;
+      const pan = Math.random() * 1.6 - 0.8;
+      const [take, volume] = ([['plate', 0.16], ['chop', 0.3], ['chop', 0.3], ['plate', 0.13], ['bell', 0.05], ['laugh', 0.06], ['cluck', 0.1], ['coin', 0.06], ['broom', 0.1]] as const)[Math.floor(Math.random() * 9)];
+      this.play(take, volume * this.market, { pan });
+      if (take === 'chop') for (const k of [1, 2, 3]) this.play('chop', volume * this.market * 0.9, { pan, delay: k * 0.24 });
+    }
     if (!this.player || this.quiet < 0 || (this.quiet -= delta) > 0) return;
     this.quiet = -1;
     this.tune = this.weather === 'mua' || this.weather === 'dong' || this.night > 0.5 ? 'rain' : this.tune === 'garden' ? 'fields' : 'garden';
@@ -159,6 +188,23 @@ export class Sound {
     if (ground === 'water') this.play('wade', 0.3);
     else this.play(ground, { grass: 0.3, wood: 0.34, mud: 0.22 }[ground]);
   }
+  /** The log bridge gives under every step. */
+  creak(): void { this.play('creak', 0.13, { rate: 1.15 }); }
+  moo(pan: number): void { this.play('moo', 0.16, { rate: 0.74, pan }); }
+  /** A tap for every few letters somebody says, each person in their own voice. */
+  say(pitch: number): void {
+    const { context } = this;
+    if (!context || this.muted) return;
+    const now = context.currentTime;
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+    const tone = new OscillatorNode(context, { type: 'triangle', frequency: pitch * (0.92 + Math.random() * 0.2) });
+    tone.frequency.exponentialRampToValueAtTime(pitch * (0.84 + Math.random() * 0.14), now + 0.1);
+    tone.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: 1500 })).connect(gain).connect(this.out);
+    tone.start(now);
+    tone.stop(now + 0.13);
+  }
   rustle(): void { this.play('leaves', 0.26, { rate: 1.1 }); }
   feed(): void { this.play('earth', 0.3); this.play('earth', 0.25, { delay: 0.18 }); }
   catch(): void { this.play('pop', 0.3); }
@@ -169,11 +215,11 @@ export class Sound {
   plant(): void { this.play('earth', 0.25, { rate: 1.1 }); this.play('leaves', 0.12, { delay: 0.12 }); }
   water(): void { this.play('water', 0.3, { rate: 1.5 }); }
   harvest(): void { this.play('cut', 0.35); this.play('leaves', 0.25, { delay: 0.08 }); this.play('pop', 0.22, { delay: 0.3 }); }
-  coin(): void { this.play('coin', 0.4); this.play('coin', 0.3, { delay: 0.11 }); }
+  coin(): void { this.play('coin', 0.26); this.play('coin', 0.2, { delay: 0.11 }); }
   tap(): void { this.play('tap', 0.4); }
   no(): void { this.play('no', 0.3); }
   /** The dog has seen somebody he likes. */
-  bark(): void { this.play('bark', 0.3, { rate: 1.05 }); this.play('bark', 0.24, { delay: 0.42, rate: 1.05 }); }
+  bark(): void { const pan = Math.random() - 0.5; this.play('bark', 0.13, { rate: 1.05, pan }); this.play('bark', 0.1, { delay: 0.42, rate: 1.05, pan }); }
   cluck(pan: number): void { this.play('cluck', 0.2, { pan }); }
   page(): void { this.play('page', 0.35); }
   morning(): void { this.play('rooster', 0.28); }

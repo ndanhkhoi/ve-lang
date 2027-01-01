@@ -210,7 +210,7 @@ export class Animals {
   private hens: Flock;
   private egrets: Egrets;
 
-  constructor(scene: Scene, models: GLTFLoader, light: boolean, private calls: { duck(pan: number, volume: number): void; cluck(pan: number): void; bark(): void }) {
+  constructor(scene: Scene, models: GLTFLoader, light: boolean, private calls: { duck(pan: number, volume: number): void; cluck(pan: number): void; bark(): void; moo(pan: number): void }) {
     this.ducks = new Flock(scene, models, DUCK, light ? 6 : 11, { x: -13, z: 11 }, 5, true, 61, light);
     this.hens = new Flock(scene, models, HEN, light ? 6 : 10, { x: COOP.x + 1, z: COOP.z - 3 }, 5.5, false, 62, light);
     this.yard = new Flock(scene, models, HEN, 4, { x: -3, z: 9.5 }, 3.6, false, 63, light);
@@ -225,12 +225,12 @@ export class Animals {
   private rooster: Flock;
 
   update(delta: number, player: Point, asleep: boolean): void {
-    if (this.ducks.update(delta, player, asleep)) this.calls.duck(-0.3, 1);
+    if (this.ducks.update(delta, player, asleep)) this.calls.duck(Math.max(-0.8, Math.min(0.8, (-13 - player.x) / 12)), 1.5 * Math.max(0, 1 - Math.hypot(player.x + 13, player.z - 11) / 24));
     if (this.hens.update(delta, player, asleep)) this.calls.cluck(0.2);
     if (this.yard.update(delta, player, asleep)) this.calls.cluck(-0.2);
     this.rooster.update(delta, player, asleep);
     this.egrets.update(delta, player);
     this.dog.update(delta, player, asleep);
-    this.buffalo.update(delta, player);
+    if (this.buffalo.update(delta, player)) this.calls.moo(0.4);
   }
 }

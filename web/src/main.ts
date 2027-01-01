@@ -11,13 +11,13 @@ import { Angler, type Strike } from './angler';
 import { Animals } from './animals';
 import { carries, fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, guardViewport, scaleInterface } from './device';
-import { type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isWet, itemName, QUESTS } from './farm-state';
+import { type Person, type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isWet, itemName, QUESTS } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
 import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
-import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, hidden, LOG_BRIDGE, logHeight, PLOTS, type Point, SELLERS, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
+import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, hidden, LOG_BRIDGE, logHeight, PLOTS, type Point, SELLERS, shore, smoothstep, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
 import { nature, setLook } from './look';
 import { clock } from './clock';
 import { halvePictures, thinNear } from './materials';
@@ -45,6 +45,8 @@ const WORK: Record<Action, { seconds: number; hit: number }> = {
   feed: { seconds: 1.3, hit: 0.55 }, catch: { seconds: 1.3, hit: 0.5 }, cure: { seconds: 1.5, hit: 0.5 },
 };
 /** Player, má, ba, Tí, bác Ba: everybody stands in their own way. */
+/** How high each of them speaks, in hertz. */
+const VOICES: Record<Person, number> = { ma: 300, ba: 168, ti: 430, 'bac-ba': 150, 'co-sau': 330 };
 const IDLES = ['standing_idle', 'standing_idle', 'breathing_idle', 'neutral_idle', 'happy_idle', 'bored_idle', 'standing_idle'] as const;
 type Target = { kind: 'angle'; index: number } | { kind: 'trap'; index: number } | { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | { kind: 'seller' } | { kind: 'market' } | null;
 
@@ -110,7 +112,7 @@ class Game {
   constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, light: boolean, models: GLTFLoader, private world: World,
     private players: Record<Gender, Actor>, private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba' | 'co-sau', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0], muted: boolean) => Hud) {
     this.sky = new Sky(scene, sun, fill, picture, (delay) => this.sound.thunder(delay));
-    this.animals = new Animals(scene, models, light, { duck: (pan, volume) => this.sound.duck(pan, volume), cluck: (pan) => this.sound.cluck(pan), bark: () => this.playing && this.sound.bark() });
+    this.animals = new Animals(scene, models, light, { duck: (pan, volume) => this.sound.duck(pan, volume), cluck: (pan) => this.sound.cluck(pan), bark: () => this.playing && this.sound.bark(), moo: (pan) => this.playing && this.sound.moo(pan) });
     this.angler = new Angler(scene, {
       ready: () => this.hud.prompt(ANGLE.lift, 'can_cau'),
       splash: () => this.sound.plunge(),
@@ -215,6 +217,9 @@ class Game {
     // The title shows the hour the player left at.
     if (saved) this.state.minute = saved.minute;
     this.sky.set((saved ?? this.state).weather);
+    // The first touch of the page already brings the garden to life, before the game begins.
+    for (const first of ['pointerdown', 'keydown'] as const) addEventListener(first, () => this.sound.start(), { once: true });
+    this.hud.onLetters = (who) => this.sound.say(VOICES[who]);
     const choice = await this.hud.title(saved, cleanName);
     void enterFullscreen();
     this.sound.start();
@@ -625,6 +630,7 @@ class Game {
         if (this.world.rustles(this.at)) this.sound.rustle();
         if (wet > 0.05) ring(this.at.x + Math.random() * 0.2 - 0.1, this.at.z + Math.random() * 0.2 - 0.1, 0.5 + Math.min(wet, 0.5));
         const plank = floorHeight(this.at) > 0.08;
+        if (balancing(this.at)) this.sound.creak();
         this.sound.step(wet > 0.05 ? 'water' : plank ? 'wood' : isWet(this.state.weather) ? 'mud' : 'grass');
       }
       this.still = 0;
@@ -760,6 +766,8 @@ class Game {
     this.splashes.update(delta);
     this.world.update(delta, this.state.hour, this.sky.dark);
     this.sound.engine(this.world.passing.engine);
+    const trade = marketOpen(this.state.hour) ? 1 - smoothstep(7, 24, Math.hypot(this.at.x + 50, this.at.z - 18)) : 0;
+    this.sound.place(smoothstep(-5, 0, shore(this.at)), this.playing ? trade : 0);
     this.guide.dim = 1 - 0.6 * this.sky.dark;
     this.guide.update(delta, this.at, this.playing && this.guiding && !this.hud.busy && !this.busy && !this.work ? this.goal() : null);
     this.contacts.update();

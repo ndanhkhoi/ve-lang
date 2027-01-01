@@ -10,6 +10,7 @@ export class Buffalo {
   /** How far the head turns, how low it hangs. */
   private pose = { value: new Vector4(0, 0.6) };
   private there = false;
+  private next = 4;
 
   constructor(scene: Scene, models: GLTFLoader, light: boolean) {
     models.load('models/buffalo.glb', ({ scene: model }) => {
@@ -41,7 +42,8 @@ export class Buffalo {
     });
   }
 
-  update(delta: number, player: Point): void {
+  /** True when it lows. */
+  update(delta: number, player: Point): boolean {
     const [dx, dz] = [player.x - BUFFALO.x, player.z - BUFFALO.z];
     // The model looks along +x before it is turned.
     const side = Math.atan2(-dz, dx) - BUFFALO.turn;
@@ -50,6 +52,9 @@ export class Buffalo {
     const { value: pose } = this.pose;
     const ease = 1 - Math.exp(-2 * delta);
     pose.x += ((curious ? -Math.max(-0.6, Math.min(0.6, look * 0.5)) : 0.14 * Math.sin(clock.value * 0.3)) - pose.x) * ease;
+    const calls = Math.hypot(dx, dz) < 13 && (this.next -= delta) < 0;
+    if (calls) this.next = 18 + Math.random() * 22;
     pose.y += ((curious ? 0 : 0.55 + 0.25 * Math.sin(clock.value * 0.21)) - pose.y) * ease;
+    return calls;
   }
 }
