@@ -843,7 +843,8 @@ async function boot(): Promise<void> {
     const world = new World(scene, manager, models, light);
     const [hat, moves, ...cast] = await Promise.all(['models/hat', ...['moves', 'player-nu', 'player-nam', 'ma', 'ba', 'ti', 'bac-ba', 'co-sau'].map((name) => `characters/${name}`)].map((file) => models.loadAsync(`${file}.glb`)));
     await ready;
-    if (light) for (const person of cast) halvePictures(person.scene);
+    // The leads keep twice the detail of everybody else on a phone: they are the ones always in view.
+    if (light) cast.forEach((person, i) => { halvePictures(person.scene); if (i > 1) halvePictures(person.scene); });
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
     const [nu, nam, ma, ba, ti, bacBa, coSau] = cast.map((model, i) => new Actor(model.scene, clips, IDLES[i]));
     // Nobody works in this sun without a nón lá.
@@ -876,7 +877,7 @@ async function boot(): Promise<void> {
     // Sounds follow once the village is up; until one arrives it is only silent.
     void fetchArt((path) => path.startsWith('sound/'));
     for (const seller of SELLERS) if (carries(`characters/${seller.file}.glb`)) void models.loadAsync(`characters/${seller.file}.glb`).then(({ scene: body }) => {
-      if (light) halvePictures(body);
+      if (light) { halvePictures(body); halvePictures(body); }
       playing.addSeller(new Actor(body, clips, 'neutral_idle'), seller);
     });
     await playing.start();

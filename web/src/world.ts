@@ -6,7 +6,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  ALTARS, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TEA, TRAPS, water, WATER_LEVEL,
+  ALTARS, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
@@ -641,6 +641,8 @@ export class World {
     put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
     put('stall', STALLS.map((p, i) => ({ ...p, turn: (i - 1) * 0.06 })));
     put('coop', [{ ...COOP, turn: 0 }]);
+    put('phoi-do', [{ ...CLOTHES, turn: Math.PI / 2 }]);
+    put('gian-muop', [{ ...TRELLIS, turn: 0 }]);
     put('haystack', [{ ...HAYSTACK, turn: 0.6 }]);
     put('shrine', [{ x: (HOUSE.x0 + HOUSE.x1) / 2, z: HOUSE.z1 - 1.4, y: PORCH_FLOOR, turn: 0 }]);
     put('stove-bench', [{ x: KITCHEN.x0 + 1.15, z: KITCHEN.z0 + 0.5, turn: Math.PI, scale: 0.84 }]);
