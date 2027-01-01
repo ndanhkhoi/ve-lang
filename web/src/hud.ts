@@ -277,7 +277,7 @@ export class Hud {
     const goods = [...CROP_IDS, ...GOOD_IDS].filter((id) => state.sellable(id) > 0);
     const hot = atMarket ? hotGoods(state.day, state.earned) : [];
     const want = state.request?.want;
-    const kept = want && state.owned(want) > 0 && sellPrice(want) ? h('p', { className: 'none' }, `${itemName(want)} đang để dành cho ${SPEAKER[state.request!.from]}.`) : null;
+    const kept = want && state.owned(want) > 0 && sellPrice(want) ? h('p', { className: 'none' }, `Đã cất riêng ${state.owned(want) - state.sellable(want)} ${itemName(want).toLowerCase()} cho ${SPEAKER[state.request!.from]}, không bán lộn đâu.`) : null;
     if (!goods.length) return [kept ?? h('p', { className: 'none' }, atMarket ? 'Giỏ trống trơn, chưa có gì bán. Sáng mai đem đồ ra sớm nghen.' : 'Chưa có gì bán hết trơn. Chừng nào chín thì chở ra đây bác mua cho.')];
     const total = goods.reduce((sum, id) => sum + state.sellable(id) * state.price(id, atMarket), 0);
     const all = h('button', { className: 'wood gold wide', key: 'all', onclick: () => goods.forEach((id) => sell(id, state.sellable(id))) }, 'Bán hết', price(total));

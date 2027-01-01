@@ -6,7 +6,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  ALTARS, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
+  ALTARS, BASINS, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
@@ -37,7 +37,9 @@ function nearPath(p: Point): number {
   const gate = Math.abs(p.z - 16) < 2.6 ? 1 - smoothstep(0.7, 1.5, Math.abs(p.x)) : 0;
   const yards = [NEIGHBOURS.tin, NEIGHBOURS.thatch].map(({ x, z, w, d }) => 1 - smoothstep(0.6, 1.25, Math.hypot((p.x - x) / (w * 0.62), (p.z - (z - d / 2 - 0.9)) / 3)));
   const track = p.x > 16 && p.z > 6 && p.z < 18 ? 1 - smoothstep(0.35, 1, (p.z < 8.2 ? Math.min(Math.abs(p.z - LOG_BRIDGE.z), Math.hypot(p.x - 20.6, p.z - 7.2)) : Math.abs(p.x - 20.6 - 0.3 * Math.sin(p.z)))) : 0;
-  return Math.max(yard, path, lane, gate, track, onWall(p) * 0.75, ...yards);
+  // Every morning half the hamlet stands about between the stalls.
+  const market = p.x < -34 && p.x > -66 ? (1 - smoothstep(2.2, 3.6, Math.abs(p.z - 20))) * (1 - smoothstep(13, 16, Math.abs(p.x + 50))) * 0.85 : 0;
+  return Math.max(yard, path, lane, gate, track, market, onWall(p) * 0.75, ...yards);
 }
 const plotGap = (p: Point) => Math.min(...PLOTS.map((q) => Math.max(Math.abs(q.x - p.x), Math.abs(q.z - p.z))));
 
@@ -463,6 +465,10 @@ export class World {
     const south = (t: number, deep: number): Point => ({ x: -96 + t * 66, z: 28.5 + r(0, deep) });
     grove('coconut', 8.2, [...line(70, (t) => horizon(t, 9), [1.1, 1.7]), ...line(40, (t) => across(t, 10), [1, 1.5]), ...line(34, (t) => south(t, 9), [0.9, 1.4])]);
     grove('banana', 3.9, [...line(60, (t) => horizon(t, 4), [1.3, 2.1]), ...line(40, (t) => across(t, 5), [1, 1.6]), ...line(44, (t) => south(t, 5), [0.9, 1.4])]);
+    // The lane runs on into the trees behind the last fence.
+    const west = (count: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-92, -76), z: r(14, 30), scale: r(...scale) })).filter((p) => Math.abs(p.z - 17.7) > 1.6);
+    grove('banana', 3.9, west(16, [0.9, 1.4]));
+    grove('coconut', 8.2, west(14, [0.9, 1.3]));
     grove('areca', 8, [...line(24, (t) => horizon(t, 7), [1.1, 1.5]), ...line(20, (t) => south(t, 7), [0.9, 1.2])]);
     grove('nipa', 3.6, line(64, (t) => across(t, 1.2), [0.9, 1.4]));
     const tree = fruitTree(12);
@@ -652,6 +658,8 @@ export class World {
     // Nhà sàn: its front posts stand in the river.
     put('stilt-house', [{ x: NEIGHBOURS.river.x, z: NEIGHBOURS.river.z, y: WATER_LEVEL - 0.92, turn: 0 }]);
     put('d-bong-giay', [{ x: NEIGHBOURS.tin.x + 2.9, z: NEIGHBOURS.tin.z - 4, scale: 0.8, turn: 1 }, { x: NEIGHBOURS.tin.x + 3.1, z: NEIGHBOURS.tin.z - 2.5, scale: 0.62, turn: 3 }]);
+    put('sap-bat', TARPS);
+    put('thau-ca', [{ ...BASINS, turn: 0.1 }]);
     put('coop', [{ ...COOP, turn: 0 }]);
     put('phoi-do', [{ ...CLOTHES, turn: Math.PI / 2 }]);
     put('gian-muop', [{ ...TRELLIS, turn: 0 }]);
