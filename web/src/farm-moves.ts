@@ -54,7 +54,7 @@ export const POSES: Record<Job, (t: number) => Pose> = {
     const pitch = track(t, [0, 0.2], [0.36, 1.12], [0.52, -0.82], [0.72, -0.72], [1, -0.3]);
     const back = track(t, [0, 0.24], [0.36, 0.34], [0.52, 0.32], [0.74, 0.16], [1, 0.18]);
     const low = V(0.1, track(t, [0, 1], [0.36, 1.2], [0.52, 0.94], [1, 0.98]), back);
-    const along = V(-0.1, Math.sin(pitch), Math.cos(pitch)).normalize();
+    const along = V(Math.sin(-0.1) * Math.cos(pitch), Math.sin(pitch), Math.cos(-0.1) * Math.cos(pitch));
     return {
       bend: track(t, [0, 0.1], [0.36, -0.1], [0.52, 0.66], [0.74, 0.5], [1, 0.1]), sink: track(t, [0, 0], [0.36, 0], [0.52, 0.12], [1, 0]),
       left: low, right: low.clone().addScaledVector(along, 0.42), tool: { at: low, pitch, turn: -0.1 },
@@ -197,8 +197,10 @@ export class FarmPoser {
     }
     this.reach(bones.RightUpLeg, bones.RightLeg, bones.RightFoot, feet[0], direction(V(-0.15, 0, 1)));
     this.reach(bones.LeftUpLeg, bones.LeftLeg, bones.LeftFoot, feet[1], direction(V(0.15, 0, 1)));
-    if (pose.right) this.reach(bones.RightArm, bones.RightForeArm, bones.RightHand, world(pose.right), direction(V(-0.8, -0.6, -0.3)));
-    if (pose.left) this.reach(bones.LeftArm, bones.LeftForeArm, bones.LeftHand, world(pose.left), direction(V(0.8, -0.6, -0.3)));
+    // A tool lies across the palm, not on the wrist.
+    const palm = (at: Vector3, arm: Object3D) => { const to = world(at); return tool ? to.addScaledVector(to.clone().sub(this.where(arm)).normalize(), -0.05) : to; };
+    if (pose.right) this.reach(bones.RightArm, bones.RightForeArm, bones.RightHand, palm(pose.right, bones.RightArm), direction(V(-0.8, -0.6, -0.3)));
+    if (pose.left) this.reach(bones.LeftArm, bones.LeftForeArm, bones.LeftHand, palm(pose.left, bones.LeftArm), direction(V(0.8, -0.6, -0.3)));
 
     BONES.forEach((name, i) => bones[name].quaternion.copy(before[i].slerp(bones[name].quaternion.clone(), weight)));
     bones.Hips.position.lerp(hips, 1 - weight);

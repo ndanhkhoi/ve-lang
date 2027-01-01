@@ -1,7 +1,8 @@
-import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2, Vector3 } from 'three';
+import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { share } from './look';
 import { clearView } from './materials';
 import { FarmPoser, type Job } from './farm-moves';
+import { teachGrip } from './grip';
 import { TOOLS } from './tools';
 
 export type Gait = 'breathing_idle' | 'neutral_idle' | 'standing_idle' | 'happy_idle' | 'bored_idle' | 'standard_walk' | 'slow_run';
@@ -31,6 +32,9 @@ export class Actor {
   private nextBlink = 1 + Math.random() * 3;
   /** True while this person says something. */
   talking = false;
+  /** The body, once its hands can close, and how far the right and the left one are. */
+  private body: SkinnedMesh | null = null;
+  private closed = [0, 0];
   private job: { action: Job; t: number } | null = null;
 
   constructor(model: Object3D, private clips: Map<string, AnimationClip>, idle: Gait = 'breathing_idle') {
@@ -97,6 +101,11 @@ export class Actor {
     next.reset().setLoop(LoopRepeat, Infinity).setEffectiveWeight(1).fadeIn(0.26).play();
     this.gait.fadeOut(0.26);
     this.gait = next;
+  }
+
+  /** For people who hold things. */
+  learnGrip(): void {
+    this.root.traverse((node) => { if (node instanceof SkinnedMesh && !this.body) { this.body = node; teachGrip(node); } });
   }
 
   /** Plays one movement in the given time, then goes back to standing. */
@@ -173,6 +182,12 @@ export class Actor {
       const near = eyes.distanceTo(this.root.position);
       this.interest += ((near < 5.5 ? 0.85 : 0) - this.interest) * (1 - Math.exp(-3.5 * delta));
       if (this.interest > 0.02) this.poser.glance(eyes.setY(eyes.y + 1.45), this.interest);
+    }
+    if (this.body) {
+      const tool = this.job && TOOLS[this.job.action] !== null;
+      const want = [tool || (this.rail && this.rail.right), (tool && this.job!.action !== 'water' && this.job!.action !== 'harvest') || (this.rail && !this.rail.right)];
+      this.closed = this.closed.map((now, i) => now + ((want[i] ? 1 : 0.12) - now) * (1 - Math.exp(-10 * delta)));
+      this.body.morphTargetInfluences = this.closed;
     }
     if (this.job) this.poser.apply(this.job.action, this.job.t, TOOLS[this.job.action]);
   }

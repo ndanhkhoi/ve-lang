@@ -29,7 +29,7 @@ import { Seller, ticketTray } from './seller';
 import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
-import { SPOUT, TOOLS } from './tools';
+import { forgeTools, SPOUT, TOOLS } from './tools';
 import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, CLOSER_TEXT, CO_SAU, CURE_LABEL, foodText, FORAGE_LABEL, friendship, goal, intro, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, SPOT_LABEL, STOPPED, tiIdle, TRAP_LABEL, WADING } from './words';
 import { keepUpdated } from './update';
 import { World } from './world';
@@ -848,11 +848,13 @@ async function boot(): Promise<void> {
   try {
     const world = new World(scene, manager, models, light);
     const [hat, moves, ...cast] = await Promise.all(['models/hat', ...['moves', 'player-nu', 'player-nam', 'ma', 'ba', 'ti', 'bac-ba', 'co-sau'].map((name) => `characters/${name}`)].map((file) => models.loadAsync(`${file}.glb`)));
-    await ready;
+    await Promise.all([ready, forgeTools(models)]);
     // The leads keep twice the detail of everybody else on a phone: they are the ones always in view.
     if (light) cast.forEach((person, i) => { halvePictures(person.scene); if (i > 1) halvePictures(person.scene); });
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
     const [nu, nam, ma, ba, ti, bacBa, coSau] = cast.map((model, i) => new Actor(model.scene, clips, IDLES[i]));
+    nu.learnGrip();
+    nam.learnGrip();
     // Nobody works in this sun without a nón lá.
     hat.scene.traverse((node) => {
       if (!(node instanceof Mesh)) return;
