@@ -79,6 +79,8 @@ export const STALLS: Point[] = [{ x: -43.9, z: 21.4 }, { x: -48.9, z: 21.7 }, { 
 /** Stalls under striped tarpaulin, and the fish seller's basins on the ground. */
 export const TARPS: (Point & { turn: number })[] = [{ x: -53.2, z: 21.5, turn: 0.05 }, { x: -62.2, z: 21.6, turn: -0.08 }];
 export const BASINS: Point = { x: -38, z: 20.7 };
+/** Delivery bicycles on their stands. */
+export const BICYCLES: (Point & { turn: number })[] = [{ x: -46.4, z: 19.6, turn: 0.35 }, { x: -20, z: 20.6, turn: 2.4 }];
 /** Who sells at the market: where they stand and which way they look. */
 export const SELLERS: (Point & { file: string; turn: number; y?: number })[] = [
   { file: 'v-chi', x: STALLS[0].x + 0.1, z: STALLS[0].z + 0.1, turn: Math.PI, y: 0.26 }, { file: 'v-anh', x: -46.2, z: 16, turn: 0.2 },
@@ -130,7 +132,7 @@ const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
   ...JARS.map((p) => ({ ...p, r: 0.4 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
   ...[-1.25, 1.25].map((d) => ({ x: CLOTHES.x, z: CLOTHES.z + d, r: 0.25 })), { ...CLOTHES, r: 0.45 }, ...[[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]].map(([dx, dz]) => ({ x: TRELLIS.x + dx, z: TRELLIS.z + dz, r: 0.22 })),
-  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.72 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.3 })), { ...BASINS, r: 0.8 }, { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
+  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.72 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.3 })), { ...BASINS, r: 0.8 }, ...BICYCLES.flatMap((p) => [-0.5, 0.4].map((d) => ({ x: p.x + d * Math.cos(p.turn), z: p.z - d * Math.sin(p.turn), r: 0.42 }))), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
   ...(['ma', 'ba', 'ti', 'bac-ba'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
 ];
 
@@ -144,7 +146,7 @@ export const TRAPS: Point[] = [{ x: 3.2, z: 2.2 }, { x: 5.6, z: -3.8 }, { x: -1.
 /** What stands on the ground heavily enough to darken it. */
 export const CONTACTS: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.6 })), ...JARS.map((p) => ({ ...p, r: 0.56 })), ...POLES.map((p) => ({ ...p, r: 0.4 })), ...ORCHARD.map((p) => ({ ...p, r: 0.75 })),
-  ...ALTARS.map((p) => ({ ...p, r: 0.4 })), ...STALLS.map((p) => ({ ...p, r: 2 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.6 })), { ...BASINS, r: 1.1 }, { ...HAYSTACK, r: 2.3 }, { ...COOP, r: 1.5 }, { ...TEA, r: 0.62 }, { x: TEA.x + 0.68, z: TEA.z + 0.04, r: 0.3 }, { x: TEA.x - 0.66, z: TEA.z + 0.1, r: 0.3 },
+  ...ALTARS.map((p) => ({ ...p, r: 0.4 })), ...STALLS.map((p) => ({ ...p, r: 2 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.6 })), { ...BASINS, r: 1.1 }, ...BICYCLES.map((p) => ({ x: p.x, z: p.z, r: 0.7 })), { ...HAYSTACK, r: 2.3 }, { ...COOP, r: 1.5 }, { ...TEA, r: 0.62 }, { x: TEA.x + 0.68, z: TEA.z + 0.04, r: 0.3 }, { x: TEA.x - 0.66, z: TEA.z + 0.1, r: 0.3 },
   ...[2.1, 2.75, 3.45].map((x) => ({ x, z: 8.99, r: 0.62 })), { x: HOUSE.x0 + 0.75, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x0 + 1.35, z: PORCH.z1 + 0.4, r: 0.24 }, { x: HOUSE.x1 - 0.25, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x1 - 0.85, z: PORCH.z1 + 0.36, r: 0.24 },
   ...[1.65, 3.75, 5.85, 7.95].map((x) => ({ x, z: PORCH.z1 - 0.16, r: 0.26 })),
 ];

@@ -59,7 +59,14 @@ export class Hud {
     mute.addEventListener('click', () => label(this.on.mute()));
     $('#bag-open').addEventListener('click', () => on.bag());
     $('#talk').addEventListener('click', () => this.advance());
+    for (const id of ['#board-list', '#bar']) $(id).addEventListener('scroll', () => this.fade(id), { passive: true });
     for (const close of document.querySelectorAll('.close')) close.addEventListener('click', () => this.close());
+  }
+
+  /** Shows that a list goes on past its edge. */
+  private fade(id: string): void {
+    const list = $(id);
+    list.classList.toggle('more', list.scrollTop + list.clientHeight < list.scrollHeight - 6 || list.scrollLeft + list.clientWidth < list.scrollWidth - 6);
   }
 
   show(): void { $('#hud').hidden = false; }
@@ -134,6 +141,7 @@ export class Hud {
       slot.classList.toggle('empty', count === 0);
       if (id === held && key) slot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
+    this.fade('#bar');
     $('#held').textContent = `${isCrop(held) ? 'Giống ' : ''}${isCrop(held) ? itemName(held).toLowerCase() : itemName(held)}`;
   }
 
@@ -145,7 +153,8 @@ export class Hud {
     const [icon, text] = [this.act.querySelector('img')!, this.act.querySelector('span')!];
     if (text.textContent !== label) text.textContent = label;
     icon.hidden = !image;
-    if (image && !icon.src.endsWith(`/${image}.webp`)) icon.src = `items/${image}.webp`;
+    icon.classList.toggle('face', image.startsWith('../'));
+    if (image && !icon.src.endsWith(`/${image.replace('../', '')}.webp`)) icon.src = `items/${image}.webp`;
   }
 
   notice(text: string, image?: string): void {
@@ -224,7 +233,7 @@ export class Hud {
   }
 
   /** Fills the big board and keeps the place of somebody using the keyboard. */
-  private board(title: string, state: FarmState, tabs: HTMLElement[], cards: HTMLElement[], foot: Children, boat = false, onClose?: () => void): void {
+  private board(title: string, state: FarmState, tabs: HTMLElement[], cards: HTMLElement[], foot: Children, boat = false, bag = false): void {
     const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
     const list = $('#board-list');
     const scroll = $('#board').hidden ? 0 : list.scrollTop;
@@ -234,8 +243,10 @@ export class Hud {
     list.replaceChildren(...cards);
     $('#board-foot').replaceChildren(...foot.filter((f): f is Node | string => !!f));
     $('#board').classList.toggle('boat', boat);
-    if ($('#board').hidden) this.open('#board', onClose);
+    if ($('#board').hidden) this.open('#board');
+    $('#board').classList.toggle('bag', bag);
     list.scrollTop = scroll;
+    this.fade('#board-list');
     if (focused) $('#board').querySelector<HTMLElement>(`[data-key="${focused}"]:not(:disabled)`)?.focus({ preventScroll: true });
   }
 
@@ -284,8 +295,8 @@ export class Hud {
     return [all, ...goods.map((id) => {
       const count = state.sellable(id);
       return this.card(id, `${itemName(id)} ×${count}`, hot.includes(id) ? `Đang hút hàng! ${state.price(id, true)} đồng, thường ${sellPrice(id)}` : `${state.price(id, atMarket)} đồng một phần`, [
-        h('button', { className: 'wood', key: `${id}-1`, onclick: () => sell(id, 1) }, 'Bán 1'),
-        h('button', { className: 'wood green', key: `${id}-all`, onclick: () => sell(id, count) }, price(count * state.price(id, atMarket))),
+        count > 1 && h('button', { className: 'wood', key: `${id}-1`, onclick: () => sell(id, 1) }, 'Bán 1'),
+        h('button', { className: 'wood green', key: `${id}-all`, onclick: () => sell(id, count) }, `Bán ${count}`, price(count * state.price(id, atMarket))),
       ]);
     }), ...(kept ? [kept] : [])];
   }
@@ -339,13 +350,18 @@ export class Hud {
     ].filter((t) => t.count > 0);
     const same = (t: { id: string; seed: boolean }) => t.id === this.chosen?.id && t.seed === this.chosen.seed;
     if (!things.some(same)) this.chosen = things[0] ?? null;
-    const slots = things.map((t) => {
+    const slots = (some: typeof things) => some.map((t) => {
       const slot = h('button', { className: 'slot', key: `${t.id}-${t.seed}`, onclick: () => { this.chosen = t; this.bag(state); } }, picture(t.seed ? `giong-${t.id}` : t.id), h('b', {}, String(t.count)));
       slot.setAttribute('aria-pressed', String(same(t)));
       slot.setAttribute('aria-label', `${t.seed ? 'Giống ' : ''}${itemName(t.id)}: ${t.count}`);
       return slot;
     });
     const tools = TOOL_IDS.filter((id) => state.tools[id]).map((id) => h('div', { className: 'slot', title: TOOLS[id].name }, picture(id)));
+    const useful = (id: CropId | GoodId) => !isCrop(id) && (!!GOODS[id].energy || (SUPPLY_IDS as readonly string[]).includes(id));
+    const sections: [string, HTMLElement[]][] = [
+      ['Vườn và sông', slots(things.filter((t) => !t.seed && !useful(t.id)))], ['Ăn uống, vật tư', slots(things.filter((t) => !t.seed && useful(t.id)))],
+      ['Hột giống', slots(things.filter((t) => t.seed))], ['Đồ nghề', tools],
+    ];
     const foot: Children = [];
     if (this.chosen) {
       const { id, seed } = this.chosen;
@@ -357,7 +373,10 @@ export class Hud {
         foot.push(h('button', { className: 'wood green', key: 'use', onclick: () => { this.on.choose(id as Held); this.close(); } }, 'Cầm lên'));
       }
     }
-    this.board('Giỏ đồ', state, this.bagTabs(state, 'bag'), [h('div', { className: 'grid' }, ...slots, ...tools), ...(things.length ? [] : [h('p', { className: 'none' }, 'Giỏ trống trơn.')])], foot);
+    this.board('Giỏ đồ', state, this.bagTabs(state, 'bag'), [
+      ...sections.filter(([, some]) => some.length).map(([name, some]) => h('section', { className: 'page' }, h('b', {}, name), h('div', { className: 'grid' }, ...some))),
+      ...(things.length ? [] : [h('p', { className: 'none' }, 'Giỏ trống trơn.')]),
+    ], foot, false, true);
   }
 
   /**

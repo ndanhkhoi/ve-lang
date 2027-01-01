@@ -6,11 +6,11 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  ALTARS, BASINS, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
+  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
-import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, fruitTree, grassTuft, nipaPalm, waterHyacinth } from './plants';
+import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, fruitTree, grassTuft, nipaPalm } from './plants';
 import { Fields, onWall } from './fields';
 import type { DecorId } from './hamlet';
 import { buildHouse } from './house';
@@ -486,15 +486,18 @@ export class World {
     this.scatter(shrub.flowers, flower, hedge, false);
 
     const floating: Spot[] = [];
-    for (let tries = 0; tries < 6000 && floating.length < few(170); tries++) {
+    for (let tries = 0; tries < 9000 && floating.length < few(44); tries++) {
       // Drifts of hyacinth gather in clumps near the banks.
-      const center = random(Math.floor(tries / 24) + 500);
-      const p = { x: center(-15, 15) + r(-0.9, 0.9), z: center(-20, 14) + r(-0.45, 0.45) };
+      const center = random(Math.floor(tries / 9) + 500);
+      const p = { x: center(-15, 15) + r(-1.6, 1.6), z: center(-20, 14) + r(-1.2, 1.2) };
       if (shore(p) > 0.45 && shore(p) < 1.6 && !(Math.abs(p.x - BRIDGE.x) < 1) && !(p.x < -9 && p.z > 3.2 && p.z < 10.5)) {
-        floating.push({ ...p, y: WATER_LEVEL - 0.02, scale: r(0.8, 1.5) });
+        floating.push({ ...p, y: WATER_LEVEL - 0.1, scale: r(0.45, 0.95), turn: r(0, 6.3) });
       }
     }
-    this.floats.push(...this.scatter(waterHyacinth(2), leaves(0.01, 0.3), floating, false));
+    this.models.load('models/luc-binh.glb', ({ scene }) => {
+      if (this.light) halvePictures(scene);
+      this.floats.push(...this.instances(scene, floating));
+    });
   }
 
   private buildGrass(): void {
@@ -659,6 +662,7 @@ export class World {
     put('stilt-house', [{ x: NEIGHBOURS.river.x, z: NEIGHBOURS.river.z, y: WATER_LEVEL - 0.92, turn: 0 }]);
     put('d-bong-giay', [{ x: NEIGHBOURS.tin.x + 2.9, z: NEIGHBOURS.tin.z - 4, scale: 0.8, turn: 1 }, { x: NEIGHBOURS.tin.x + 3.1, z: NEIGHBOURS.tin.z - 2.5, scale: 0.62, turn: 3 }]);
     put('sap-bat', TARPS);
+    put('xe-dap', BICYCLES);
     put('thau-ca', [{ ...BASINS, turn: 0.1 }]);
     put('coop', [{ ...COOP, turn: 0 }]);
     put('phoi-do', [{ ...CLOTHES, turn: Math.PI / 2 }]);
@@ -672,7 +676,8 @@ export class World {
   }
 
   /** Puts copies of a loaded model on the ground, one draw call per surface. */
-  private instances(model: Group | Object3D, spots: Spot[], plant = false): void {
+  private instances(model: Group | Object3D, spots: Spot[], plant = false): InstancedMesh[] {
+    const made: InstancedMesh[] = [];
     model.updateMatrixWorld(true);
     model.traverse((node) => {
       if (!(node instanceof Mesh)) return;
@@ -686,6 +691,8 @@ export class World {
       });
       mesh.castShadow = mesh.receiveShadow = true;
       this.scene.add(mesh);
+      made.push(mesh);
     });
+    return made;
   }
 }

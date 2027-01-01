@@ -551,7 +551,7 @@ class Game {
   private show(found: Target, finds: (GoodId | null)[]): void {
     this.world.highlight(found?.kind === 'plot' ? found.index : null);
     if (!found) return this.hud.prompt(null);
-    if (found.kind === 'spot') return this.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : '');
+    if (found.kind === 'spot') return this.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : found.id === 'home' ? '' : `../portraits/${found.id}`);
     if (found.kind === 'market') { const open = marketOpen(this.state.hour); return this.hud.prompt(open ? MARKET.label : MARKET.closed, 'tien', open); }
     if (found.kind === 'seller') return this.hud.prompt(CO_SAU.label, 've_so');
     if (found.kind === 'angle') return this.hud.prompt(ANGLE.cast, 'can_cau');

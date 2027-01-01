@@ -168,30 +168,6 @@ export function grassTuft(seed: number, height: number): BufferGeometry {
   return shape.build();
 }
 
-/** Lục bình: water hyacinth drifting in the canals. */
-export function waterHyacinth(seed: number): BufferGeometry {
-  const r = random(seed);
-  const shape = new Shape();
-  for (let i = 0; i < 11; i++) {
-    const yaw = i * 2.4;
-    const at = V(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05);
-    const color = mix(hex('#4f8226'), hex('#74a038'), r());
-    shape.blade({
-      at, yaw, pitch: r(0.5, 1.25), length: r(0.22, 0.34), width: 0.15, droop: 0.9, segments: 6, color, tip: color, fold: 0.25,
-      profile: (t) => (t < 0.45 ? 0.16 : Math.sqrt(Math.max(0, 1 - ((t - 0.72) / 0.29) ** 2))),
-    });
-  }
-  if (r() > 0.45) {
-    for (let i = 0; i < 16; i++) {
-      shape.blade({
-        at: V(0, 0.2 + i * 0.008, 0), yaw: i * 2.4, pitch: 0.5, length: 0.07, width: 0.05, segments: 2,
-        color: hex('#8f7cc4'), tip: hex('#c3b4ea'), profile: (t) => 1 - Math.abs(t - 0.55),
-      });
-    }
-  }
-  return shape.build();
-}
-
 function rice(growth: number): BufferGeometry {
   const r = random(11);
   const shape = new Shape();

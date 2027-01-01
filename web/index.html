@@ -30,9 +30,9 @@
     </div>
     <p id="hint" role="status"><span id="hint-text"></span></p>
     <div id="corner">
-      <button id="bag-open" aria-label="Giỏ đồ"><img src="items/gio.webp" alt=""><kbd>B</kbd></button>
-      <button id="guide" aria-label="Mũi tên chỉ đường"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m-6 6 6-6.500 6 6.500"/></svg></button>
-      <button id="mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg></button>
+      <button id="bag-open" aria-label="Giỏ đồ"><img src="items/gio.webp" alt=""><kbd>B</kbd><small>Giỏ</small></button>
+      <button id="guide" aria-label="Mũi tên chỉ đường"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m-6 6 6-6.500 6 6.500"/></svg><small>Chỉ đường</small></button>
+      <button id="mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg><small>Tiếng</small></button>
     </div>
     <div id="stick"><i></i></div>
     <div id="hotbar"><div id="bar" class="scrolls" role="radiogroup" aria-label="Đang cầm"></div><span id="held"></span></div>
@@ -67,7 +67,7 @@
         <div class="typed">
         <label for="name">Tên của bạn</label>
         <div class="row">
-          <input id="name" maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="go" required>
+          <input id="name" placeholder="Út, Hai, Mười..." maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="go" required>
           <button class="wood gold">Bắt đầu</button>
         </div>
         </div>
