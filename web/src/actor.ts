@@ -8,6 +8,9 @@ import { TOOLS } from './tools';
 export type Gait = 'breathing_idle' | 'neutral_idle' | 'standing_idle' | 'happy_idle' | 'bored_idle' | 'standard_walk' | 'slow_run';
 export type Move = 'waving' | 'cheering' | 'thankful' | 'head_nod_yes';
 
+/** Ways to stand about. */
+const REST: Gait[] = ['breathing_idle', 'neutral_idle', 'standing_idle', 'happy_idle'];
+
 /** A person: a model that stands, walks and now and then does one thing. */
 export class Actor {
   readonly root = new Group();
@@ -25,6 +28,11 @@ export class Actor {
   rail: { at: Vector3; right: boolean } | null = null;
   private gripped = { at: new Vector3(), right: true };
   private hold = 0;
+  /** Seconds since the one they watch was last near, and until they shift their weight. */
+  private alone = 15;
+  /** Whether this person changes stance while standing about; somebody who walks the lane does not. */
+  restless = true;
+  private settled = 4 + Math.random() * 6;
   /** Height of the seat when this person is sitting. */
   seat: number | null = null;
   /** How far the eyes are closed and the mouth is open. */
@@ -180,6 +188,13 @@ export class Actor {
     if (this.watching) {
       const eyes = this.watching.position.clone();
       const near = eyes.distanceTo(this.root.position);
+      // Somebody who has been away for a while gets a wave.
+      if (near < 4.6 && this.alone > 20 && !this.talking && !this.move) this.once('waving', 2.1);
+      this.alone = near < 6 ? 0 : this.alone + delta;
+      if (this.restless && this.seat === null && (this.settled -= delta) < 0) {
+        this.settled = 7 + Math.random() * 8;
+        this.walk(REST[Math.floor(Math.random() * REST.length)]);
+      }
       this.interest += ((near < 5.5 ? 0.85 : 0) - this.interest) * (1 - Math.exp(-3.5 * delta));
       if (this.interest > 0.02) this.poser.glance(eyes.setY(eyes.y + 1.45), this.interest);
     }

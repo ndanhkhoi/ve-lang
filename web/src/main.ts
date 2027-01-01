@@ -191,6 +191,7 @@ class Game {
     people.player = this.players[gender];
     this.scene.add(people.player.root);
     for (const id of ['ma', 'ba', 'ti', 'bac-ba', 'co-sau'] as const) people[id].watching = people.player.root;
+    people['co-sau'].restless = false;
   }
 
   private sellers: Actor[] = [];

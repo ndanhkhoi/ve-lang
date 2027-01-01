@@ -52,12 +52,12 @@ export const POSES: Record<Job, (t: number) => Pose> = {
   plant: sow, feed: sow, catch: pick, cure: spray,
   till(t) {
     const pitch = track(t, [0, 0.2], [0.36, 1.12], [0.52, -0.82], [0.72, -0.72], [1, -0.3]);
-    const back = track(t, [0, 0.24], [0.36, 0.34], [0.52, 0.32], [0.74, 0.16], [1, 0.18]);
-    const low = V(0.1, track(t, [0, 1], [0.36, 1.2], [0.52, 0.94], [1, 0.98]), back);
+    const back = track(t, [0, 0.24], [0.36, 0.24], [0.52, 0.3], [0.74, 0.16], [1, 0.18]);
+    const low = V(0.06, track(t, [0, 1], [0.36, 1.1], [0.52, 0.94], [1, 0.98]), back);
     const along = V(Math.sin(-0.1) * Math.cos(pitch), Math.sin(pitch), Math.cos(-0.1) * Math.cos(pitch));
     return {
       bend: track(t, [0, 0.1], [0.36, -0.1], [0.52, 0.66], [0.74, 0.5], [1, 0.1]), sink: track(t, [0, 0], [0.36, 0], [0.52, 0.12], [1, 0]),
-      left: low, right: low.clone().addScaledVector(along, 0.42), tool: { at: low, pitch, turn: -0.1 },
+      left: low, right: low.clone().addScaledVector(along, 0.36), tool: { at: low, pitch, turn: -0.1 },
     };
   },
   water(t) {
