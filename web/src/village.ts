@@ -183,8 +183,12 @@ function concrete(textures: Textures): MeshStandardMaterial {
       float gnaw = 0.5 * sin(vFogPlace.x * 2.3 + 1.7 * sin(vFogPlace.x * 0.9)) + 0.5 * sin(vFogPlace.x * 7.1 + vFogPlace.z) + 1.4 * grain;
       if (rim < max(0.012, 0.055 * gnaw)) discard;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.075) * (0.6 + 1.2 * grain), (1.0 - smoothstep(0.02, 0.34, rim + 0.09 * gnaw - 0.05)) * 0.8);
+      // Rain turns it dark and lets puddles stand where it has sunk.
+      float pool = wet * smoothstep(0.34, 0.22, stain);
+      diffuseColor.rgb *= 1.0 - 0.42 * wet - 0.12 * pool;
       // A dull track down the middle where everybody walks.
-      diffuseColor.rgb *= 0.9 + 0.14 * smoothstep(0.1, 0.5, abs(rim - 0.45));`);
+      diffuseColor.rgb *= 0.9 + 0.14 * smoothstep(0.1, 0.5, abs(rim - 0.45));`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, mix(0.5, 0.08, pool), wet);`);
   };
   return material;
 }

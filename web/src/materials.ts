@@ -198,7 +198,7 @@ export function bankMap(x0: number, z0: number, wide: number, deep: number): { t
 /** Green-brown canal water: clear and warm over the shallows, with a thin moving line of foam at the bank and wind patches further out. */
 export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
-    color: '#5f6837', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.13, 0.13), transparent: true, opacity: 0.93,
+    color: '#6c6238', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.13, 0.13), transparent: true, opacity: 0.93,
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {

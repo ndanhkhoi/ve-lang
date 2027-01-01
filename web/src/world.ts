@@ -68,8 +68,8 @@ export class World {
 
   constructor(private scene: Scene, manager: LoadingManager, private models: GLTFLoader, private light: boolean) {
     this.textures = new Textures(manager, light);
-    this.dry = this.textures.surface('soil', 1.5, { color: '#d9b795' });
-    this.wet = this.textures.surface('soil', 1.5, { color: '#77583f', roughness: 0.62 });
+    this.dry = this.textures.surface('soil', 1.5, { color: '#f2d3ae' });
+    this.wet = this.textures.surface('soil', 1.5, { color: '#a37c5a', roughness: 0.62 });
     this.ripe = leaves(0.05, 0.8, { map: this.textures.load('../plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
     this.marker = this.buildMarker();
     this.buildLand();
@@ -126,6 +126,11 @@ export class World {
     this.finds.forEach((kinds, i) => {
       for (const [id, mesh] of Object.entries(kinds)) mesh.visible = today[i] === id && !state.foraged.includes(i);
     });
+  }
+
+  /** How high the turned earth is under somebody's feet. */
+  heap(p: Point): number {
+    return PLOTS.reduce((high, q, i) => (this.soil[i].visible ? Math.max(high, 0.075 * smoothstep(0.85, 0.55, Math.max(Math.abs(q.x - p.x), Math.abs(q.z - p.z)))) : high), 0);
   }
 
   /** True where leaves brush against a person: in a bush, or between grown crops. */

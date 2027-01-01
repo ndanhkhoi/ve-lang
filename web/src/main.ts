@@ -633,7 +633,8 @@ class Game {
     player.rail = balancing(this.at) ? { at: new Vector3(held, logHeight(held) + 0.97, LOG_BRIDGE.z + 0.33), right: east } : null;
     player.turnTo(this.facing, 1 - Math.exp(-13 * delta));
     this.remark -= delta;
-    const ground = floorHeight(this.at);
+    // Turned earth lies higher than the grass around it.
+    const ground = floorHeight(this.at) + this.world.heap(this.at);
     const { position } = player.root;
     // Going in with a splash.
     const depth = wading(this.at);

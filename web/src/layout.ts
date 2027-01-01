@@ -203,7 +203,7 @@ export const PADDY_LEVEL = -0.1;
 export function groundHeight(p: Point): number {
   const bumps = 0.025 * Math.sin(p.x * 2.3) * Math.cos(p.z * 1.9);
   if (p.x > FIELDS.x0) return bumps * 0.5 + 0.06 - 0.3 * smoothstep(-0.25, 0.2, paddy(p));
-  return bumps - 1.15 * smoothstep(-0.5, 1, shore(p));
+  return bumps - 0.96 * smoothstep(-0.5, 1, shore(p));
 }
 
 const onBridge = (p: Point, margin = 0) =>
@@ -258,7 +258,7 @@ export function walk(from: Point, dx: number, dz: number): Point {
 /** True where the walls of the house would fill the camera's view. */
 export const inHouse = (p: Point) => WALLS.some((b) => inside(b, p, -0.35));
 /** Roofs reach out past their walls, above head height. */
-const EAVES: Box[] = [box(HOUSE.x0 - 1, HOUSE.x1 + 1, HOUSE.z0 - 1, PORCH.z1 + 0.8), ...WALLS.slice(1).map((b) => box(b.x0 - 1, b.x1 + 1, b.z0 - 1, b.z1 + 1)), ...STALLS.map((p) => box(p.x - 2, p.x + 2, p.z - 1.7, p.z + 1.7))];
+const EAVES: Box[] = [box(HOUSE.x0 - 1, HOUSE.x1 + 1, HOUSE.z0 - 1, PORCH.z1 + 1.5), ...WALLS.slice(1).map((b) => box(b.x0 - 1, b.x1 + 1, b.z0 - 1, b.z1 + 1)), ...STALLS.map((p) => box(p.x - 2, p.x + 2, p.z - 1.7, p.z + 1.7))];
 /** True where a wall or a roof would stand between a camera at `p`, `y` high, and somebody at `from`. */
 export const hidden = (p: Point, y: number, from: Point) => y < 4.6 && (inHouse(p) || (y > 2 && EAVES.some((b) => inside(b, p) && !inside(b, from))));
 /** Under the thatch a camera has to stay low. */

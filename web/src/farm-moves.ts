@@ -51,17 +51,17 @@ export const POSES: Record<Job, (t: number) => Pose> = {
   },
   plant: sow, feed: sow, catch: pick, cure: spray,
   till(t) {
-    const pitch = track(t, [0, 0.2], [0.36, 1.35], [0.52, -0.82], [0.72, -0.72], [1, -0.3]);
-    const back = track(t, [0, 0.22], [0.36, 0.2], [0.52, 0.3], [0.74, 0.12], [1, 0.15]);
+    const pitch = track(t, [0, 0.2], [0.36, 1.12], [0.52, -0.82], [0.72, -0.72], [1, -0.3]);
+    const back = track(t, [0, 0.24], [0.36, 0.34], [0.52, 0.32], [0.74, 0.16], [1, 0.18]);
     const low = V(0.1, track(t, [0, 1], [0.36, 1.2], [0.52, 0.94], [1, 0.98]), back);
     const along = V(-0.1, Math.sin(pitch), Math.cos(pitch)).normalize();
     return {
-      bend: track(t, [0, 0.1], [0.36, -0.06], [0.52, 0.62], [0.74, 0.5], [1, 0.1]), sink: track(t, [0, 0], [0.36, 0], [0.52, 0.12], [1, 0]),
+      bend: track(t, [0, 0.1], [0.36, -0.1], [0.52, 0.66], [0.74, 0.5], [1, 0.1]), sink: track(t, [0, 0], [0.36, 0], [0.52, 0.12], [1, 0]),
       left: low, right: low.clone().addScaledVector(along, 0.42), tool: { at: low, pitch, turn: -0.1 },
     };
   },
   water(t) {
-    const hand = V(-0.1, track(t, [0, 0.8], [0.25, 0.92], [1, 0.86]), track(t, [0, 0.25], [0.25, 0.5], [0.85, 0.5], [1, 0.3])).add(V(0.14 * Math.sin(t * Math.PI * 3), 0, 0));
+    const hand = V(-0.1, track(t, [0, 0.82], [0.25, 1.06], [0.85, 1.04], [1, 0.9]), track(t, [0, 0.25], [0.25, 0.5], [0.85, 0.5], [1, 0.3])).add(V(0.14 * Math.sin(t * Math.PI * 3), 0, 0));
     return {
       bend: track(t, [0, 0], [0.25, 0.3], [0.85, 0.3], [1, 0]), sink: 0.03, right: hand,
       tool: { at: hand, pitch: track(t, [0, 0], [0.28, -0.75], [0.8, -0.75], [1, 0]) },
