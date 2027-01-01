@@ -132,12 +132,28 @@ export function fruitTree(seed: number): { trunk: BufferGeometry; crown: BufferG
 }
 
 /** Undergrowth that closes the view between the trunks. */
-export function bush(seed: number): BufferGeometry {
+export function bush(seed: number): { leaves: BufferGeometry; flowers: BufferGeometry } {
   const r = random(seed);
   const shape = new Shape();
   const normals: Vector3[] = [];
-  for (let i = 0; i < 7; i++) foliage(shape, normals, V(r(-1.5, 1.5), r(0.1, 1.2), r(-1.1, 1.1)), V(1, 0.8, 1).multiplyScalar(r(0.5, 0.95)), 8, r);
-  return shape.build(normals);
+  const lobes = Array.from({ length: 7 }, () => {
+    const at = V(r(-1.5, 1.5), r(0.1, 1.2), r(-1.1, 1.1));
+    const size = V(1, 0.8, 1).multiplyScalar(r(0.5, 0.95));
+    foliage(shape, normals, at, size, 8, r);
+    return { at, size };
+  });
+  // Bông bụp: red cups with a yellow tongue, sitting on the outer leaves. For a hedge, where the whole bush is half this size.
+  const flowers = new Shape();
+  for (const { at, size } of lobes) {
+    for (let i = 0; i < 2; i++) {
+      const a = r(0, TAU);
+      const out = V(Math.sin(a), r(0.1, 0.9), Math.cos(a)).normalize();
+      const on = at.clone().add(out.multiply(size).multiplyScalar(0.96));
+      for (let k = 0; k < 5; k++) flowers.blade({ at: on, yaw: a + k * (TAU / 5), pitch: 0.5 + 0.3 * Math.sin(k), length: 0.1, width: 0.095, segments: 2, color: hex('#8e1420'), tip: hex('#dd2f3a'), profile: (t) => 0.35 + Math.sin(t * 2.6) * 0.7 });
+      flowers.blade({ at: on, yaw: a, pitch: 0.9, length: 0.15, width: 0.018, segments: 1, color: hex('#e9c04a') });
+    }
+  }
+  return { leaves: shape.build(normals), flowers: flowers.build() };
 }
 
 export function grassTuft(seed: number, height: number): BufferGeometry {
@@ -592,14 +608,3 @@ export function pestGeometry(pest: PestId): BufferGeometry {
 }
 
 /** Bông bụp: red hibiscus flowers over a stretch of hedge; the hedge itself is a small bush. */
-export function hibiscus(seed: number): BufferGeometry {
-  const r = random(seed);
-  const shape = new Shape();
-  for (let i = 0; i < 7; i++) {
-    const a = r(0, TAU);
-    const at = V(Math.sin(a) * r(0.3, 0.62), r(0.35, 0.95), Math.cos(a) * r(0.25, 0.5));
-    for (let k = 0; k < 5; k++) shape.blade({ at, yaw: a + k * (TAU / 5), pitch: 0.5 + 0.3 * Math.sin(k), length: 0.045, width: 0.042, segments: 2, color: hex('#8e1420'), tip: hex('#dd2f3a'), profile: (t) => 0.35 + Math.sin(t * 2.6) * 0.7 });
-    shape.blade({ at, yaw: a, pitch: 0.9, length: 0.07, width: 0.008, segments: 1, color: hex('#e9c04a') });
-  }
-  return shape.build();
-}

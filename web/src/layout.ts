@@ -56,9 +56,9 @@ export const TEA: Point = { x: 6.55, z: 8.95 };
 export const LOG_BRIDGE = { z: 7.2, x0: 8.9, x1: 18.2, width: 0.66 };
 /** Neighbours' houses by the lane. `turn` is a half turn for a porch that faces north. */
 export const NEIGHBOURS = {
-  tin: { x: -22, z: 24, w: 7.6, d: 5.4 },
+  tin: { x: -22, z: 25.6, w: 7, d: 9.3 },
   thatch: { x: 23.6, z: 24.2, w: 6.4, d: 5.2 },
-  river: { x: -22.5, z: 0.5, w: 5.4, d: 7.6 },
+  river: { x: -19.4, z: 0.3, w: 9, d: 7 },
 };
 /** Everything with walls: nobody walks through, and the camera stays outside. */
 export const WALLS: Box[] = [HOUSE, KITCHEN, ...Object.values(NEIGHBOURS).map(({ x, z, w, d }) => box(x - w / 2, x + w / 2, z - d / 2, z + d / 2))];
@@ -68,7 +68,7 @@ const FURNITURE: Box[] = [box(HOUSE.x0 + 0.35, HOUSE.x0 + 2, 8.6, 9.2), box(TEA.
 const ROOM: Box[] = [box(-HALF_WIDTH - 0.5, HALF_WIDTH + 0.5, BEDS[2].z0 - 0.5, 15.5), box(WORLD.x0, WORLD.x1, 14.5, WORLD.z1), box(16.5, 32.5, 3, 15.5), FIELDS];
 /** Bamboo fences where the hamlet ends and other people's land begins. */
 export const FENCES: [Point, Point][] = [
-  [{ x: WORLD.x0 - 0.4, z: 14.6 }, { x: WORLD.x0 - 0.4, z: 27 }], [{ x: WORLD.x0 - 0.4, z: 27 }, { x: 31, z: 27 }], [{ x: 31.6, z: 2.6 }, { x: 17.6, z: 2.6 }],
+  [{ x: WORLD.x0 - 0.4, z: 14.6 }, { x: WORLD.x0 - 0.4, z: 27 }], [{ x: WORLD.x0 - 0.4, z: 27 }, { x: -25.8, z: 27 }], [{ x: -18.2, z: 27 }, { x: 31, z: 27 }], [{ x: 31.6, z: 2.6 }, { x: 17.6, z: 2.6 }],
 ];
 /** Why nobody goes further here: too deep, or the end of the hamlet. */
 export const whyNot = (p: Point): 'deep' | 'edge' | null => (canStand(p) ? null : !ROOM.some((b) => inside(b, p)) && shore(p) < 0 ? 'edge' : shore(p) >= DEEP ? 'deep' : null);
@@ -122,7 +122,7 @@ export const PALMS: Point[] = [
   { x: 7.6, z: 15.9 }, { x: -7.8, z: 15.8 }, { x: 18.6, z: 10.4 }, { x: 19.2, z: 15.2 }, { x: -18.6, z: 20.3 }, { x: 8.8, z: -7.5 }, { x: -8.8, z: -7.9 }, { x: 8.8, z: -13.6 }, { x: -8.6, z: -14.2 },
 ];
 export const JARS: Point[] = [{ x: 1.02, z: 7.35 }, { x: 1.02, z: 8.06 }, { x: 1.02, z: 8.77 }, { x: 1.02, z: 9.48 }, { x: -0.95, z: 7.15 }, { x: -0.95, z: 6.45 },
-  { x: -17.5, z: 22.6 }, { x: -17.5, z: 23.5 }, { x: 27.5, z: 22.9 }, { x: 27.5, z: 23.8 }, { x: -19.1, z: -1.6 }, { x: -19.1, z: -0.7 }];
+  { x: -17.5, z: 22.6 }, { x: -17.5, z: 23.5 }, { x: 27.5, z: 22.9 }, { x: 27.5, z: 23.8 }, { x: -20.4, z: 4.9 }, { x: -21.3, z: 5 }];
 const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
   ...JARS.map((p) => ({ ...p, r: 0.4 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),

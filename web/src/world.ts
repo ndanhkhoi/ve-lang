@@ -10,7 +10,7 @@ import {
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
-import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, fruitTree, grassTuft, hibiscus, nipaPalm, waterHyacinth } from './plants';
+import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, fruitTree, grassTuft, nipaPalm, waterHyacinth } from './plants';
 import { Fields, onWall } from './fields';
 import type { DecorId } from './hamlet';
 import { buildHouse } from './house';
@@ -427,7 +427,7 @@ export class World {
       this.scatter(palm.crown, palmLeaf, spots);
     }
     // Trees stay out of the hamlet and off the house across the river.
-    const wild = ({ x, z }: Point) => !(x > 15 && z > 1.5 && z < 27.5) && !(x > 29.5) && !(x < -33 && z < 27.5) && !(x < -15 && x > -30 && z > 13.5 && z < 27.5) && !(x < -17.5 && x > -27.5 && z > -5 && z < 6);
+    const wild = ({ x, z }: Point) => !(x > 15 && z > 1.5 && z < 27.5) && !(x > 29.5) && !(x < -33 && z < 27.5) && !(x < -15 && x > -30 && z > 13.5 && z < 27.5) && !(x < -13 && x > -25 && z > -4.6 && z < 5.4);
     // The far banks: nipa at the waterline, bananas and coconuts behind, leafy trees to close the view.
     const few = (count: number) => Math.round(count * (this.light ? 0.5 : 1));
     const bank = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
@@ -435,7 +435,7 @@ export class World {
       const p = i % 3 === 0 ? { x: -17 - deep, z: r(-22, 30) } : i % 3 === 1 ? { x: 17 + deep, z: r(-22, 30) } : { x: r(-30, 30), z: -23 - deep };
       return { ...p, scale: r(...scale) };
     }).filter((p) => wild(p));
-    const behind = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-34, 34), z: r(from, to), scale: r(...scale) }));
+    const behind = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-34, 34), z: r(from, to), scale: r(...scale) })).filter((p) => Math.abs(p.x - NEIGHBOURS.tin.x) > NEIGHBOURS.tin.w / 2 + 1.2 || p.z > 32);
     // Everything across the water comes from the designer's pictures: cheaper than modelled leaves, and truer.
     const painted = leaves(0.1, 6, { map: this.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#d8d8d2' });
     const grove = (tree: TreeId, high: number, spots: Spot[]) => void this.scatter(treePicture(tree, high), painted, spots);
@@ -467,13 +467,15 @@ export class World {
     const treeSpots: Spot[] = [...bank(150, 4, 22, [1.1, 2.1]), ...behind(44, 29, 42, [1.1, 1.9]), ...ORCHARD.map((p, i) => ({ ...p, scale: 0.78 + (i % 3) * 0.08 }))];
     this.scatter(tree.trunk, thinNear(this.textures.surface('palmbark', 1, { vertexColors: true, color: '#c9b9a0' })), treeSpots);
     this.scatter(tree.crown, cards, treeSpots);
-    this.scatter(bush(3), cards, [
+    const shrub = bush(3);
+    const hedge: Spot[] = HEDGE.map((p) => ({ ...p, scale: r(0.5, 0.62), turn: r(0, 6.3) }));
+    this.scatter(shrub.leaves, cards, [
       ...bank(170, 1.5, 16, [0.9, 1.9]),
       ...behind(60, 27.6, 36, [0.8, 1.6]), ...line(90, (t) => horizon(t, 5), [1.8, 3]), ...line(60, (t) => across(t, 6), [1.3, 2.4]), ...line(70, (t) => south(t, 6), [1, 1.9]),
-      ...HEDGE.map((p) => ({ ...p, scale: r(0.42, 0.55) })),
+      ...hedge,
     ]);
     this.brush.push(...HEDGE);
-    this.scatter(hibiscus(4), flower, HEDGE.map((p) => ({ ...p, scale: 1 })), false);
+    this.scatter(shrub.flowers, flower, hedge, false);
 
     const floating: Spot[] = [];
     for (let tries = 0; tries < 6000 && floating.length < few(170); tries++) {
@@ -643,6 +645,10 @@ export class World {
     put('jar', JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })));
     put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
     put('stall', STALLS.map((p, i) => ({ ...p, turn: (i - 1) * 0.06 })));
+    put('tin-house', [{ x: NEIGHBOURS.tin.x, z: NEIGHBOURS.tin.z, y: 0, turn: Math.PI / 2 }]);
+    // Nhà sàn: its front posts stand in the river.
+    put('stilt-house', [{ x: NEIGHBOURS.river.x, z: NEIGHBOURS.river.z, y: WATER_LEVEL - 0.92, turn: 0 }]);
+    put('d-bong-giay', [{ x: NEIGHBOURS.tin.x + 2.9, z: NEIGHBOURS.tin.z - 4, scale: 0.8, turn: 1 }, { x: NEIGHBOURS.tin.x + 3.1, z: NEIGHBOURS.tin.z - 2.5, scale: 0.62, turn: 3 }]);
     put('coop', [{ ...COOP, turn: 0 }]);
     put('phoi-do', [{ ...CLOTHES, turn: Math.PI / 2 }]);
     put('gian-muop', [{ ...TRELLIS, turn: 0 }]);
