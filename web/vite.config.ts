@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig, type Plugin } from 'vite';
 
-const ART_FOLDERS = ['characters', 'items', 'models', 'portraits', 'sky', 'sound', 'textures', 'ui'];
+const ART_FOLDERS = ['characters', 'items', 'models', 'plants', 'portraits', 'sky', 'sound', 'textures', 'ui'];
 
 /** `virtual:art-manifest`: every picture and model with its size and a revision of its content, for src/art.ts. */
 function artManifest(): Plugin {

@@ -27,7 +27,7 @@ export const actionPicture = (action: Action, held: Held, pest: PestId | null): 
 
 type Tab = 'seeds' | 'supplies' | 'tools' | 'sell';
 const TABS: [Tab, string][] = [['seeds', 'Giống'], ['supplies', 'Vật tư'], ['tools', 'Đồ nghề'], ['sell', 'Bán hàng']];
-const FOODS: GoodId[] = ['banh_it', 'ca_phe'];
+const FOODS: GoodId[] = ['cau_cam', 'luoi', 'banh_it', 'ca_phe'];
 export type ShopActions = { sell(id: CropId | GoodId, amount: number): void; seed(id: CropId): void; good(id: GoodId): void; tool(id: ToolId): void };
 
 /** Everything drawn over the scene with ordinary page elements. */
@@ -63,6 +63,12 @@ export class Hud {
     const h = Math.floor(hour);
     const text = `${h}:${String(Math.floor((hour - h) * 6) * 10).padStart(2, '0')}`;
     if ($('#hour').textContent !== text) $('#hour').textContent = text;
+  }
+
+  /** Nước lớn, nước ròng or nước đứng. */
+  tide(name: string, spring: string): void {
+    const text = `${name} · ${spring}`;
+    if ($('#tide').textContent !== text) $('#tide').textContent = text;
   }
 
   refresh(state: FarmState, held: Held): void {

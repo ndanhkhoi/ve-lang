@@ -4,16 +4,17 @@ import {
 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { type FarmState, forageOn, type GoodId } from './farm-state';
+import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  FORAGE_PLACES, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, WATER_LEVEL,
+  FORAGE_PLACES, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TRAPS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
-import { giveSway, halvePictures, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
+import { giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
 import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, foliagePicture, fruitTree, grassTuft, hibiscus, nipaPalm, waterHyacinth } from './plants';
 import { buildHouse, jarShape } from './house';
 import { nature } from './look';
 import { Passing } from './passing';
+import { cropPicture, type TreeId, treePicture } from './pictures';
 import { random, Shape } from './shapes';
 import { hedge, Village } from './village';
 
@@ -37,21 +38,6 @@ function nearPath(p: Point): number {
 }
 const plotGap = (p: Point) => Math.min(...PLOTS.map((q) => Math.max(Math.abs(q.x - p.x), Math.abs(q.z - p.z))));
 
-/** A packed model's shape, unpacked to metres so its own height can be read while drawing. */
-function inMetres(node: Mesh): BufferGeometry {
-  const geometry = node.geometry.clone() as BufferGeometry;
-  for (const name of ['position', 'normal', 'tangent']) {
-    const packed = geometry.attributes[name];
-    if (!packed) continue;
-    const plain = new Float32Array(packed.count * packed.itemSize);
-    for (let i = 0; i < packed.count; i++) for (let k = 0; k < packed.itemSize; k++) plain[i * packed.itemSize + k] = packed.getComponent(i, k);
-    geometry.setAttribute(name, new BufferAttribute(plain, packed.itemSize));
-  }
-  geometry.applyMatrix4(node.matrixWorld);
-  geometry.computeBoundingBox();
-  return geometry;
-}
-
 export class World {
   private textures: Textures;
   private soil: Mesh[] = [];
@@ -64,16 +50,22 @@ export class World {
   private wet: MeshStandardMaterial;
   private marker: Mesh;
   private boats: Group[] = [];
+  /** What rises and falls with the tide. */
+  private floats: Object3D[] = [];
+  private gear: Record<'cau_cam' | 'luoi', Mesh>[] = [];
   private village: Village;
   passing!: Passing;
   /** Bushes and ferns somebody can push through. */
   private brush: Point[] = [];
   private crop = leaves(0.035, 0.8);
+  private ripe: MeshStandardMaterial;
+  private ripeShapes = new Map<CropId, BufferGeometry>();
 
   constructor(private scene: Scene, manager: LoadingManager, private models: GLTFLoader, private light: boolean) {
     this.textures = new Textures(manager, light);
     this.dry = this.textures.surface('soil', 1.5, { color: '#d9b795' });
     this.wet = this.textures.surface('soil', 1.5, { color: '#77583f', roughness: 0.62 });
+    this.ripe = leaves(0.05, 0.8, { map: this.textures.load('../plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
     this.marker = this.buildMarker();
     this.buildLand();
     this.buildWater();
@@ -85,6 +77,7 @@ export class World {
     this.buildGrass();
     this.buildProps();
     this.buildFinds();
+    this.buildTraps();
   }
 
   highlight(index: number | null): void {
@@ -100,10 +93,18 @@ export class World {
       this.soil[i].material = plot.watered ? this.wet : this.dry;
       this.crops[i].visible = plot.crop !== null;
       this.tall[i] = plot.growth > 1;
-      if (plot.crop) this.crops[i].geometry = cropGeometry(plot.crop, plot.growth);
+      if (plot.crop) {
+        const ripe = plot.growth >= CROPS[plot.crop].days;
+        if (ripe && !this.ripeShapes.has(plot.crop)) this.ripeShapes.set(plot.crop, cropPicture(plot.crop));
+        this.crops[i].geometry = ripe ? this.ripeShapes.get(plot.crop)! : cropGeometry(plot.crop, plot.growth);
+        this.crops[i].material = ripe ? this.ripe : this.crop;
+      }
       this.pests[i].visible = plot.pest !== null;
       if (plot.pest) this.pests[i].geometry = pestGeometry(plot.pest);
       this.fedMarks[i].visible = plot.fed !== null;
+    });
+    state.traps.forEach((trap, i) => {
+      for (const [kind, mesh] of Object.entries(this.gear[i])) mesh.visible = trap?.kind === kind;
     });
     const today = forageOn(state.day);
     this.finds.forEach((kinds, i) => {
@@ -119,11 +120,12 @@ export class World {
 
   /** Moves what floats. */
   update(delta: number, hour: number, dark: number): void {
+    for (const thing of this.floats) thing.position.y = water.level - (thing instanceof InstancedMesh ? WATER_LEVEL : 0);
     this.passing.update(delta, hour, dark, nature.wind.value);
     this.village.light(dark);
     const t = clock.value;
     this.boats.forEach((boat, i) => {
-      boat.position.y = WATER_LEVEL - 0.1 + 0.018 * Math.sin(t * 1.1 + i * 2) + 0.009 * Math.sin(t * 1.9 + i);
+      boat.position.y = water.level - 0.1 + 0.018 * Math.sin(t * 1.1 + i * 2) + 0.009 * Math.sin(t * 1.9 + i);
       boat.rotation.x = 0.012 * Math.sin(t * 0.9 + i * 1.3);
       boat.rotation.z = 0.03 * Math.sin(t * 1.3 + i * 2.1);
     });
@@ -137,13 +139,12 @@ export class World {
     return mesh;
   }
 
-  private scatter(geometry: BufferGeometry, material: Material, spots: Spot[], cast = true, lean = 0): void {
+  private scatter(geometry: BufferGeometry, material: Material, spots: Spot[], cast = true, lean = 0): InstancedMesh[] {
     const near = spots.filter((p) => Math.abs(p.x) < 15 && p.z > -18 && p.z < 20);
     const far = spots.filter((p) => !near.includes(p));
     // Trees across the water are too far away for anybody to notice their shadows.
     if (cast && near.length && far.length) {
-      this.scatter(geometry, material, far, false, lean);
-      return this.scatter(geometry, material, near, cast, lean);
+      return [...this.scatter(geometry, material, far, false, lean), ...this.scatter(geometry, material, near, cast, lean)];
     }
     const mesh = new InstancedMesh(geometry, material, spots.length);
     const r = random(spots.length);
@@ -155,6 +156,7 @@ export class World {
     mesh.castShadow = cast;
     mesh.receiveShadow = true;
     this.scene.add(mesh);
+    return [mesh];
   }
 
   private buildMarker(): Mesh {
@@ -232,8 +234,9 @@ export class World {
     ripples.wrapS = ripples.wrapT = RepeatWrapping;
     ripples.repeat.set(20, 18);
     ripples.anisotropy = 8;
-    const water = this.add(new PlaneGeometry(140, 125).rotateX(-Math.PI / 2), waterMaterial(ripples), { cast: false });
-    water.position.set(0, WATER_LEVEL, -17.5);
+    const surface = this.add(new PlaneGeometry(140, 125).rotateX(-Math.PI / 2), waterMaterial(ripples), { cast: false });
+    surface.position.set(0, WATER_LEVEL, -17.5);
+    this.floats.push(surface);
   }
 
   private buildPlots(): void {
@@ -376,18 +379,21 @@ export class World {
       return { ...p, scale: r(...scale) };
     }).filter((p) => wild(p));
     const behind = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-34, 34), z: r(from, to), scale: r(...scale) }));
-    this.scatter(nipaPalm(5, true), lowLeaf, bank(96, -0.6, 0.8, [0.75, 1.15]));
+    // Everything across the water comes from the designer's pictures: cheaper than modelled leaves, and truer.
+    const painted = leaves(0.1, 6, { map: this.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#d8d8d2' });
+    const grove = (tree: TreeId, high: number, spots: Spot[]) => void this.scatter(treePicture(tree, high), painted, spots);
+    grove('nipa', 3.6, bank(130, -0.6, 1.4, [0.75, 1.2]));
+    grove('bank', 2.1, bank(60, -0.4, 0.8, [0.7, 1.2]));
     this.scatter(nipaPalm(4), lowLeaf, [
       { x: 10.3, z: 2, scale: 0.7 }, { x: 10.2, z: -4, scale: 0.75 }, { x: 10.1, z: -10, scale: 0.7 }, { x: -10.3, z: -4.2, scale: 0.7 }, { x: -10.2, z: -12, scale: 0.75 },
       { x: 2.5, z: -15.8, scale: 0.75 }, { x: -3.5, z: -15.9, scale: 0.7 }, { x: 10.4, z: 9.5, scale: 0.75 },
     ]);
+    grove('banana', 3.9, [...bank(70, 1.5, 7, [0.85, 1.3]), ...behind(36, 27.4, 31, [0.85, 1.3])]);
     this.scatter(bananaPlant(6), lowLeaf, [
-      ...bank(40, 1.5, 6, [0.9, 1.4]), ...behind(26, 27.3, 29.5, [0.9, 1.35]), { x: -27.3, z: 20.9, scale: 1.1 }, { x: -11.2, z: 25.6, scale: 1.2 }, { x: 13.4, z: 25.9, scale: 1.15 }, { x: 28.2, z: 22, scale: 1.1 }, { x: 28, z: 14, scale: 1.2 }, { x: 18.9, z: 5, scale: 1 }, { x: 9, z: 6.3, scale: 0.95 }, { x: 8.9, z: 8, scale: 0.85 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
+      { x: -27.3, z: 20.9, scale: 1.1 }, { x: -11.2, z: 25.6, scale: 1.2 }, { x: 13.4, z: 25.9, scale: 1.15 }, { x: 28.2, z: 22, scale: 1.1 }, { x: 28, z: 14, scale: 1.2 }, { x: 18.9, z: 5, scale: 1 }, { x: 9, z: 6.3, scale: 0.95 }, { x: 8.9, z: 8, scale: 0.85 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
     ]);
-    const far = coconutPalm(8, true);
-    const farSpots = [...bank(75, 2, 20, [0.95, 1.5]), ...behind(34, 28, 40, [0.95, 1.4])];
-    this.scatter(far.trunk, bark, farSpots);
-    this.scatter(far.crown, palmLeaf, farSpots);
+    grove('coconut', 8.2, [...bank(80, 2, 20, [0.85, 1.35]), ...behind(38, 28, 40, [0.85, 1.3])]);
+    grove('areca', 8, [...bank(36, 2, 12, [0.8, 1.15]), ...behind(18, 28, 34, [0.8, 1.15])]);
     const tree = fruitTree(12);
     const treeSpots: Spot[] = [...bank(150, 4, 22, [1.1, 2.1]), ...behind(44, 29, 42, [1.1, 1.9]), ...ORCHARD.map((p, i) => ({ ...p, scale: 0.78 + (i % 3) * 0.08 }))];
     this.scatter(tree.trunk, wood, treeSpots);
@@ -409,7 +415,7 @@ export class World {
         floating.push({ ...p, y: WATER_LEVEL - 0.02, scale: r(0.8, 1.5) });
       }
     }
-    this.scatter(waterHyacinth(2), leaves(0.01, 0.3), floating, false);
+    this.floats.push(...this.scatter(waterHyacinth(2), leaves(0.01, 0.3), floating, false));
   }
 
   private buildGrass(): void {
@@ -471,6 +477,35 @@ export class World {
           this.scene.add(bunch);
         });
       });
+    });
+  }
+
+  /** Hook lines on bent canes, and a net on two poles with its row of floats. */
+  private buildTraps(): void {
+    const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: DoubleSide });
+    const canes = new Shape();
+    for (const [x, z, turn] of [[-0.5, 0.15, 0.3], [0, -0.2, -0.2], [0.55, 0.1, 0.1]]) {
+      canes.tube([V(x, -0.9, z), V(x, 0.1, z), V(x + 0.1 * turn, 0.5, z), V(x + 0.5 * turn, 0.62, z + 0.2)], (t) => 0.014 - 0.008 * t, () => new Color('#b79a5c'), 6, 2);
+      canes.tube([V(x + 0.5 * turn, 0.62, z + 0.2), V(x + 0.5 * turn, -0.05, z + 0.22)], () => 0.003, () => new Color('#dcd8c8'), 4);
+    }
+    const net = new Shape();
+    const width = 1.5;
+    for (const x of [-width / 2, width / 2]) net.tube([V(x, -1, 0), V(x + 0.03, 0.55, 0)], () => 0.022, () => new Color('#8d774d'), 7, 2);
+    const thread = () => new Color('#8fa39a');
+    for (let i = 0; i <= 22; i++) for (const way of [-1, 1]) net.tube([V(-width / 2 + (i / 22) * width, 0.02, 0.02 * Math.sin(i)), V(Math.min(width / 2, Math.max(-width / 2, -width / 2 + (i / 22) * width + way * 0.35)), -0.45, 0.03)], () => 0.0028, thread, 3);
+    net.tube(Array.from({ length: 9 }, (_, i) => V(-width / 2 + (i / 8) * width, 0.03 - 0.03 * Math.sin((Math.PI * i) / 8), 0)), () => 0.006, thread, 5);
+    for (let i = 1; i < 8; i++) net.fruit(V(-width / 2 + (i / 8) * width, 0.03, 0), V(0.035, 0.025, 0.025), () => new Color('#d8d2c0'), undefined, 8, 6);
+    const [line, mesh] = [canes.build(), net.build()];
+    this.gear = TRAPS.map((p) => {
+      const put = (geometry: BufferGeometry) => {
+        const made = this.add(geometry, material);
+        made.position.set(p.x, WATER_LEVEL, p.z);
+        // Across the ditch.
+        made.rotation.y = Math.PI / 2;
+        made.visible = false;
+        return made;
+      };
+      return { cau_cam: put(line), luoi: put(mesh) };
     });
   }
 

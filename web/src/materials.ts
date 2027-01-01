@@ -1,5 +1,5 @@
 import {
-  DoubleSide, type Material, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type LoadingManager,
+  BufferAttribute, type BufferGeometry, DoubleSide, type Material, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type LoadingManager,
   type MeshStandardMaterialParameters, type Object3D, Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { share } from './look';
@@ -202,4 +202,19 @@ export function waterMaterial(ripples: Texture): MeshStandardMaterial {
       diffuseColor = vec4(mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.48), foam * 0.8), min(1.0, diffuseColor.a + foam));`);
   };
   return material;
+}
+
+/** A packed model's shape, unpacked to metres so its own height can be read while drawing. */
+export function inMetres(node: Mesh): BufferGeometry {
+  const geometry = node.geometry.clone() as BufferGeometry;
+  for (const name of ['position', 'normal', 'tangent']) {
+    const packed = geometry.attributes[name];
+    if (!packed) continue;
+    const plain = new Float32Array(packed.count * packed.itemSize);
+    for (let i = 0; i < packed.count; i++) for (let k = 0; k < packed.itemSize; k++) plain[i * packed.itemSize + k] = packed.getComponent(i, k);
+    geometry.setAttribute(name, new BufferAttribute(plain, packed.itemSize));
+  }
+  geometry.applyMatrix4(node.matrixWorld);
+  geometry.computeBoundingBox();
+  return geometry;
 }

@@ -5,7 +5,10 @@ type Box = { x0: number; x1: number; z0: number; z1: number };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
+/** The river's middle level; banks and bridges are measured from it. */
 export const WATER_LEVEL = -0.42;
+/** Where the surface is right now: it rises and falls with the tide. */
+export const water = { level: WATER_LEVEL };
 export const HALF_WIDTH = 9.6;
 /** How far from the bank a person can still wade: the garden ditches, not the river. */
 const DEEP = 0.85;
@@ -92,6 +95,13 @@ const ROUND: (Point & { r: number })[] = [
   ...(['ma', 'ba', 'ti', 'bac-ba'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
 ];
 
+/** Good places to sit with a rod, and which way the water lies. */
+export const ANGLING: (Point & { face: number })[] = [
+  { x: -12, z: 8.9, face: -Math.PI / 2 }, { x: 9.2, z: 10.4, face: Math.PI / 2 }, { x: 2, z: -15.3, face: Math.PI }, { x: 13.2, z: 15.4, face: Math.PI },
+];
+/** Where a set hook or a net can stand overnight; each is in the water, an arm's length from the bank. */
+export const TRAPS: Point[] = [{ x: 3.2, z: 2.2 }, { x: 5.6, z: -3.8 }, { x: -1.6, z: -9.8 }, { x: -13.4, z: 14.6 }];
+
 /** What stands on the ground heavily enough to darken it. */
 export const CONTACTS: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.6 })), ...JARS.map((p) => ({ ...p, r: 0.56 })), ...POLES.map((p) => ({ ...p, r: 0.4 })), ...ORCHARD.map((p) => ({ ...p, r: 0.75 })),
@@ -165,7 +175,7 @@ export function canStand(p: Point): boolean {
 }
 
 /** How deep the water is for somebody standing here; 0 on dry ground. */
-export const wading = (p: Point, level = WATER_LEVEL) => Math.max(0, level - floorHeight(p));
+export const wading = (p: Point) => Math.max(0, water.level - floorHeight(p));
 
 /** Moves as far as the ground allows, sliding along whatever is in the way. */
 export function walk(from: Point, dx: number, dz: number): Point {

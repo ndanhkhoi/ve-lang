@@ -6,6 +6,8 @@ import { smoothstep } from './layout';
  * Farm work, posed bone by bone because the character library has no such movements.
  * All positions are in the person's own space: +z ahead, +x to their left, y up, in metres.
  */
+/** Farm work, and fishing. */
+export type Job = Action | 'angle';
 type Pose = {
   /** Forward bend of the back in radians, and how far the hips sink. */
   bend: number; sink: number;
@@ -40,7 +42,13 @@ const spray = (t: number): Pose => ({
   bend: track(t, [0, 0], [0.2, 0.25], [0.85, 0.25], [1, 0]), sink: 0.02, right: V(-0.1 + 0.22 * Math.sin(t * Math.PI * 4), 0.98, 0.52), left: V(0.2, 0.98, 0.18),
 });
 
-export const POSES: Record<Action, (t: number) => Pose> = {
+export const POSES: Record<Job, (t: number) => Pose> = {
+  /** `t` is how high the rod is lifted, kept between 0.2 and 0.84 so the pose never fades. */
+  angle(t) {
+    const pitch = between(-0.35, 1.5, t);
+    const low = V(-0.13, 0.86, 0.24);
+    return { bend: 0.06, sink: 0.01, right: low, left: V(0.02, 0.86 + Math.sin(pitch) * 0.3, 0.24 + Math.cos(pitch) * 0.3), tool: { at: low, pitch } };
+  },
   plant: sow, feed: sow, catch: pick, cure: spray,
   till(t) {
     const pitch = track(t, [0, 0.2], [0.36, 1.35], [0.52, -0.82], [0.72, -0.72], [1, -0.3]);
@@ -152,7 +160,7 @@ export class FarmPoser {
   }
 
   /** Call after the ordinary animation has moved the bones; `tool` must be a child of the root. */
-  apply(action: Action, t: number, tool: Object3D | null): void {
+  apply(action: Job, t: number, tool: Object3D | null): void {
     const { bones, root } = this;
     const pose = POSES[action](t);
     const weight = smoothstep(0, 0.14, t) * (1 - smoothstep(0.84, 1, t));

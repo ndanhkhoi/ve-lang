@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Actor } from './actor';
+import { Angler, type Strike } from './angler';
 import { Animals } from './animals';
 import { fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, guardViewport, scaleInterface } from './device';
@@ -16,16 +17,17 @@ import { Contacts } from './contact';
 import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
-import { balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, wading, walk, WATER_LEVEL, whyNot } from './layout';
+import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
 import { setLook } from './look';
 import { clock } from './clock';
 import { halvePictures } from './materials';
+import { appetite, bite, springOn, TIDE_NAME, tideAt, tideName } from './river';
 import { ring, touch, walkThrough } from './touch';
 import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
 import { SPOUT, TOOLS } from './tools';
-import { ACTION_LABEL, BAC_BA, blockedText, CURE_LABEL, foodText, FORAGE_LABEL, goal, intro, MA_GIVES, morning, parentLine, questAsk, questThanks, SPOT_LABEL, STOPPED, TI_IDLE, WADING } from './words';
+import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, CURE_LABEL, foodText, FORAGE_LABEL, goal, intro, MA_GIVES, morning, parentLine, questAsk, questThanks, SPOT_LABEL, STOPPED, TI_IDLE, TRAP_LABEL, WADING } from './words';
 import { keepUpdated } from './update';
 import { World } from './world';
 
@@ -41,7 +43,7 @@ const WORK: Record<Action, { seconds: number; hit: number }> = {
 };
 /** Player, má, ba, Tí, bác Ba: everybody stands in their own way. */
 const IDLES = ['standing_idle', 'breathing_idle', 'neutral_idle', 'happy_idle', 'bored_idle'] as const;
-type Target = { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | null;
+type Target = { kind: 'angle'; index: number } | { kind: 'trap'; index: number } | { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | null;
 
 // Private windows can refuse storage; the game still has to run there.
 const store = {
@@ -76,6 +78,7 @@ class Game {
   private turns = { ma: 0, ba: 0, ti: 0 };
   private sky: Sky;
   private animals: Animals;
+  private angler: Angler;
   private contacts: Contacts;
   private guide: Guide;
   private guiding = store.get(GUIDE_KEY) !== '0';
@@ -93,10 +96,17 @@ class Game {
   private input: Input;
   private sound = new Sound(store.get(MUTE_KEY) === '1');
 
-  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, light: boolean, private world: World,
+  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, light: boolean, models: GLTFLoader, private world: World,
     private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0], muted: boolean) => Hud) {
     this.sky = new Sky(scene, sun, fill, picture, (delay) => this.sound.thunder(delay));
-    this.animals = new Animals(scene, light, (pan, volume) => this.sound.duck(pan, volume));
+    this.animals = new Animals(scene, models, light, (pan, volume) => this.sound.duck(pan, volume));
+    this.angler = new Angler(scene, {
+      ready: () => this.hud.prompt(ANGLE.lift, 'can_cau'),
+      splash: () => this.sound.plunge(),
+      nibble: () => this.sound.nibble(),
+      bite: () => { this.sound.bite(); navigator.vibrate?.(60); },
+      done: (result) => this.landed(result),
+    });
     this.guide = new Guide(scene);
     const arrows = document.querySelector('#guide')!;
     arrows.setAttribute('aria-pressed', String(this.guiding));
@@ -219,7 +229,10 @@ class Game {
 
   private act(): void {
     if (this.hud.busy) return this.hud.advance();
+    if (this.angler.busy) return this.angler.lift();
     if (!this.playing || this.busy || this.work || this.picking > 0 || !this.target) return;
+    if (this.target.kind === 'angle') return this.cast(this.target.index);
+    if (this.target.kind === 'trap') return this.tendTrap(this.target.index);
     if (this.target.kind === 'plot') this.startWork(this.target.index);
     else if (this.target.kind === 'find') this.pickUp(this.target.index);
     else this.visit(this.target.id);
@@ -238,6 +251,57 @@ class Game {
     if (action === 'water') this.sound.water();
     if (action === 'cure') this.sound.cure();
     this.work = { action, index, time: 0, done: false };
+  }
+
+  private cast(index: number): void {
+    if (!this.state.cast()) { this.sound.no(); return this.hud.notice(ANGLE.tired); }
+    const { face } = ANGLING[index];
+    this.facing = face;
+    // Hungry fish come soon, lazy ones keep a person waiting.
+    const hungry = appetite(this.state.day, this.state.hour);
+    this.angler.start(this.at, face, 1.6 + (Math.random() * 7) / (0.35 + hungry));
+    this.sound.cast();
+    this.hud.prompt(ANGLE.lift, 'can_cau', false);
+    this.changed();
+  }
+
+  private landed(result: Strike): void {
+    this.people.player.work(null);
+    if (result !== 'caught') { this.sound.no(); return this.hud.notice(ANGLE[result]); }
+    const fish = bite(this.state.day, this.state.hour, Math.random());
+    this.state.land(fish);
+    this.sound.splash();
+    this.sound.good();
+    this.people.player.once('cheering', 1.6);
+    this.hud.notice(`+1 ${itemName(fish).toLowerCase()}`, fish);
+    this.changed();
+  }
+
+  private tendTrap(index: number): void {
+    const place = TRAPS[index];
+    this.facing = Math.atan2(place.x - this.at.x, place.z - this.at.z);
+    const trap = this.state.traps[index];
+    if (!trap) {
+      const kind = this.state.goods.luoi ? 'luoi' : 'cau_cam';
+      if (!this.state.setTrap(index, kind)) return this.sound.no();
+      this.picking = 1;
+      this.sound.plunge();
+      ring(place.x, place.z, 1);
+      this.hud.notice(TRAP_LABEL.set, kind);
+      return this.changed();
+    }
+    const caught = this.state.liftTrap(index);
+    if (!caught) { this.sound.no(); return this.hud.notice(TRAP_LABEL.wait); }
+    this.picking = 1;
+    this.sound.splash();
+    ring(place.x, place.z, 1.8);
+    if (!caught.length) this.hud.notice(TRAP_LABEL.empty, trap.kind);
+    else {
+      this.sound.good();
+      const kinds = [...new Set(caught)];
+      this.hud.notice(kinds.map((id) => `+${caught.filter((c) => c === id).length} ${itemName(id).toLowerCase()}`).join(', '), kinds[0]);
+    }
+    this.changed();
   }
 
   private pickUp(index: number): void {
@@ -381,6 +445,13 @@ class Game {
     FORAGE_PLACES.forEach((place, index) => {
       if (finds[index] && !this.state.foraged.includes(index) && gap(place) < Math.min(best, 1.1)) { best = gap(place); found = { kind: 'find', index }; }
     });
+    if (this.state.tools.can_cau) ANGLING.forEach((place, index) => {
+      if (gap(place) < Math.min(best, 1.2)) { best = gap(place); found = { kind: 'angle', index }; }
+    });
+    const gear = this.state.goods.luoi + this.state.goods.cau_cam > 0;
+    TRAPS.forEach((place, index) => {
+      if ((gear || this.state.traps[index]) && gap(place) < Math.min(best, 1.5)) { best = gap(place); found = { kind: 'trap', index }; }
+    });
     best = Math.min(best, 1.05);
     for (const [index, plot] of PLOTS.entries()) {
       if (gap(plot) < best) { best = gap(plot); found = { kind: 'plot', index }; }
@@ -393,6 +464,12 @@ class Game {
     this.world.highlight(found?.kind === 'plot' ? found.index : null);
     if (!found) return this.hud.prompt(null);
     if (found.kind === 'spot') return this.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : '');
+    if (found.kind === 'angle') return this.hud.prompt(ANGLE.cast, 'can_cau');
+    if (found.kind === 'trap') {
+      const trap = this.state.traps[found.index];
+      const kind = trap?.kind ?? (this.state.goods.luoi ? 'luoi' : 'cau_cam');
+      return this.hud.prompt(!trap ? TRAP_LABEL[kind] : trap.day === this.state.day ? TRAP_LABEL.wait : TRAP_LABEL.lift, kind, trap?.day !== this.state.day);
+    }
     if (found.kind === 'find') return this.hud.prompt(FORAGE_LABEL[finds[found.index]!]!, finds[found.index]!);
     const { pest } = this.state.plots[found.index];
     const action = this.state.nextAction(found.index, this.held);
@@ -415,6 +492,8 @@ class Game {
     const { x, y } = this.input.move;
     const size = Math.min(1, Math.hypot(x, y));
     const free = !this.work && !this.picking && !this.busy && !this.hud.busy;
+    // Walking off pulls the line in.
+    if (this.angler.busy && free && size > 0.4) { this.angler.stop(); player.work(null); }
     if (free && size > 0) {
       const { yaw } = this.orbit;
       const dx = Math.cos(yaw) * x - Math.sin(yaw) * y;
@@ -440,7 +519,7 @@ class Game {
       } else player.walk(this.input.running ? 'slow_run' : 'standard_walk', this.input.running ? 1.15 : 1.35 * Math.max(size, 0.5));
       this.stride += moved;
       if (this.stride > (this.input.running ? 1.25 : 0.75)) { this.stride = 0;
-        if (wet > 0.05) this.splashes.throw('water', Math.round(5 + pace * 90), new Vector3(this.at.x, WATER_LEVEL, this.at.z), new Vector3(dx, 1.3, dz), 0.7, WATER_LEVEL);
+        if (wet > 0.05) this.splashes.throw('water', Math.round(5 + pace * 90), new Vector3(this.at.x, water.level, this.at.z), new Vector3(dx, 1.3, dz), 0.7, WATER_LEVEL);
         if (this.world.rustles(this.at)) this.sound.rustle();
         if (wet > 0.05) ring(this.at.x + Math.random() * 0.2 - 0.1, this.at.z + Math.random() * 0.2 - 0.1, 0.5 + Math.min(wet, 0.5));
         const plank = floorHeight(this.at) > 0.08;
@@ -456,7 +535,7 @@ class Game {
     if (depth > 0.12 && !this.inWater) {
       this.sound.splash();
       ring(this.at.x, this.at.z, 2);
-      this.splashes.throw('water', 26, new Vector3(this.at.x, WATER_LEVEL, this.at.z), new Vector3(0, 2, 0), 1.1, WATER_LEVEL);
+      this.splashes.throw('water', 26, new Vector3(this.at.x, water.level, this.at.z), new Vector3(0, 2, 0), 1.1, WATER_LEVEL);
     }
     this.inWater = depth > 0.12;
     touch.body.value.set(this.at.x, this.at.z, Math.min(depth * 2.2, 1), touch.body.value.w + ((free && size > 0 && depth > 0.05 ? 1 : 0.25) - touch.body.value.w) * (1 - Math.exp(-3 * delta)));
@@ -513,6 +592,7 @@ class Game {
     // Turned upright or squeezed too small: the game waits behind the sheet.
     if (blocked()) return;
     clock.value += delta;
+    water.level = WATER_LEVEL + tideAt(this.state.day, this.state.hour);
     if (this.playing) {
       if (this.work) this.updateWork(delta);
       else if (this.picking > 0) {
@@ -522,9 +602,13 @@ class Game {
       if (!this.hud.busy && !this.busy) {
         this.state.pass(delta);
         this.hud.time(this.state.hour);
+        const spring = springOn(this.state.day);
+        this.hud.tide(TIDE_NAME[tideName(this.state.day, this.state.hour)], spring > 0.66 ? 'con rong' : spring < 0.34 ? 'con kém' : 'con vừa');
       }
       this.updatePlayer(delta);
-      if (!this.work && !this.picking && !this.busy) this.findTarget();
+      const lifted = this.angler.update(delta);
+      if (lifted !== null) this.people.player.work('angle', lifted);
+      if (!this.work && !this.picking && !this.busy && !this.angler.busy) this.findTarget();
       this.ease(raw);
     }
     for (const [id, person] of Object.entries(this.people)) {
@@ -629,7 +713,7 @@ async function boot(): Promise<void> {
     if (light) for (const person of cast) halvePictures(person.scene);
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
     const [player, ma, ba, ti, bacBa] = cast.map((model, i) => new Actor(model.scene, clips, IDLES[i]));
-    const playing = (game = new Game(renderer, scene, sun, fill, sky, light, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
+    const playing = (game = new Game(renderer, scene, sun, fill, sky, light, models, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
     if (import.meta.env.DEV) Object.assign(window, { game: playing });
     renderer.setAnimationLoop((now) => playing.frame(now));
     renderer.domElement.addEventListener('webglcontextlost', () => {

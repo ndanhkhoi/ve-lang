@@ -174,7 +174,10 @@ export class Sound {
   morning(): void { this.play('rooster', 0.28); }
   good(): void { this.play('good', 0.3); }
   win(): void { this.play('win', 0.4); }
-  cast(): void { this.play('cast', 0.3); this.play('plunge', 0.35, { delay: 0.55 }); }
+  cast(): void { this.play('cast', 0.3, { delay: 0.45 }); }
+  plunge(): void { this.play('plunge', 0.35); }
+  nibble(): void { this.play('pop', 0.16, { rate: 0.7 }); }
+  bite(): void { this.play('plunge', 0.5, { rate: 0.85 }); this.play('reel', 0.3); }
   reel(): void { this.play('reel', 0.3); }
   splash(): void { this.play('splash', 0.35); }
   duck(pan: number, volume: number): void { this.play('duck', 0.22 * volume, { pan }); }

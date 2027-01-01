@@ -1,8 +1,7 @@
 import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2 } from 'three';
 import { share } from './look';
 import { clearView } from './materials';
-import { FarmPoser } from './farm-moves';
-import type { Action } from './farm-state';
+import { FarmPoser, type Job } from './farm-moves';
 import { TOOLS } from './tools';
 
 export type Gait = 'breathing_idle' | 'neutral_idle' | 'standing_idle' | 'happy_idle' | 'bored_idle' | 'standard_walk' | 'slow_run';
@@ -23,7 +22,7 @@ export class Actor {
   private interest = 0;
   /** Height of the seat when this person is sitting. */
   seat: number | null = null;
-  private job: { action: Action; t: number } | null = null;
+  private job: { action: Job; t: number } | null = null;
 
   constructor(model: Object3D, private clips: Map<string, AnimationClip>, idle: Gait = 'breathing_idle') {
     this.root.add(model);
@@ -88,7 +87,7 @@ export class Actor {
   }
 
   /** Shows farm work at a moment from 0 to 1; null puts the tool away. */
-  work(action: Action | null, t = 0): void {
+  work(action: Job | null, t = 0): void {
     const tool = this.job && TOOLS[this.job.action];
     if (tool && this.job!.action !== action) tool.removeFromParent();
     this.job = action && { action, t };

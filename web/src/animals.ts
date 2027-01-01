@@ -1,6 +1,9 @@
-import { Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Scene, Vector3 } from 'three';
+import { Color, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Scene, Vector3 } from 'three';
+import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clock } from './clock';
-import { canStand, COOP, groundHeight, type Point, shore, WATER_LEVEL } from './layout';
+import { share } from './look';
+import { halvePictures, inMetres } from './materials';
+import { canStand, COOP, groundHeight, type Point, shore, water } from './layout';
 import { random, Shape } from './shapes';
 import { ring } from './touch';
 
@@ -8,58 +11,65 @@ const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const hex = (color: string) => new Color(color);
 const UP = V(0, 1, 0);
 
-type Kind = { body: ReturnType<Shape['build']>; head: ReturnType<Shape['build']>; leg?: ReturnType<Shape['build']>; neck: Vector3; hips: [number, number, number] };
+/** A model from the designer's picture, and where it bends: metres from the ground, facing +z. */
+type Kind = { file: string; /** Top of the legs. */ hip: number; /** Where the neck starts: height and distance ahead. */ neck: [number, number]; deep: number };
+const DUCK: Kind = { file: 'duck', hip: 0.12, neck: [0.25, 0.07], deep: 0.15 };
+const HEN: Kind = { file: 'hen', hip: 0.13, neck: [0.24, 0.05], deep: 0 };
+const ROOSTER: Kind = { file: 'rooster', hip: 0.17, neck: [0.33, 0.06], deep: 0 };
 
-/** Facing +z, feet at the origin. Heads are separate, so they can peck and look about. */
-function bird(look: { body: string; back: string; tail: string; head: string; bill: string; leg: string; comb?: boolean; size: number; duck?: boolean }): Kind {
-  const s = look.size;
-  const [body, head, leg] = [new Shape(), new Shape(), new Shape()];
-  const high = look.duck ? 0.13 * s : 0.22 * s;
-  const shade = (u: number, v: number) => hex(look.back).lerp(hex(look.body), MathUtils.smoothstep(v, 0.3, 0.75)).multiplyScalar(0.72 + 0.5 * Math.abs(Math.sin(u * 50 + Math.floor(v * 12) * 1.6) * Math.sin(v * 38)));
-  // The breast is fuller than the rump; `u` runs around the upright axis, a quarter turn is straight ahead.
-  body.fruit(V(0, high, 0), V(0.095 * s, 0.095 * s, 0.17 * s), shade, (u, v) => 1 + 0.16 * Math.max(0, Math.sin(u * Math.PI * 2)) * Math.sin(v * Math.PI), 26, 18);
-  for (const side of [-1, 1]) body.blade({ at: V(side * 0.088 * s, high + 0.045 * s, 0.09 * s), yaw: Math.PI, pitch: -0.12, length: 0.23 * s, width: 0.12 * s, roll: side * 1.35, segments: 4, color: hex(look.back), tip: hex(look.tail), fold: 0.15 });
-  for (let i = -2; i <= 2; i++) {
-    body.blade({ at: V(i * 0.012 * s, high + 0.045 * s, -0.13 * s), yaw: Math.PI + i * 0.16, pitch: look.duck ? 0.35 : 0.95, droop: look.duck ? -0.2 : 1.5, length: (look.duck ? 0.09 : 0.2) * s, width: 0.05 * s, segments: 4, color: hex(look.back), tip: hex(look.tail) });
-  }
-  const neck = V(0, high + 0.05 * s, 0.13 * s);
-  const top = look.duck ? 0.15 * s : 0.16 * s;
-  head.tube([V(0, -0.03 * s, -0.03 * s), V(0, top * 0.5, 0.02 * s), V(0, top, 0.03 * s)], (t) => (0.05 - 0.022 * t) * s, (t) => hex(look.body).lerp(hex(look.head), t * 1.4 > 1 ? 1 : t * 1.4), 10);
-  head.fruit(V(0, top + 0.012 * s, 0.04 * s), V(0.034 * s, 0.036 * s, 0.043 * s), () => hex(look.head), undefined, 12, 9);
-  head.blade({ at: V(0, top + 0.008 * s, 0.072 * s), yaw: 0, pitch: -0.15, length: (look.duck ? 0.062 : 0.032) * s, width: (look.duck ? 0.032 : 0.018) * s, segments: 2, color: hex(look.bill), tip: hex(look.bill), fold: -0.5, profile: (t) => (look.duck ? 1 : 1 - t) });
-  for (const side of [-1, 1]) head.fruit(V(side * 0.03 * s, top + 0.022 * s, 0.052 * s), V(0.006 * s, 0.006 * s, 0.006 * s), () => hex('#0d0906'), undefined, 6, 5);
-  if (look.comb) {
-    for (let i = 0; i < 4; i++) head.fruit(V(0, top + (0.05 + 0.008 * Math.sin(i * 1.3)) * s, (0.065 - i * 0.017) * s), V(0.006 * s, 0.018 * s, 0.011 * s), () => hex('#b3201c'), undefined, 6, 5);
-    for (const side of [-1, 1]) head.fruit(V(side * 0.01 * s, top - 0.03 * s, 0.07 * s), V(0.007 * s, 0.018 * s, 0.009 * s), () => hex('#b3201c'), undefined, 6, 5);
-  }
-  leg.tube([V(0, 0, 0), V(0, -high * 0.55, 0.008 * s), V(0, -high + 0.07 * s, 0)], () => 0.008 * s, () => hex(look.leg), 5);
-  for (const yaw of [-0.55, 0, 0.55, Math.PI]) leg.blade({ at: V(0, -high + 0.075 * s, 0), yaw, pitch: -0.15, length: 0.05 * s, width: 0.013 * s, segments: 1, color: hex(look.leg) });
-  return { body: body.build(), head: head.build(), leg: leg.build(), neck, hips: [0.035 * s, high - 0.07 * s, 0] };
+/** Legs that step and a head that pecks and looks about, all bent while drawing. `motion` is step, walking, pecking, looking. */
+function alive(material: Material, kind: Kind): void {
+  const glsl = (v: number) => v.toFixed(3);
+  material.onBeforeCompile = (shader) => {
+    share(shader);
+    shader.vertexShader = `attribute vec4 motion;\n${shader.vertexShader}`.replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+      float leg = clamp((${glsl(kind.hip)} - position.y) / ${glsl(kind.hip)}, 0.0, 1.0);
+      float side = position.x > 0.0 ? 0.0 : 3.1416;
+      transformed.z += leg * motion.y * 0.075 * sin(motion.x + side);
+      transformed.y += leg * motion.y * 0.03 * max(0.0, cos(motion.x + side));
+      float head = smoothstep(${glsl(kind.neck[0] - 0.05)}, ${glsl(kind.neck[0] + 0.07)}, position.y) * smoothstep(${glsl(kind.neck[1] - 0.09)}, ${glsl(kind.neck[1] + 0.01)}, position.z);
+      vec2 arm = vec2(transformed.y - ${glsl(kind.neck[0])}, transformed.z - ${glsl(kind.neck[1])});
+      float peck = head * motion.z;
+      vec2 down = vec2(arm.x * cos(peck) - arm.y * sin(peck), arm.x * sin(peck) + arm.y * cos(peck));
+      transformed.yz += down - arm;
+      float look = head * head * motion.w;
+      vec2 flat2 = vec2(transformed.x, transformed.z - ${glsl(kind.neck[1])});
+      transformed.xz += vec2(flat2.x * cos(look) + flat2.y * sin(look), -flat2.x * sin(look) + flat2.y * cos(look)) - flat2;`);
+  };
+  material.customProgramCacheKey = () => `bird ${kind.file}`;
 }
 
 type Mind = { at: Point; yaw: number; goal: Point | null; rest: number; speed: number; peck: number; stride: number; home: Point; reach: number; scare: number; hurry: number };
 
-/** One kind of bird, drawn in a few calls however many there are. */
+/** One kind of bird, drawn in one call however many there are. */
 class Flock {
   private minds: Mind[];
-  private parts: { body: InstancedMesh; head: InstancedMesh; legs: InstancedMesh };
+  private mesh: InstancedMesh | null = null;
+  private motion: InstancedBufferAttribute;
   private r: ReturnType<typeof random>;
+  private bent: [number, number][] = [];
 
-  constructor(scene: Scene, private kind: Kind, count: number, home: Point, reach: number, private swims: boolean, seed: number) {
+  constructor(scene: Scene, models: GLTFLoader, private kind: Kind, count: number, home: Point, reach: number, private swims: boolean, seed: number, small: boolean) {
     this.r = random(seed);
-    const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: DoubleSide });
-    const make = (geometry: Kind['body'], n: number) => {
-      const mesh = new InstancedMesh(geometry, material, n);
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      return mesh;
-    };
-    this.parts = { body: make(kind.body, count), head: make(kind.head, count), legs: make(kind.leg!, count * 2) };
+    this.motion = new InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
     this.minds = Array.from({ length: count }, () => {
       const at = this.pick(home, reach) ?? home;
       return { at, yaw: this.r(0, 6.3), goal: null, rest: this.r(0, 4), speed: 0, peck: this.r(0, 9), stride: 0, home, reach, scare: 0, hurry: this.r(0.85, 1.15) };
+    });
+    models.load(`models/${kind.file}.glb`, (gltf) => {
+      gltf.scene.updateMatrixWorld(true);
+      if (small) halvePictures(gltf.scene);
+      gltf.scene.traverse((node) => {
+        if (!(node instanceof Mesh)) return;
+        const geometry = inMetres(node);
+        geometry.setAttribute('motion', this.motion);
+        alive(node.material as Material, kind);
+        this.mesh = new InstancedMesh(geometry, node.material as Material, count);
+        this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+        this.mesh.castShadow = this.mesh.receiveShadow = true;
+        this.mesh.frustumCulled = false;
+        scene.add(this.mesh);
+      });
     });
   }
 
@@ -111,25 +121,21 @@ class Flock {
 
       const walking = Math.min(1, m.speed / 0.3);
       const step = m.stride * 34;
-      const y = this.swims ? WATER_LEVEL - 0.07 + 0.007 * Math.sin(t * 2 + i) : groundHeight(m.at) + 0.008 * walking * Math.abs(Math.sin(step));
-      turn.setFromAxisAngle(UP, m.yaw).multiply(new Quaternion().setFromAxisAngle(V(0, 0, 1), walking * 0.07 * Math.sin(step) * (this.swims ? 0.4 : 1)));
-      world.compose(V(m.at.x, y, m.at.z), turn, one);
-      this.parts.body.setMatrixAt(i, world);
-      // A hen's head stays still while the body moves under it; standing, it pecks in little bursts.
+      const y = this.swims ? water.level - this.kind.deep + 0.007 * Math.sin(t * 2 + i) : groundHeight(m.at) + 0.008 * walking * Math.abs(Math.sin(step));
+      turn.setFromAxisAngle(UP, m.yaw).multiply(new Quaternion().setFromAxisAngle(V(0, 0, 1), walking * 0.06 * Math.sin(step) * (this.swims ? 0.4 : 1)));
+      world.compose(V(m.at.x, y, m.at.z), turn, one.setScalar(m.hurry * 0.3 + 0.7));
+      this.mesh?.setMatrixAt(i, world);
+      // Standing, it pecks in little bursts and looks about; walking, the head nods with the step.
       m.peck += delta;
       const burst = (m.peck + i * 1.7) % 5.2;
-      const down = !this.swims && !asleep && walking < 0.2 && burst < 2.2 ? Math.max(0, Math.sin(burst * 8.5)) * 1.55 : asleep ? 0.5 : 0;
-      const nod = walking * 0.025 * Math.sin(step * 2);
-      const head = new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromAxisAngle(UP, walking < 0.2 && !down ? 0.7 * Math.sin(t * 0.7 + i * 2) : 0).multiply(new Quaternion().setFromAxisAngle(V(1, 0, 0), down)));
-      head.setPosition(this.kind.neck.x, this.kind.neck.y - down * 0.03, this.kind.neck.z + nod);
-      this.parts.head.setMatrixAt(i, head.premultiply(world));
-      for (const side of [0, 1]) {
-        const swing = this.swims ? Math.sin(t * 5 + side * Math.PI) * 0.5 : Math.sin(step + side * Math.PI) * 0.65 * walking;
-        const leg = new Matrix4().makeRotationX(swing).setPosition(this.kind.hips[0] * (side ? 1 : -1), this.kind.hips[1], this.kind.hips[2]);
-        this.parts.legs.setMatrixAt(i * 2 + side, leg.premultiply(world));
-      }
+      const down = !this.swims && !asleep && walking < 0.2 && burst < 2.2 ? 0.7 + 0.75 * Math.max(0, Math.sin(burst * 8.5)) : asleep ? 0.5 : 0;
+      const at = this.bent[i] ??= [0, 0];
+      at[0] += (down + walking * 0.1 * Math.sin(step * 2) - at[0]) * (1 - Math.exp(-14 * delta));
+      at[1] += ((walking < 0.2 && !down ? 0.8 * Math.sin(t * 0.7 + i * 2) : 0) - at[1]) * (1 - Math.exp(-6 * delta));
+      this.motion.setXYZW(i, this.swims ? t * 5 + i : step, this.swims ? 0.5 : walking, at[0], at[1]);
     });
-    for (const mesh of Object.values(this.parts)) mesh.instanceMatrix.needsUpdate = true;
+    this.motion.needsUpdate = true;
+    if (this.mesh) this.mesh.instanceMatrix.needsUpdate = true;
     return startled;
   }
 }
@@ -208,20 +214,21 @@ export class Animals {
   private hens: Flock;
   private egrets: Egrets;
 
-  constructor(scene: Scene, light: boolean, private onDuck: (pan: number, volume: number) => void) {
-    const duck = bird({ body: '#cfc6b2', back: '#dad3c2', tail: '#b9ad95', head: '#dcd6c6', bill: '#e29a2c', leg: '#dd8a2a', size: 1.22, duck: true });
-    const hen = bird({ body: '#7d4a26', back: '#5a2f17', tail: '#17120f', head: '#8d5a2c', bill: '#cfa24a', leg: '#c9a040', comb: true, size: 1.12 });
-    this.ducks = new Flock(scene, duck, light ? 5 : 9, { x: -13, z: 11 }, 5, true, 61);
-    this.hens = new Flock(scene, hen, light ? 5 : 9, { x: COOP.x + 1, z: COOP.z - 3 }, 5.5, false, 62);
-    this.yard = new Flock(scene, hen, 3, { x: -3, z: 9.5 }, 3.6, false, 63);
+  constructor(scene: Scene, models: GLTFLoader, light: boolean, private onDuck: (pan: number, volume: number) => void) {
+    this.ducks = new Flock(scene, models, DUCK, light ? 6 : 11, { x: -13, z: 11 }, 5, true, 61, light);
+    this.hens = new Flock(scene, models, HEN, light ? 6 : 10, { x: COOP.x + 1, z: COOP.z - 3 }, 5.5, false, 62, light);
+    this.yard = new Flock(scene, models, HEN, 4, { x: -3, z: 9.5 }, 3.6, false, 63, light);
+    this.rooster = new Flock(scene, models, ROOSTER, 1, { x: -2, z: 11 }, 4.2, false, 64, light);
     this.egrets = new Egrets(scene, [{ x: 6.6, z: -2.2 }, { x: -7.9, z: -9.5 }, { x: 7.4, z: -14 }, { x: 8, z: -9.5 }, { x: 25, z: 7.5 }, { x: -2, z: -15.2 }, { x: -12.5, z: 15.9 }], light ? 2 : 4);
   }
   private yard: Flock;
+  private rooster: Flock;
 
   update(delta: number, player: Point, asleep: boolean): void {
     if (this.ducks.update(delta, player, asleep)) this.onDuck(-0.3, 1);
     this.hens.update(delta, player, asleep);
     this.yard.update(delta, player, asleep);
+    this.rooster.update(delta, player, asleep);
     this.egrets.update(delta, player);
   }
 }

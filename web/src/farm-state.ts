@@ -6,6 +6,8 @@ export const MAX_ENERGY = 30;
 export const MAX_NAME_LENGTH = 16;
 /** Forage places around the farm, and how many of them have something on any one day. */
 export const FORAGE_SPOTS = 8;
+import { catchOf, FISH_IDS, type FishId, lottery, TICKET_PRICE, TRAP_IDS, type TrapId } from './river';
+
 const SAVE_VERSION = 2;
 
 /** `again`: days until the same plant can be picked once more. `opens`: money earned in all before bác Ba sells it. */
@@ -42,6 +44,14 @@ export const GOODS = {
   dien_dien: { name: 'Bông điên điển', buyPrice: 0, sellPrice: 7, energy: 0 },
   banh_it: { name: 'Bánh ít', buyPrice: 9, sellPrice: 0, energy: 10 },
   ca_phe: { name: 'Cà phê sữa đá', buyPrice: 13, sellPrice: 0, energy: 16 },
+  ca_ro: { name: 'Cá rô đồng', buyPrice: 0, sellPrice: 7, energy: 0 },
+  ca_loc: { name: 'Cá lóc', buyPrice: 0, sellPrice: 18, energy: 0 },
+  ca_tre: { name: 'Cá trê', buyPrice: 0, sellPrice: 13, energy: 0 },
+  ca_linh: { name: 'Cá linh', buyPrice: 0, sellPrice: 4, energy: 0 },
+  tom: { name: 'Tôm càng', buyPrice: 0, sellPrice: 22, energy: 0 },
+  cau_cam: { name: 'Câu cắm', buyPrice: 8, sellPrice: 0, energy: 0 },
+  luoi: { name: 'Lưới giăng', buyPrice: 45, sellPrice: 0, energy: 0 },
+  ve_so: { name: 'Vé số', buyPrice: 0, sellPrice: 0, energy: 0 },
 } as const;
 export type GoodId = keyof typeof GOODS;
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
@@ -77,7 +87,7 @@ export type WeatherId = keyof typeof WEATHER;
 const HOT_DAY_ENERGY = 24;
 
 /** A number from 0 to 1 that is always the same for the same day and place. */
-function luck(...seeds: number[]): number {
+export function luck(...seeds: number[]): number {
   let h = 2166136261;
   for (const seed of seeds) h = Math.imul(h ^ (seed + 0x9e3779b9), 16777619) ^ (h >>> 13);
   h = Math.imul(h ^ (h >>> 15), 2246822507);
@@ -98,12 +108,17 @@ const FORAGE: GoodId[] = ['dua_xiem', 'chuoi', 'dien_dien'];
 export const TOOLS = {
   hoe: { name: 'Cuốc thép', price: 120, gain: 'Cuốc một ô chỉ tốn 1 sức' },
   can: { name: 'Thùng tưới lớn', price: 150, gain: 'Tưới một lần ướt luôn hai ô kế bên' },
+  can_cau: { name: 'Cần câu trúc', price: 35, gain: 'Ra bến hay mé sông ngồi câu cá' },
   sickle: { name: 'Liềm bén', price: 180, gain: 'Gặt một lần luôn hai ô chín kế bên' },
 } as const;
 export type ToolId = keyof typeof TOOLS;
 export const TOOL_IDS = Object.keys(TOOLS) as ToolId[];
 
 export type Action = 'till' | 'plant' | 'feed' | 'water' | 'harvest' | 'catch' | 'cure';
+/** Gear left in the water overnight: what it is, and the day it was set. */
+export type Trap = { kind: TrapId; day: number } | null;
+export const TRAP_SPOTS = 4;
+export type Gender = 'nu' | 'nam';
 export type Blocked = 'watered' | 'tired' | 'no-seed' | 'not-seed' | 'no-feed' | 'fed' | 'pest';
 /** What the player holds ready: seeds for an empty plot, or something to put on a growing one. */
 export type Held = CropId | SupplyId;
@@ -147,6 +162,8 @@ export function forageOn(day: number): (GoodId | null)[] {
 const [WAKE, LATEST] = [6 * 60 + 15, 22 * 60 + 30];
 /** Metres through water that cost one strength. */
 const WADE = 3.5;
+/** Nobody sells a neighbour more hope than this in a day. */
+const MOST_TICKETS = 3;
 const EMPTY = { crop: null, growth: 0, watered: false, fed: null, pest: null, pestNights: 0 };
 const isFeed = (held: Held): held is FeedId => (FEEDS as readonly string[]).includes(held);
 
@@ -163,9 +180,11 @@ export class FarmState {
   seeds = { ...counts(CROP_IDS), lua: 6 };
   harvest = counts(CROP_IDS);
   goods = { ...counts(GOOD_IDS), phan: 2, thuoc_ray: 1, thuoc_sau: 1 };
-  tools = { hoe: false, can: false, sickle: false };
+  tools = { hoe: false, can: false, can_cau: false, sickle: false };
   /** Forage places already emptied today. */
   foraged: number[] = [];
+  gender: Gender = 'nu';
+  traps: Trap[] = Array(TRAP_SPOTS).fill(null);
   /** Minutes since midnight. */
   minute = WAKE;
   plots: Plot[] = Array.from({ length: PLOT_COUNT }, () => ({ tilled: false, crop: null, growth: 0, watered: false, fed: null, pest: null, pestNights: 0 }));
@@ -257,8 +276,12 @@ export class FarmState {
     else Object.assign(plot, EMPTY);
   }
 
-  /** Ends the day. Returns what the night did, for the morning message. */
-  sleep(): { eaten: CropId[]; pests: PestId[] } {
+  /** Ends the day. Returns what the night did, for the morning message. `won` is null without a lottery ticket. */
+  sleep(): { eaten: CropId[]; pests: PestId[]; won: number | null } {
+    const tickets = this.goods.ve_so;
+    const won = tickets ? lottery(this.day, tickets) : null;
+    this.goods.ve_so = 0;
+    this.money += won ?? 0;
     const eaten: CropId[] = [];
     for (const plot of this.plots) {
       if (!plot.crop) continue;
@@ -275,7 +298,7 @@ export class FarmState {
     this.foraged = [];
     const wet = isWet(this.weather);
     for (const plot of this.plots) plot.watered = wet && plot.crop !== null;
-    return { eaten, pests: this.newPests(wet) };
+    return { eaten, pests: this.newPests(wet), won };
   }
 
   /** Lemongrass keeps pests off itself and the plots right beside it. */
@@ -401,6 +424,39 @@ export class FarmState {
     return ![...CROP_IDS, ...GOOD_IDS].some((id) => this.sellable(id) > 0);
   }
 
+  /** Sets a hook line or a net; it fishes by itself until morning. */
+  setTrap(spot: number, kind: TrapId): boolean {
+    if (this.traps[spot] || this.goods[kind] <= 0) return false;
+    this.goods[kind] -= 1;
+    this.traps[spot] = { kind, day: this.day };
+    return true;
+  }
+
+  /** Takes up gear that stood overnight. Returns what was in it, or null when it has to wait. */
+  liftTrap(spot: number): FishId[] | null {
+    const trap = this.traps[spot];
+    if (!trap || trap.day === this.day) return null;
+    const caught = catchOf(trap.kind, trap.day, spot);
+    for (const fish of caught) this.goods[fish] += 1;
+    this.goods[trap.kind] += 1;
+    this.traps[spot] = null;
+    return caught;
+  }
+
+  /** One cast costs one strength, fish or no fish. */
+  cast(): boolean {
+    if (!this.tools.can_cau || !this.energy) return false;
+    this.energy -= 1;
+    return true;
+  }
+  land(fish: FishId): void { this.goods[fish] += 1; }
+
+  buyTicket(): boolean {
+    if (this.goods.ve_so >= MOST_TICKETS || !this.pay(TICKET_PRICE)) return false;
+    this.goods.ve_so += 1;
+    return true;
+  }
+
   private effort = 0;
   /** Wading is hard work: every few metres through the water cost one strength. Returns true when one went. */
   wade(metres: number): boolean {
@@ -418,8 +474,8 @@ export class FarmState {
   get hour(): number { return this.minute / 60; }
 
   toJSON() {
-    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots } = this;
-    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots };
+    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps } = this;
+    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps };
   }
 
   /** Returns null when the data is not a usable save. */
@@ -436,8 +492,13 @@ export class FarmState {
     const name = typeof data?.playerName === 'string' ? cleanName(data.playerName) : '';
     if (!name || data.version !== SAVE_VERSION) return null;
     if (![data.day, data.money, data.earned, data.fedByMa].every((v) => count(v)) || !count(data.energy, MAX_ENERGY) || !count(data.quest, QUESTS.length)) return null;
+    // Things that came into the game later are simply not owned yet.
+    for (const id of [...FISH_IDS, ...TRAP_IDS, 've_so']) if (data.goods && data.goods[id] === undefined) data.goods[id] = 0;
+    if (data.tools && data.tools.can_cau === undefined) data.tools.can_cau = false;
     if (!all(CROP_IDS, data.seeds, count) || !all(CROP_IDS, data.harvest, count) || !all(GOOD_IDS, data.goods, count)) return null;
     if (!all(TOOL_IDS, data.tools, (v) => typeof v === 'boolean')) return null;
+    const trapOk = (trap: any) => trap === null || (TRAP_IDS.includes(trap?.kind) && count(trap.day, data.day));
+    if (data.traps !== undefined && !(Array.isArray(data.traps) && data.traps.length === TRAP_SPOTS && data.traps.every(trapOk))) return null;
     if (!Array.isArray(data.foraged) || !data.foraged.every((v: unknown) => count(v, FORAGE_SPOTS - 1))) return null;
     const plotOk = (plot: any) =>
       typeof plot?.tilled === 'boolean' && typeof plot.watered === 'boolean' &&
@@ -456,6 +517,8 @@ export class FarmState {
     // Saves from before the clock start in the morning.
     if (count(data.minute, LATEST) && data.minute >= WAKE) state.minute = data.minute;
     state.foraged = [...data.foraged];
+    if (data.gender === 'nam') state.gender = 'nam';
+    if (data.traps) state.traps = data.traps.map((trap: Trap) => trap && { kind: trap.kind, day: trap.day });
     state.plots = data.plots.map(({ tilled, crop, growth, watered, fed, pest, pestNights }: Plot) => ({ tilled, crop, growth, watered, fed, pest, pestNights }));
     return state;
   }

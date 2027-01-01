@@ -1,5 +1,5 @@
 import { CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
-import type { Action } from './farm-state';
+import type { Job } from './farm-moves';
 import { Shape } from './shapes';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -43,6 +43,10 @@ const sickle = build(
   [new Shape().tube(Array.from({ length: 12 }, (_, i) => V(0.14 * (1 - Math.cos(i * 0.27)), 0, 0.1 + 0.15 * Math.sin(i * 0.27))), (t) => 0.014 * (1 - t * 0.85), white, 4).build(), iron],
 );
 
-export const TOOLS: Record<Action, Object3D | null> = { till: hoe, plant: null, feed: null, water: can, harvest: sickle, catch: null, cure: null };
+// Cần câu trúc: a thin bamboo pole, held near the thick end.
+const rod = build([new Shape().tube([V(0, 0, -0.35), V(0, 0, 0.6), V(0, -0.01, 1.6), V(0, -0.07, 2.55)], (t) => 0.014 - 0.011 * t, () => wood.color.clone().set('#c9ab68'), 7, 4).build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 })]);
+export const ROD_TIP = V(0, -0.07, 2.55);
+
+export const TOOLS: Record<Job, Object3D | null> = { till: hoe, plant: null, feed: null, water: can, harvest: sickle, catch: null, cure: null, angle: rod };
 /** Where water leaves the can, in the can's own space. */
 export const SPOUT = V(0, -0.06, 0.46);

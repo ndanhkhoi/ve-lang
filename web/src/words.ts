@@ -32,12 +32,15 @@ export const intro = (name: string): string[] => [
 ];
 
 /** The screen between two days: date, weather, and what the night did. */
-export function morning(state: FarmState, night: { eaten: string[]; pests: PestId[] }): string {
+export function morning(state: FarmState, night: { eaten: string[]; pests: PestId[]; won: number | null }): string {
   const lines = [`Ngày ${state.day}. ${WEATHER[state.weather].name}.`];
   if (isWet(state.weather)) lines.push('Khỏi tưới cây.');
   if (state.weather === 'gat') lines.push('Nóng quá, mau mệt lắm.');
   if (night.eaten.length) lines.push(`Sâu rầy ăn hết ${night.eaten.length} ô rồi!`);
   else if (night.pests.length) lines.push(`${PESTS[night.pests[0]].name} mới tới phá vườn.`);
+  if (night.won) lines.push(night.won >= 600 ? `Trời ơi, trúng độc đắc ${night.won} đồng!` : `Vé số trúng ${night.won} đồng!`);
+  else if (night.won === 0) lines.push('Vé số trật lất.');
+  if (state.traps.some(Boolean)) lines.push('Nhớ ra thăm câu, kéo lưới.');
   return lines.join(' ');
 }
 
@@ -89,7 +92,9 @@ export const BAC_BA = {
 export const GOOD_NOTE: Record<GoodId, string> = {
   phan: 'Bón một lần, gặt gấp đôi', dam: 'Bón một lần, lớn thêm một ngày liền', kali: 'Bón một lần, sâu rầy không bu',
   thuoc_sau: 'Trị sâu ăn lá', thuoc_ray: 'Trị rầy nâu', bay_chuot: 'Trị chuột đồng', oc: 'Bắt ngoài ruộng, đem bán cho bác Ba',
-  dua_xiem: 'Uống mát, hồi 8 sức', chuoi: 'Ăn hồi 5 sức', dien_dien: 'Nấu canh chua, hoặc đem bán', banh_it: 'Ăn hồi 10 sức', ca_phe: 'Uống tỉnh người, hồi 16 sức',
+  dua_xiem: 'Uống mát, hồi 8 sức', chuoi: 'Ăn hồi 5 sức', dien_dien: 'Nấu canh chua, hoặc đem bán', ca_ro: 'Chiên giòn chấm mắm me, hoặc đem bán', ca_loc: 'Nướng trui là hết sảy, bán được giá', ca_tre: 'Kho gừng, hoặc đem bán', ca_linh: 'Mùa nước nổi nhiều lắm, đem bán', tom: 'Của hiếm, bác Ba mua giá cao',
+  cau_cam: 'Cắm dưới mương, sáng mai thăm', luoi: 'Giăng ngang mương, sáng mai kéo. Nước rong thì đầy cá', ve_so: 'Chiều xổ, sáng mai biết',
+  banh_it: 'Ăn hồi 10 sức', ca_phe: 'Uống tỉnh người, hồi 16 sức',
 };
 export function itemNote(id: Parameters<typeof itemName>[0], seed = false): string {
   if (!isCrop(id)) return GOOD_NOTE[id];
@@ -121,6 +126,10 @@ export function goal(state: FarmState): Goal {
   if (bare.length) return { text: 'Gieo giống xuống ô đất đã cuốc', plots: bare };
   return { text: 'Qua cầu ván, lại gần một ô đất rồi cuốc', plots: which((i) => !plots[i].tilled) };
 }
+
+/** Fishing. */
+export const ANGLE = { cast: 'Thả câu', lift: 'Giật cần', early: 'Giật sớm quá, cá chưa ăn', late: 'Chậm mất, cá rỉa hết mồi', tired: 'Mệt rồi, ngồi câu cũng hổng nổi' };
+export const TRAP_LABEL = { cau_cam: 'Cắm câu', luoi: 'Giăng lưới', lift: 'Kéo lên', wait: 'Chờ sáng mai', set: 'Xong. Sáng mai ra thăm nghen', empty: 'Trống trơn. Con nước này cá ít đi' };
 
 /** Said to oneself where the way ends. */
 export const STOPPED = { deep: 'Sông sâu lắm, lội ra là hụt chân', edge: 'Hết xóm mình rồi, quay lại thôi' };

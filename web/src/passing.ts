@@ -1,6 +1,6 @@
 import { CanvasTexture, Color, DoubleSide, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Scene, Sprite, SpriteMaterial, Vector3, type BufferGeometry, type Material } from 'three';
 import { clock } from './clock';
-import { HOUSE, WATER_LEVEL } from './layout';
+import { HOUSE, water } from './layout';
 import { random, Shape } from './shapes';
 import { ring } from './touch';
 
@@ -68,7 +68,7 @@ export class Passing {
       }
     } else {
       this.at += this.way * delta * 2.7;
-      this.boat.position.set(this.at, WATER_LEVEL - 0.13 + 0.02 * Math.sin(t * 1.7), ROUTE.z + 0.35 * Math.sin(this.at * 0.12));
+      this.boat.position.set(this.at, water.level - 0.13 + 0.02 * Math.sin(t * 1.7), ROUTE.z + 0.35 * Math.sin(this.at * 0.12));
       this.boat.rotation.set(-0.035, (this.way * Math.PI) / 2, 0.025 * Math.sin(t * 1.3));
       this.trail += delta;
       if (this.trail > 0.85) {
