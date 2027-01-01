@@ -12,7 +12,7 @@ const PAINTED = new URL('../../art/characters/painted/', import.meta.url).pathna
 const TARGET = new URL('../public/characters/', import.meta.url).pathname;
 const CAST = ['player', 'bac-ba', 'ti', 'ma', 'ba'];
 const CLIPS = [
-  'breathing_idle', 'neutral_idle', 'standard_walk', 'slow_run', 'waving', 'cheering', 'thankful', 'head_nod_yes',
+  'breathing_idle', 'neutral_idle', 'standing_idle', 'happy_idle', 'bored_idle', 'standard_walk', 'slow_run', 'waving', 'cheering', 'thankful', 'head_nod_yes',
 ];
 
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);

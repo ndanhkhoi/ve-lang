@@ -1,5 +1,6 @@
 import { Color, CustomToneMapping, Material, ShaderChunk, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { clock } from './clock';
+import { HOUSE, KITCHEN, NEIGHBOURS, PORCH } from './layout';
 
 /** What every surface knows about the day: the same wind, sun, haze and passing clouds reach everything at once. */
 export const nature = {
@@ -52,6 +53,27 @@ export function setLook(renderer: WebGLRenderer): void {
     float towards = pow( saturate( dot( normalize( vFogPlace - cameraPosition ), sunWay ) ), 3.0 );
     float low = saturate( 1.0 - vFogPlace.y / 4.0 ) * smoothstep( 14.0, 42.0, vFogDepth ) * 0.3;
     gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), glow, towards ), saturate( fogFactor + low ) );`);
+  // Under a roof the open sky gives less and less light towards the back wall.
+  const glsl = (v: number) => v.toFixed(3);
+  const roofs = [
+    { x0: HOUSE.x0 - 0.7, x1: HOUSE.x1 + 0.7, z0: HOUSE.z0 - 0.7, z1: PORCH.z1 + 0.5, high: 2.5 },
+    { x0: KITCHEN.x0 - 0.3, x1: KITCHEN.x1, z0: KITCHEN.z0 - 0.3, z1: KITCHEN.z1 + 0.3, high: 2 },
+    ...Object.values(NEIGHBOURS).map(({ x, z, w, d }) => ({ x0: x - w / 2 - 0.5, x1: x + w / 2 + 0.5, z0: z - d / 2 - 0.5, z1: z + d / 2 + 0.5, high: 2.7 })),
+  ];
+  edit('aomap_fragment', '#ifdef USE_AOMAP', /* glsl */ `
+    #ifdef USE_FOG
+    {
+      float under = 0.0;
+      ${roofs.map((b) => `{
+        vec2 inner = min(vFogPlace.xz - vec2(${glsl(b.x0)}, ${glsl(b.z0)}), vec2(${glsl(b.x1)}, ${glsl(b.z1)}) - vFogPlace.xz);
+        float deep = min(vFogPlace.z - ${glsl(b.z0)}, ${glsl(b.z1)} - vFogPlace.z);
+        under = max(under, smoothstep(0.0, 0.7, min(inner.x, inner.y)) * (1.0 - smoothstep(${glsl(b.high)}, ${glsl(b.high + 0.5)}, vFogPlace.y)) * (0.22 + 0.34 * smoothstep(0.4, 2.3, deep)));
+      }`).join(' ')}
+      reflectedLight.indirectDiffuse *= 1.0 - under;
+      reflectedLight.indirectSpecular *= 1.0 - under;
+    }
+    #endif
+    #ifdef USE_AOMAP`),
   edit('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', /* glsl */ `getDirectionalLightInfo( directionalLight, directLight );
     #ifdef USE_FOG
     {

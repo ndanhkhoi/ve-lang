@@ -70,7 +70,7 @@ export const POSES: Record<Action, (t: number) => Pose> = {
 };
 
 const BONES = [
-  'Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand',
+  'Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand',
   'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftUpLeg', 'LeftLeg', 'LeftFoot',
 ] as const;
 type Bone = (typeof BONES)[number];
@@ -111,6 +111,22 @@ export class FarmPoser {
     const joint = a.clone().addScaledVector(line, along).addScaledVector(out, Math.sqrt(Math.max(l1 * l1 - along * along, 0)));
     this.aim(upper, lower, joint);
     this.aim(lower, end, a.addScaledVector(line, far));
+  }
+
+  /** Turns neck and head towards a place, as far as a neck goes; `amount` from 0 to 1. */
+  glance(to: Vector3, amount: number): void {
+    const { bones, root } = this;
+    root.updateWorldMatrix(true, true);
+    const head = this.where(bones.Head);
+    const way = root.worldToLocal(to.clone()).sub(root.worldToLocal(head.clone()));
+    const side = Math.atan2(way.x, way.z);
+    if (Math.abs(side) > 1.9) return;
+    const yaw = Math.min(Math.max(side, -1.15), 1.15) * amount;
+    const pitch = Math.min(Math.max(-Math.atan2(way.y, Math.hypot(way.x, way.z)), -0.5), 0.5) * amount;
+    const across = V(1, 0, 0).applyQuaternion(root.getWorldQuaternion(new Quaternion()));
+    for (const [name, share] of [['Spine2', 0.15], ['Neck', 0.35], ['Head', 0.5]] as const) {
+      this.turn(bones[name], new Quaternion().setFromAxisAngle(V(0, 1, 0), yaw * share).multiply(new Quaternion().setFromAxisAngle(across, pitch * share)));
+    }
   }
 
   /** Sits on something `seat` metres above the ground under the root, feet flat; `hands` rests them on the knees. */

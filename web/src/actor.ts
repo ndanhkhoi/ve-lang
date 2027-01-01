@@ -1,10 +1,11 @@
 import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2 } from 'three';
 import { share } from './look';
+import { clearView } from './materials';
 import { FarmPoser } from './farm-moves';
 import type { Action } from './farm-state';
 import { TOOLS } from './tools';
 
-export type Gait = 'breathing_idle' | 'neutral_idle' | 'standard_walk' | 'slow_run';
+export type Gait = 'breathing_idle' | 'neutral_idle' | 'standing_idle' | 'happy_idle' | 'bored_idle' | 'standard_walk' | 'slow_run';
 export type Move = 'waving' | 'cheering' | 'thankful' | 'head_nod_yes';
 
 /** A person: a model that stands, walks and now and then does one thing. */
@@ -17,6 +18,9 @@ export class Actor {
   /** How high this person is wet (in the world), and how wet, from 1 down to 0. */
   private soaked = { value: new Vector2(0, 0) };
   private wetTo = 0;
+  /** Who this person looks at when they come near. */
+  watching: Object3D | null = null;
+  private interest = 0;
   /** Height of the seat when this person is sitting. */
   seat: number | null = null;
   private job: { action: Action; t: number } | null = null;
@@ -33,6 +37,7 @@ export class Actor {
         node.material.onBeforeCompile = (shader) => {
           share(shader);
           shader.uniforms.soaked = this.soaked;
+          clearView(shader);
           // Cloth and hair that were under water are darker and shine, up to an uneven line.
           shader.fragmentShader = `uniform vec2 soaked;\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float soak = soaked.y * (1.0 - smoothstep(-0.05, 0.05, vFogPlace.y - soaked.x + 0.03 * sin(vFogPlace.x * 31.0 + vFogPlace.z * 27.0)));
@@ -111,6 +116,12 @@ export class Actor {
   update(delta: number): void {
     this.mixer.update(delta);
     if (this.seat !== null) this.poser.sit(this.seat, this.move === null);
+    if (this.watching) {
+      const eyes = this.watching.position.clone();
+      const near = eyes.distanceTo(this.root.position);
+      this.interest += ((near < 5.5 ? 0.85 : 0) - this.interest) * (1 - Math.exp(-3.5 * delta));
+      if (this.interest > 0.02) this.poser.glance(eyes.setY(eyes.y + 1.45), this.interest);
+    }
     if (this.job) this.poser.apply(this.job.action, this.job.t, TOOLS[this.job.action]);
   }
 }

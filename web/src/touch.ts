@@ -9,6 +9,8 @@ export const touch = {
   /** x, z, moment it began, strength. */
   rings: { value: Array.from({ length: RINGS }, () => new Vector4(0, 0, -99, 0)) },
   raining: { value: 0 },
+  /** Somebody standing in the water: x, z, how deep, and how much they stir it. */
+  body: { value: new Vector4(0, 0, 0, 0) },
 };
 let next = 0;
 
@@ -55,6 +57,23 @@ vec2 ringSlope(vec2 p) {
     slope += away / (d + 0.01) * sin(crest * 20.0) * exp(-crest * crest * 9.0 - age * 1.1) * rings[i].w;
   }
   return slope;
+}
+/** Little waves that keep running out from a body in the water, and the white water against it. */
+vec2 bodySlope(vec2 p) {
+  vec2 away = p - body.xy;
+  float d = length(away);
+  return away / (d + 0.01) * sin(d * 26.0 - worldTime * 7.0) * exp(-max(d - 0.16, 0.0) * 2.4) * body.z * body.w * 0.55;
+}
+float foamAt(vec2 p) {
+  float d = length(p - body.xy);
+  float rim = d + 0.035 * sin(atan(p.y - body.y, p.x - body.x) * 7.0 + worldTime * 2.3) + 0.02 * sin(p.x * 60.0 + worldTime * 3.0);
+  float foam = (1.0 - smoothstep(0.0, 0.1, abs(rim - 0.27))) * body.z * (0.35 + 0.65 * body.w);
+  for (int i = 0; i < 10; i++) {
+    float age = worldTime - rings[i].z;
+    if (age > 1.6 || rings[i].w < 0.45) continue;
+    foam = max(foam, (1.0 - smoothstep(0.0, 0.07, abs(length(p - rings[i].xy) - age * 0.85))) * (1.0 - age / 1.6) * min(rings[i].w, 1.0) * 0.55);
+  }
+  return foam;
 }
 vec2 dropSlope(vec2 p) {
   vec2 cell = floor(p / 0.42);

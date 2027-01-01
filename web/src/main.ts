@@ -12,10 +12,11 @@ import { fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, guardViewport, scaleInterface } from './device';
 import { type Action, cleanName, CROP_IDS, FarmState, forageOn, type GoodId, type Held, isCrop, isWet, itemName, type Person, QUESTS } from './farm-state';
 import { actionPicture, Hud } from './hud';
+import { Contacts } from './contact';
 import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
-import { floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, wading, walk, WATER_LEVEL, whyNot } from './layout';
+import { balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, wading, walk, WATER_LEVEL, whyNot } from './layout';
 import { setLook } from './look';
 import { clock } from './clock';
 import { halvePictures } from './materials';
@@ -38,6 +39,8 @@ const WORK: Record<Action, { seconds: number; hit: number }> = {
   till: { seconds: 1.3, hit: 0.52 }, plant: { seconds: 1.3, hit: 0.55 }, water: { seconds: 1.5, hit: 0.5 }, harvest: { seconds: 1.15, hit: 0.5 },
   feed: { seconds: 1.3, hit: 0.55 }, catch: { seconds: 1.3, hit: 0.5 }, cure: { seconds: 1.5, hit: 0.5 },
 };
+/** Player, má, ba, Tí, bác Ba: everybody stands in their own way. */
+const IDLES = ['standing_idle', 'breathing_idle', 'neutral_idle', 'happy_idle', 'bored_idle'] as const;
 type Target = { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | null;
 
 // Private windows can refuse storage; the game still has to run there.
@@ -73,6 +76,7 @@ class Game {
   private turns = { ma: 0, ba: 0, ti: 0 };
   private sky: Sky;
   private animals: Animals;
+  private contacts: Contacts;
   private guide: Guide;
   private guiding = store.get(GUIDE_KEY) !== '0';
   /** Seconds spent pushing against something, and until the next remark about it. */
@@ -132,12 +136,14 @@ class Game {
     for (const id of ['ma', 'ba', 'ti', 'bac-ba'] as const) {
       const { root } = people[id];
       root.position.set(SPOTS[id].x, floorHeight(SPOTS[id]), SPOTS[id].z);
-      root.rotation.y = { ma: 0.12, ba: -0.35, ti: 0.5, 'bac-ba': 1.2 }[id];
+      root.rotation.y = { ma: 0.12, ba: 0.1, ti: 0.5, 'bac-ba': 1.2 }[id];
       scene.add(root);
     }
-    // Ba má rest on the porch: she on the plank bed, he at the tea table.
+    // Ba má rest on the porch: she on the plank bed, he in the hammock.
+    for (const id of ['ma', 'ba', 'ti', 'bac-ba'] as const) people[id].watching = people.player.root;
     people.ma.seat = 0.45;
-    people.ba.seat = 0.38;
+    people.ba.seat = 0.4;
+    this.contacts = new Contacts(scene, CONTACTS, Object.values(people).map((person) => person.root));
     scene.add(people.player.root);
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { this.last = 0; this.sound.sleep(document.hidden); this.input.release(); });
@@ -414,9 +420,9 @@ class Game {
       const dx = Math.cos(yaw) * x - Math.sin(yaw) * y;
       const dz = -Math.sin(yaw) * x - Math.cos(yaw) * y;
       const wet = wading(this.at);
-      const pace = ((this.input.running ? 4.3 : 2.1) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * (this.state.weary ? 0.7 : 1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
+      const pace = ((this.input.running ? 4.3 : 2.1) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * (this.state.weary ? 0.7 : 1) * (balancing(this.at) ? 0.62 : 1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
       const before = this.at;
-      this.at = walk(this.at, dx * pace, dz * pace);
+      this.at = centred(walk(this.at, dx * pace, dz * pace), 1 - Math.exp(-12 * delta));
       this.facing = Math.atan2(dx, dz);
       const moved = Math.hypot(this.at.x - before.x, this.at.z - before.z);
       // Held back by a wall or the end of the land: stand still instead of walking on the spot.
@@ -427,7 +433,7 @@ class Game {
         this.waded = true;
       }
       if (this.stuck > 0.12) {
-        player.walk('breathing_idle');
+        player.walk('standing_idle');
         const ahead = { x: this.at.x + Math.sin(this.facing) * 0.6, z: this.at.z + Math.cos(this.facing) * 0.6 };
         const why = whyNot(ahead);
         if (why && this.remark <= 0 && this.stuck > 0.35) { this.remark = 6; this.hud.notice(STOPPED[why]); }
@@ -440,7 +446,7 @@ class Game {
         const plank = floorHeight(this.at) > 0.08;
         this.sound.step(wet > 0.05 ? 'water' : plank ? 'wood' : isWet(this.state.weather) ? 'mud' : 'grass');
       }
-    } else player.walk('breathing_idle');
+    } else player.walk('standing_idle');
     player.turnTo(this.facing, 1 - Math.exp(-13 * delta));
     this.remark -= delta;
     const ground = floorHeight(this.at);
@@ -453,6 +459,7 @@ class Game {
       this.splashes.throw('water', 26, new Vector3(this.at.x, WATER_LEVEL, this.at.z), new Vector3(0, 2, 0), 1.1, WATER_LEVEL);
     }
     this.inWater = depth > 0.12;
+    touch.body.value.set(this.at.x, this.at.z, Math.min(depth * 2.2, 1), touch.body.value.w + ((free && size > 0 && depth > 0.05 ? 1 : 0.25) - touch.body.value.w) * (1 - Math.exp(-3 * delta)));
     player.soak(depth, delta);
     if (player.dripping && Math.random() < delta * 9) this.splashes.throw('water', 1, new Vector3(this.at.x + Math.random() * 0.3 - 0.15, position.y + 0.3 + Math.random() * 0.3, this.at.z + Math.random() * 0.3 - 0.15), new Vector3(), 0.1, position.y);
     walkThrough(this.at.x, this.at.z, delta);
@@ -528,6 +535,7 @@ class Game {
     this.world.update(delta, this.state.hour, this.sky.dark);
     this.sound.engine(this.world.passing.engine);
     this.guide.update(delta, this.at, this.playing && this.guiding && !this.hud.busy && !this.busy && !this.work ? this.goal() : null);
+    this.contacts.update();
     this.animals.update(delta, this.at, this.sky.dark > 0.6);
     this.sky.update(delta, this.camera.position, this.state.hour);
     this.sound.around(this.state.weather, this.sky.dark, underRoof(this.camera.position));
@@ -620,7 +628,7 @@ async function boot(): Promise<void> {
     await ready;
     if (light) for (const person of cast) halvePictures(person.scene);
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
-    const [player, ma, ba, ti, bacBa] = cast.map((model, i) => new Actor(model.scene, clips, i % 2 ? 'neutral_idle' : 'breathing_idle'));
+    const [player, ma, ba, ti, bacBa] = cast.map((model, i) => new Actor(model.scene, clips, IDLES[i]));
     const playing = (game = new Game(renderer, scene, sun, fill, sky, light, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
     if (import.meta.env.DEV) Object.assign(window, { game: playing });
     renderer.setAnimationLoop((now) => playing.frame(now));

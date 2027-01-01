@@ -37,8 +37,8 @@ export const PORCH_FLOOR = 0.31;
 export const STEPS = [{ ...box(4, 5.6, 10, 10.34), y: 0.2 }, { ...box(3.85, 5.75, 10.34, 10.68), y: 0.1 }];
 /** Chái bếp: the lean-to kitchen on the west side. */
 export const KITCHEN = box(-0.5, 1.55, 4.8, 6.9);
-/** Where the hammock is tied to an areca palm. */
-export const HAMMOCK: Point = { x: 9, z: 12.3 };
+/** The porch post the far end of the hammock is tied to. */
+export const HAMMOCK: Point = { x: 5.95, z: 9.84 };
 export const TEA: Point = { x: 6.55, z: 8.95 };
 /** Cầu khỉ: a single log over the eastern arm, with a handrail. Together with the lane it closes a loop. */
 export const LOG_BRIDGE = { z: 7.2, x0: 8.9, x1: 18.2, width: 0.66 };
@@ -73,7 +73,7 @@ export const START: Point = { x: -0.6, z: 11.6 };
 export const SPOTS = {
   home: { x: 4.8, z: 9 },
   ma: { x: 2.95, z: 9.34 },
-  ba: { x: 7.23, z: 9.08 },
+  ba: { x: 6.95, z: 9.8 },
   ti: { x: -2.6, z: 7 },
   'bac-ba': { x: -9.2, z: 9 },
 } satisfies Record<string, Point>;
@@ -82,14 +82,22 @@ export type SpotId = keyof typeof SPOTS;
 /** Trees and jars nobody can walk through. */
 export const PALMS: Point[] = [
   { x: -8.6, z: 12.6 }, { x: -8.7, z: 5 }, { x: 8.9, z: 3.9 }, { x: 8.7, z: -1 }, { x: -8.8, z: -2.2 },
-  { x: 7.6, z: 15.9 }, { x: 9, z: 12.3 }, { x: -7.8, z: 15.8 }, { x: 18.6, z: 10.4 }, { x: 19.2, z: 15.2 }, { x: -18.6, z: 20.3 }, { x: 8.8, z: -7.5 }, { x: -8.8, z: -7.9 }, { x: 8.8, z: -13.6 }, { x: -8.6, z: -14.2 },
+  { x: 7.6, z: 15.9 }, { x: -7.8, z: 15.8 }, { x: 18.6, z: 10.4 }, { x: 19.2, z: 15.2 }, { x: -18.6, z: 20.3 }, { x: 8.8, z: -7.5 }, { x: -8.8, z: -7.9 }, { x: 8.8, z: -13.6 }, { x: -8.6, z: -14.2 },
 ];
-export const JARS: Point[] = [{ x: 0.95, z: 7.45 }, { x: 0.85, z: 8.4 }, { x: 0.05, z: 7.55 }];
+export const JARS: Point[] = [{ x: 1.02, z: 7.35 }, { x: 1.02, z: 8.06 }, { x: 1.02, z: 8.77 }, { x: 1.02, z: 9.48 }, { x: -0.95, z: 7.15 }, { x: -0.95, z: 6.45 }];
 const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
-  ...JARS.map((p) => ({ ...p, r: 0.5 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
+  ...JARS.map((p) => ({ ...p, r: 0.4 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
   { ...ALTAR, r: 0.45 }, { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 },
   ...(['ma', 'ba', 'ti', 'bac-ba'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
+];
+
+/** What stands on the ground heavily enough to darken it. */
+export const CONTACTS: (Point & { r: number })[] = [
+  ...PALMS.map((p) => ({ ...p, r: 0.6 })), ...JARS.map((p) => ({ ...p, r: 0.56 })), ...POLES.map((p) => ({ ...p, r: 0.4 })), ...ORCHARD.map((p) => ({ ...p, r: 0.75 })),
+  { ...ALTAR, r: 0.4 }, { ...HAYSTACK, r: 2.3 }, { ...COOP, r: 1.5 }, { ...TEA, r: 0.62 }, { x: TEA.x + 0.68, z: TEA.z + 0.04, r: 0.3 }, { x: TEA.x - 0.66, z: TEA.z + 0.1, r: 0.3 },
+  ...[2.1, 2.75, 3.45].map((x) => ({ x, z: 8.99, r: 0.62 })), { x: HOUSE.x0 + 0.75, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x0 + 1.35, z: PORCH.z1 + 0.4, r: 0.24 }, { x: HOUSE.x1 - 0.25, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x1 - 0.85, z: PORCH.z1 + 0.36, r: 0.24 },
+  ...[1.65, 3.75, 5.85, 7.95].map((x) => ({ x, z: PORCH.z1 - 0.16, r: 0.26 })),
 ];
 
 /** Where something may be lying around in the morning. Coconuts need a palm, flowers need the bank. */
@@ -132,6 +140,10 @@ const onBridge = (p: Point, margin = 0) =>
 const onLog = (p: Point, margin = 0) => Math.abs(p.z - LOG_BRIDGE.z) <= LOG_BRIDGE.width / 2 - margin && p.x >= LOG_BRIDGE.x0 && p.x <= LOG_BRIDGE.x1;
 /** The log rises a little towards the middle of the river. */
 export const logHeight = (x: number) => 0.06 + 0.42 * Math.sin(Math.PI * clamp((x - LOG_BRIDGE.x0) / (LOG_BRIDGE.x1 - LOG_BRIDGE.x0), 0, 1));
+
+/** On the log every step lands on its middle; anywhere else the point stays as it is. */
+export const centred = (p: Point, amount: number): Point => (onLog(p) ? { x: p.x, z: p.z + (LOG_BRIDGE.z - p.z) * amount } : p);
+export const balancing = (p: Point) => onLog(p) && p.x > LOG_BRIDGE.x0 + 0.5 && p.x < LOG_BRIDGE.x1 - 0.5;
 
 /** Height of whatever a person stands on here. */
 export function floorHeight(p: Point): number {

@@ -1,4 +1,4 @@
-import { Color, DoubleSide, LatheGeometry, type Material, Matrix4, Mesh, MeshStandardMaterial, type Scene, Vector2, Vector3 } from 'three';
+import { CanvasTexture, Color, DoubleSide, LatheGeometry, type Material, Matrix4, Mesh, MeshStandardMaterial, type Scene, SRGBColorSpace, Vector2, Vector3 } from 'three';
 import { groundHeight, HOUSE, KITCHEN, PORCH, PORCH_FLOOR, STEPS, TEA } from './layout';
 import { share } from './look';
 import type { Textures } from './materials';
@@ -22,22 +22,53 @@ function painted(textures: Textures): MeshStandardMaterial {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
       vec3 timber = texture2D(map, vMapUv).rgb;
       float grain = dot(timber, vec3(0.4, 0.4, 0.2)) * 16.5;
-      float wear = texture2D(map, vMapUv * vec2(0.53, 0.21) + 0.37).r * 13.0 + 0.3 * (1.0 - smoothstep(0.3, 0.95, vFogPlace.y));
-      float bare = 0.8 * smoothstep(1.12, 1.55, wear * (1.5 - 0.5 * grain));`)
+      float wear = texture2D(map, vMapUv * vec2(0.53, 0.21) + 0.37).r * 13.0 + 0.62 * (1.0 - smoothstep(0.35, 1.05, vFogPlace.y));
+      float bare = 0.9 * smoothstep(1.12, 1.55, wear * (1.5 - 0.5 * grain));`)
       .replace('#include <color_fragment>', /* glsl */ `
       diffuseColor.rgb = mix(vColor.rgb * (0.45 + 0.55 * grain), timber * vec3(3.1, 3.3, 3.5), bare);`);
   };
   return material;
 }
 
+/** One bundle of dry nipa leaf: long flat blades hanging side by side, frayed at the lower end. */
+function leafPicture(size: number): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const pen = canvas.getContext('2d')!;
+  pen.scale(size / 512, size / 512);
+  const r = random(23);
+  for (let i = 0; i < 150; i++) {
+    const x = r(6, 506);
+    const length = r(330, 512);
+    const width = r(9, 20);
+    const sway = r(-26, 26);
+    const light = r(0, 1);
+    pen.fillStyle = `rgb(${Math.round(78 + 72 * light)} ${Math.round(65 + 62 * light)} ${Math.round(48 + 46 * light)})`;
+    pen.beginPath();
+    pen.moveTo(x - width / 2, 0);
+    pen.lineTo(x + width / 2, 0);
+    pen.quadraticCurveTo(x + width / 2 + sway * 0.4, length * 0.6, x + sway, length);
+    pen.quadraticCurveTo(x - width / 2 + sway * 0.4, length * 0.6, x - width / 2, 0);
+    pen.fill();
+    pen.strokeStyle = `rgb(40 31 22 / ${r(0.25, 0.6)})`;
+    pen.lineWidth = 1.6;
+    pen.stroke();
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 /** Everything made here; `shell` is what a neighbour's house shares. */
 export function buildHouse(scene: Scene, textures: Textures, small: boolean): { shell: Mesh[] } {
   // Tints above white cancel the scan's own average colour, so the colours given below are what is seen.
   const wood = textures.surface('planks', 1.4, { vertexColors: true, color: new Color(12.5, 17.5, 24) });
-  const nipa = textures.surface('thatch', 1.1, { vertexColors: true, side: DoubleSide, color: new Color(1.5, 1.6, 1.9) });
+  const nipa = textures.surface('thatch', 1.1, { vertexColors: true, side: DoubleSide, color: new Color(1.15, 1.28, 1.6) });
+  const fringe = new MeshStandardMaterial({ vertexColors: true, map: leafPicture(small ? 256 : 512), alphaTest: 0.45, side: DoubleSide, roughness: 0.95 });
   const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide });
   const glaze = new MeshStandardMaterial({ vertexColors: true, roughness: 0.32, side: DoubleSide });
-  const [frame, boards, leaf, roof, brick, room, goods, shine] = Array.from({ length: 8 }, () => new Shape());
+  const [frame, boards, leaf, roof, brick, room, goods, shine, cards, fires] = Array.from({ length: 10 }, () => new Shape());
   const { x0, x1, z0, z1 } = HOUSE;
   const middle = (x0 + x1) / 2;
   const floor = PORCH_FLOOR;
@@ -63,12 +94,12 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < nz; j++) {
         const [w, d] = [(bx - ax) / nx, (bz - az) / nz];
-        brick.block(V(w - 0.008, 0.03, d - 0.008), at(ax + (i + 0.5) * w, y - 0.015 + r(-0.002, 0.002), az + (j + 0.5) * d), hex('#8a5640').lerp(hex('#6a4636'), r(0, 0.9)).multiplyScalar(r(0.88, 1.08)));
+        brick.block(V(w - 0.01, 0.03, d - 0.01), at(ax + (i + 0.5) * w, y - 0.015 + r(-0.002, 0.002), az + (j + 0.5) * d), hex('#a3603f').lerp(hex('#74452f'), r(0, 1)).lerp(hex('#6b5a48'), r(0, 0.35)).multiplyScalar(r(0.88, 1.08)));
       }
     }
   };
   const [px0, px1, pz1] = [PORCH.x0 - 0.12, PORCH.x1 + 0.12, PORCH.z1];
-  brick.block(V(px1 - px0 - 0.1, floor + 0.3, pz1 - z0 - 0.02), at(middle, (floor - 0.3) / 2 - 0.03, (pz1 + z0) / 2 - 0.02), hex('#6e6257'));
+  brick.block(V(px1 - px0 - 0.1, floor + 0.3, pz1 - z0 - 0.02), at(middle, (floor - 0.3) / 2 - 0.03, (pz1 + z0) / 2 - 0.02), hex('#5e4b3e'));
   course(px0, pz1, px1, pz1, -0.06, 5);
   for (const x of [px0, px1]) course(x, z0, x, pz1, -0.06, 5);
   tiles(px0 - 0.02, px1 + 0.02, z1 - 0.1, pz1 + 0.05, floor);
@@ -81,7 +112,7 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   // Round posts on stone feet, and the beams they carry.
   const post = (x: number, z: number, low: number) => {
     frame.tube([V(x, low, z), V(x + r(-0.01, 0.01), (low + top) / 2, z + r(-0.01, 0.01)), V(x, top, z)], (t) => 0.088 - 0.012 * t, () => POST.clone().multiplyScalar(r(0.85, 1.15)), 12, 2.4);
-    shine.fruit(V(x, low + 0.03, z), V(0.15, 0.1, 0.15), () => hex('#6f6b62'), undefined, 14, 8);
+    shine.fruit(V(x, low + 0.03, z), V(0.118, 0.085, 0.118), () => hex('#75736e').multiplyScalar(r(0.8, 1)), undefined, 14, 8);
   };
   const bays = [x0 + 0.05, x0 + 2.15, x1 - 2.15, x1 - 0.05];
   for (const x of bays) { post(x, pz1 - 0.16, floor + 0.03); post(x, z1, floor); post(x, z0, floor); }
@@ -90,7 +121,7 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   for (const x of bays) beam(V(x, top - 0.02, z0), V(x, top - 0.02, pz1 + 0.12), 0.055);
 
   // The front: upright boards in old turquoise, tall louvred doors, windows with bars.
-  const paint = () => hex('#6f8f86').lerp(hex('#55796f'), r()).multiplyScalar(r(0.82, 1.08));
+  const paint = () => hex('#6c908d').lerp(hex('#567c79'), r()).multiplyScalar(r(0.82, 1.08));
   const door = [middle - 0.72, middle + 0.72];
   const windows = [[x0 + 0.62, x0 + 1.72], [x1 - 1.72, x1 - 0.62]];
   const [sill, head] = [floor + 0.85, floor + 1.92];
@@ -99,22 +130,24 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
     if (x > door[0] && x < door[1]) put(floor + 2.14, top);
     else if (windows.some(([a, b]) => x > a && x < b)) { put(floor, sill); put(head, top); } else put(floor, top);
   }
-  const shutter = (x: number, low: number, high: number, width: number, turn: number, side: number) => {
+  const shutter = (x: number, low: number, high: number, width: number, turn: number, side: number, solid = 0) => {
     // A frame full of slanting slats, hinged at `x`.
     const hang = (size: Vector3, dx: number, y: number, tilt = 0) => boards.block(size, at(x, 0, z1 + 0.05, turn).multiply(new Matrix4().makeRotationX(tilt).setPosition(side * dx, y, 0)), paint().multiplyScalar(0.94));
     for (const dx of [0.035, width - 0.035]) hang(V(0.07, high - low, 0.035), dx, (low + high) / 2);
     for (const y of [low + 0.04, high - 0.04, low + (high - low) * 0.42]) hang(V(width, 0.08, 0.035), width / 2, y);
-    for (let y = low + 0.11; y < high - 0.09; y += 0.052) hang(V(width - 0.12, 0.045, 0.01), width / 2, y, 0.6);
+    if (solid) for (let dx = 0.13; dx < width - 0.08; dx += 0.11) hang(V(0.106, solid, 0.016), dx, low + solid / 2 + 0.04);
+    for (let y = low + 0.11 + solid; y < high - 0.09; y += 0.052) hang(V(width - 0.12, 0.045, 0.01), width / 2, y, 0.6);
   };
   for (const [a, b] of windows) {
     shutter(a, sill, head, 0.5, 0.32, -1);
     shutter(b, sill, head, 0.5, -0.32, 1);
     for (let x = a + 0.12; x < b; x += 0.155) frame.block(V(0.026, head - sill, 0.026), at(x, (sill + head) / 2, z1), POST);
+    for (const y of [sill + 0.36, head - 0.36]) frame.block(V(b - a, 0.03, 0.03), at((a + b) / 2, y, z1), POST);
     for (const y of [sill, head]) frame.block(V(b - a + 0.16, 0.07, 0.13), at((a + b) / 2, y, z1 + 0.01), POST);
     for (const x of [a, b]) frame.block(V(0.06, head - sill, 0.1), at(x, (sill + head) / 2, z1 + 0.01), POST);
   }
-  shutter(door[0], floor + 0.05, floor + 2.1, 0.68, 0.95, -1);
-  shutter(door[1], floor + 0.05, floor + 2.1, 0.68, -0.95, 1);
+  shutter(door[0], floor + 0.05, floor + 2.1, 0.68, 1.32, -1, 0.88);
+  shutter(door[1], floor + 0.05, floor + 2.1, 0.68, -1.32, 1, 0.88);
   frame.block(V(door[1] - door[0] + 0.24, 0.1, 0.15), at(middle, floor + 2.14, z1), POST);
   for (const x of door) frame.block(V(0.09, 2.14, 0.13), at(x, floor + 1.07, z1), POST);
 
@@ -126,7 +159,7 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
     for (let i = 0; i < n; i++) {
       const [p, q] = [i / n, (i + 1.05) / n].map((t) => V(ax + (bx - ax) * t, 0, az + (bz - az) * t));
       const bulge = out.clone().multiplyScalar(r(0, 0.018));
-      leaf.quad([p.clone().setY(floor - 0.1).add(bulge), q.clone().setY(floor - 0.1).add(bulge), q.clone().setY(high).add(bulge), p.clone().setY(high).add(bulge)], [[i * 0.3, 0], [i * 0.3 + 0.3, 0], [i * 0.3 + 0.3, 2.3], [i * 0.3, 2.3]], new Color().setScalar(r(0.72, 1)));
+      leaf.quad([p.clone().setY(floor - 0.1).add(bulge), q.clone().setY(floor - 0.1).add(bulge), q.clone().setY(high).add(bulge), p.clone().setY(high).add(bulge)], [[i * 0.3, 0], [i * 0.3 + 0.3, 0], [i * 0.3 + 0.3, 2.3], [i * 0.3, 2.3]], new Color().setScalar(r(1.5, 2.1)));
     }
     for (const y of [floor + 0.05, 0.95, 1.55, 2.15, high - 0.08]) {
       for (const side of [-0.03, 0.03]) frame.tube([V(ax, y, az).addScaledVector(out, side), V(bx, y + r(-0.02, 0.02), bz).addScaledVector(out, side)], () => 0.017, () => BAMBOO.clone().multiplyScalar(r(0.8, 1.05)), 6, 3);
@@ -137,7 +170,7 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   wall(x1, z0, x0, z0);
 
   // Inside, dim: a back wall, the altar with its red cloth and the lamp that is always lit.
-  const dim = (color: string) => hex(color).multiplyScalar(0.34);
+  const dim = (color: string) => hex(color).multiplyScalar(0.95);
   const back = z1 - 1.75;
   room.quad([V(x1 - 0.1, floor, back), V(x0 + 0.1, floor, back), V(x0 + 0.1, top, back), V(x1 - 0.1, top, back)], [[0, 0], [1, 0], [1, 1], [0, 1]], dim('#4b3626'));
   room.quad([V(x0 + 0.1, top - 0.02, back), V(x0 + 0.1, top - 0.02, z1), V(x1 - 0.1, top - 0.02, z1), V(x1 - 0.1, top - 0.02, back)], [[0, 0], [1, 0], [1, 1], [0, 1]], dim('#2c2018'));
@@ -147,10 +180,12 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   room.block(V(1.25, 1, 0.5), at(middle, floor + 0.5, altar), dim('#7d4427'));
   for (const x of [-0.4, 0, 0.4]) room.block(V(0.34, 0.62, 0.02), at(middle + x, floor + 0.48, altar + 0.26), dim('#96552f'));
   room.block(V(1.36, 0.06, 0.58), at(middle, floor + 1.03, altar), dim('#8b4d2a'));
-  room.block(V(0.62, 0.5, 0.012), at(middle, floor + 0.84, altar + 0.275), dim('#c2261c').multiplyScalar(1.6));
+  room.block(V(0.62, 0.5, 0.012), at(middle, floor + 0.84, altar + 0.275), dim('#b0241c').multiplyScalar(1.3));
   room.block(V(0.5, 0.62, 0.03), at(middle, floor + 1.72, back + 0.05), dim('#b98a3a').multiplyScalar(1.3));
   room.block(V(0.42, 0.54, 0.035), at(middle, floor + 1.72, back + 0.055), dim('#8c2c22'));
   for (const x of [-0.42, 0.42]) room.tube([V(middle + x, floor + 1.06, altar), V(middle + x, floor + 1.3, altar)], (t) => 0.035 + 0.02 * Math.sin(t * 9), () => dim('#c99a3e').multiplyScalar(1.5), 10);
+  // Two small lamps that are never put out.
+  for (const x of [-0.42, 0.42]) fires.fruit(V(middle + x, floor + 1.345, altar), V(0.016, 0.034, 0.016), () => new Color(7, 3.6, 1), undefined, 8, 6);
   room.fruit(V(middle, floor + 1.13, altar + 0.06), V(0.09, 0.07, 0.09), () => dim('#d9d4c4').multiplyScalar(1.3), undefined, 12, 8);
 
   // The roof: courses of nipa leaf, each hanging ragged over the one below.
@@ -159,44 +194,62 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   const eave = 2.52;
   const corner = [V(x0 - 0.8, eave, z0 - 0.75), V(x1 + 0.8, eave, z0 - 0.75), V(x1 + 0.8, eave - 0.2, PORCH.z1 + 0.62), V(x0 - 0.8, eave - 0.2, PORCH.z1 + 0.62)];
   const slope = (shape: Shape, a: Vector3, b: Vector3, topB: Vector3, topA: Vector3, courses: number, thick: number) => {
-    const out = new Vector3().crossVectors(b.clone().sub(a), topA.clone().sub(a)).normalize();
+    const along = b.clone().sub(a).normalize();
+    const out = new Vector3().crossVectors(along, topA.clone().sub(a)).normalize();
     const point = (s: number, t: number, lift: number) => a.clone().lerp(b, s).lerp(topA.clone().lerp(topB, s), t).addScaledVector(out, lift);
     const width = a.distanceTo(b);
     const length = a.distanceTo(topA);
+    const down = a.clone().sub(topA).normalize();
+    // One smooth, slightly sagging bed underneath, so no light comes through and no steps show.
+    const [across, up] = [14, 7];
+    const bed = (i: number, j: number) => point(i / across, j / up, thick * (1 - 0.35 * (j / up)) - 0.05 * Math.sin((Math.PI * j) / up) - 0.03);
+    for (let i = 0; i < across; i++) for (let j = 0; j < up; j++) shape.quad([bed(i, j), bed(i + 1, j), bed(i + 1, j + 1), bed(i, j + 1)], [[i, j * 0.6], [i + 1, j * 0.6], [i + 1, j * 0.6 + 0.6], [i, j * 0.6 + 0.6]], new Color().setScalar(0.5));
+    // Bundles of leaf laid like scales, each a little crooked, hanging free at the lower end.
     for (let i = 0; i < courses; i++) {
-      const [low, high] = [i / courses, Math.min((i + 1.2) / courses, 1)];
-      const columns = Math.ceil(width / 0.28);
-      for (let j = 0; j < columns; j++) {
-        const [s0, s1] = [j / columns, (j + 1) / columns];
-        const lift = thick + r(-0.012, 0.02);
-        shape.quad([point(s0, low - 0.012, lift), point(s1, low - 0.012, lift), point(s1, high, 0.02), point(s0, high, 0.02)], [[s0 * width, i * 0.5], [s1 * width, i * 0.5], [s1 * width, i * 0.5 + 0.55], [s0 * width, i * 0.5 + 0.55]], new Color().setScalar(r(0.66, 1)));
+      const t = i / courses;
+      const here = width * (1 - t) + topA.distanceTo(topB) * t;
+      for (const layer of i ? [0] : [0, 1, 2]) {
+        const n = Math.ceil((here / 0.42) * (small ? 0.8 : 1.15));
+        for (let k = 0; k < n; k++) {
+          // Bundles near a hip are cut to it; a rolled bundle covers the seam.
+          const half = Math.min(r(0.26, 0.4), here * 0.3);
+          const s = Math.min(Math.max((k + 0.5 + r(-0.3, 0.3)) / n, half / here), 1 - half / here);
+          const reach = (length / courses) * r(1.35, 1.8) + 0.16;
+          // Both ends are measured along the slope itself, so the bundles narrow with it and never stick out past a hip.
+          const [sl, sr] = [Math.max(0, s - half / here), Math.min(1, s + half / here)];
+          const drop = down.clone().multiplyScalar(0.13 - layer * 0.05).add(V(0, i ? 0 : -0.05 - layer * 0.03, 0));
+          const [base, tip] = [t + r(-0.02, 0.02), thick + r(0.01, 0.055) - layer * 0.09];
+          const end = Math.min(1, base + reach / length);
+          const tone = r(0.62, 1.12) * (layer ? 0.55 : 1);
+          cards.quad([point(sl, base, tip).add(drop), point(sr, base, tip).add(drop), point(sr, end, tip - 0.05), point(sl, end, tip - 0.05)],
+            [[0, 0], [1, 0], [1, 1], [0, 1]], new Color(tone, tone * r(0.95, 1), tone * r(0.86, 1)));
+        }
       }
-      // Loose leaf ends along the lower edge.
-      const here = width * (1 - low) + topA.distanceTo(topB) * low;
-      const count = Math.round(here * (small ? 9 : 17) * (i ? 1 : 1.9));
-      const down = a.clone().sub(topA).normalize();
-      for (let k = 0; k < count; k++) {
-        const s = (k + r()) / count;
-        const p = point(s, low + r(0, 0.05), thick + r(0, 0.03));
-        const way = down.clone().addScaledVector(b.clone().sub(a).normalize(), r(-0.34, 0.34)).add(V(0, i ? -0.05 : -0.35, 0)).normalize();
-        shape.blade({
-          at: p, yaw: Math.atan2(way.x, way.z), pitch: Math.asin(way.y), length: r(0.16, 0.34) * (i ? 1 : 1.25), width: r(0.035, 0.06), segments: 1, droop: 0.3,
-          color: new Color().setScalar(r(0.75, 1.15)), tip: new Color(1.05, 1, 0.9).multiplyScalar(r(0.8, 1.35)),
-        });
-      }
-      // Split bamboo tied across to hold the leaves down.
-      if (i % 3 === 2) frame.tube([point(0.01, low + 0.06, thick + 0.03), point(0.5, low + 0.06, thick + 0.035), point(0.99, low + 0.06, thick + 0.03)], () => 0.014, () => BAMBOO, 5, 6);
     }
-    return length;
+    // Split bamboo tied across to hold the leaves down.
+    for (const t of [0.17, 0.42, 0.66, 0.86]) frame.tube([0.015, 0.25, 0.5, 0.75, 0.985].map((s) => point(s, t, thick + 0.045 + r(0, 0.012))), () => 0.016, () => BAMBOO, 5, 6);
   };
-  slope(roof, corner[3], corner[2], ends[1], ends[0], 11, 0.13);
-  slope(roof, corner[1], corner[0], ends[0], ends[1], 11, 0.13);
-  slope(roof, corner[2], corner[1], ends[1], ends[1], 10, 0.13);
-  slope(roof, corner[0], corner[3], ends[0], ends[0], 10, 0.13);
+  slope(roof, corner[3], corner[2], ends[1], ends[0], 15, 0.16);
+  slope(roof, corner[1], corner[0], ends[0], ends[1], 15, 0.16);
+  slope(roof, corner[2], corner[1], ends[1], ends[1], 14, 0.16);
+  slope(roof, corner[0], corner[3], ends[0], ends[0], 14, 0.16);
+  for (const [low, high] of [[corner[3], ends[0]], [corner[0], ends[0]], [corner[2], ends[1]], [corner[1], ends[1]]]) {
+    const line = [0, 0.3, 0.65, 1].map((t) => low.clone().lerp(high, t).add(V(0, 0.15 - 0.03 * Math.sin(Math.PI * t), 0)));
+    roof.tube(line, (t) => 0.15 - 0.05 * t, () => new Color(0.72, 0.68, 0.6), 9, 6);
+    const way = low.clone().sub(high).normalize();
+    const side = V(way.z, 0, -way.x).normalize();
+    for (let t = 0; t < 0.97; t += 0.055) {
+      const end = low.clone().lerp(high, t).add(V(0, 0.27, 0)).addScaledVector(way, 0.16);
+      const top = end.clone().addScaledVector(way, -0.62).add(V(0, -0.03, 0));
+      const tone = r(0.7, 1.05);
+      cards.quad([end.clone().addScaledVector(side, -0.24).add(V(0, -0.14, 0)), end, top, top.clone().addScaledVector(side, -0.24).add(V(0, -0.14, 0))], [[0, 0], [0.5, 0], [0.5, 1], [0, 1]], new Color(tone, tone, tone));
+      cards.quad([end, end.clone().addScaledVector(side, 0.24).add(V(0, -0.14, 0)), top.clone().addScaledVector(side, 0.24).add(V(0, -0.14, 0)), top], [[0.5, 0], [1, 0], [1, 1], [0.5, 1]], new Color(tone, tone, tone));
+    }
+  }
   // A plaited bamboo cap along the ridge, tied every hand's width.
   const cap = [ends[0].clone().add(V(-0.3, 0.06, 0)), ends[1].clone().add(V(0.3, 0.06, 0))];
-  roof.tube(cap, () => 0.17, () => new Color(0.95, 0.88, 0.75), 10, 3);
-  for (let x = cap[0].x + 0.06; x < cap[1].x; x += 0.17) frame.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI * 1.1 - 0.15; return V(x, ridge + 0.05 + Math.sin(a) * 0.185, cap[0].z + Math.cos(a) * 0.185); }), () => 0.011, () => BAMBOO, 4);
+  roof.tube(cap, () => 0.095, () => new Color(0.95, 0.88, 0.75), 10, 3);
+  for (let x = cap[0].x + 0.06; x < cap[1].x; x += 0.17) frame.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI * 1.1 - 0.15; return V(x, ridge + 0.05 + Math.sin(a) * 0.105, cap[0].z + Math.cos(a) * 0.105); }), () => 0.011, () => BAMBOO, 4);
 
   const add = (shape: Shape, material: Material, cast = true): Mesh => {
     const mesh = new Mesh(shape.build(), material);
@@ -205,10 +258,10 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
     scene.add(mesh);
     return mesh;
   };
-  const shell = [add(frame, wood), add(boards, painted(textures)), add(leaf, nipa), add(roof, nipa), add(brick, plain), add(room, plain, false)];
+  const shell = [add(frame, wood), add(boards, painted(textures)), add(leaf, nipa), add(roof, nipa), add(cards, fringe), add(brick, plain), add(room, plain, false)];
 
   // ---- What only our own house has: the kitchen and everything lying about.
-  const [fires, kitchen, cover] = [new Shape(), new Shape(), new Shape()];
+  const [kitchen, cover] = [new Shape(), new Shape()];
   const k = KITCHEN;
   for (const [x, z, high] of [[k.x0 + 0.1, k.z1 - 0.1, 2], [k.x0 + 0.1, k.z0 + 0.1, 2], [k.x0 + 0.1, (k.z0 + k.z1) / 2, 2]]) kitchen.tube([V(x, groundHeight({ x, z }) - 0.2, z), V(x, high, z)], () => 0.05, () => BAMBOO.clone().multiplyScalar(r(0.85, 1)), 9, 3);
   slope(cover, V(k.x0 - 0.35, 1.86, k.z0 - 0.3), V(k.x0 - 0.35, 1.86, k.z1 + 0.35), V(k.x1 + 0.1, 2.5, k.z1 + 0.35), V(k.x1 + 0.1, 2.5, k.z0 - 0.3), 4, 0.08);
@@ -273,8 +326,8 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   pot(x1 - 0.25, pz1 + 0.42, 1.05, '#8a4632', '#2f5a26', '#5f8d3a');
   pot(x1 - 0.85, pz1 + 0.36, 0.7, '#5a6b72', '#4a7030', '#d6b02e');
 
-  // A bamboo gutter that leads the rain from the eave into the jars.
-  kitchen.tube([V(k.x1 - 0.02, 2.3, z1 + 1.5), V(k.x1 - 0.1, 2.2, z1 - 0.3), V(k.x1 - 0.75, 1.45, z1 - 0.9)], () => 0.045, () => BAMBOO, 8, 4);
+  // A split bamboo gutter along the lower eave of the lean-to, dripping into the jars by the corner.
+  kitchen.tube([V(k.x0 - 0.38, 1.84, k.z0 - 0.2), V(k.x0 - 0.38, 1.76, k.z1 + 0.5)], () => 0.05, () => BAMBOO, 8, 4);
 
   const hearth = new MeshStandardMaterial({ vertexColors: true, emissive: '#ff7a1e', emissiveIntensity: 1.2 });
   add(kitchen, wood); add(cover, nipa); add(goods, plain); add(shine, glaze); add(fires, hearth, false);

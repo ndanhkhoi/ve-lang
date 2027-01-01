@@ -479,16 +479,16 @@ export class World {
     const jar = jarShape();
     const glaze = new MeshStandardMaterial({ color: '#5b3420', roughness: 0.3, side: DoubleSide });
     for (const p of JARS) this.add(jar, glaze).position.set(p.x, groundHeight(p), p.z);
-    // A hammock slung from the corner post of the porch to the areca palm in the yard.
+    // A hammock slung between the two eastern posts of the porch.
     const net = new Shape();
-    const [from, to] = [V(PORCH.x1 - 0.05, 1.5, PORCH.z1 - 0.1), V(HAMMOCK.x, 1.55, HAMMOCK.z)];
+    const [from, to] = [V(PORCH.x1 - 0.05, 1.62, HAMMOCK.z), V(HAMMOCK.x, 1.62, HAMMOCK.z)];
     const across = to.clone().sub(from).setY(0).normalize().cross(UP);
     for (let i = 0; i < 24; i++) {
       const at = (k: number, s: number) => {
         const t = k / 24;
-        return from.clone().lerp(to, t).addScaledVector(across, s * 0.3 * Math.sin(Math.PI * t) ** 0.6).add(V(0, -0.85 * Math.sin(Math.PI * t) ** 0.8 + Math.abs(s) * 0.06, 0));
+        return from.clone().lerp(to, t).addScaledVector(across, s * 0.3 * Math.sin(Math.PI * t) ** 0.6).add(V(0, -0.9 * Math.sin(Math.PI * t) ** 0.8 + Math.abs(s) * 0.06, 0));
       };
-      for (const [s0, s1] of [[-1, 0], [0, 1]]) net.quad([at(i, s0), at(i, s1), at(i + 1, s1), at(i + 1, s0)], [[0, 0], [1, 0], [1, 1], [0, 1]], new Color(i % 2 ? '#a08a63' : '#8a7450'));
+      for (const [s0, s1] of [[-1, 0], [0, 1]]) net.quad([at(i, s0), at(i, s1), at(i + 1, s1), at(i + 1, s0)], [[0, 0], [1, 0], [1, 1], [0, 1]], new Color(i % 2 ? '#a3926f' : '#8d7c5c'));
     }
     this.add(net.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }));
 

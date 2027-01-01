@@ -24,7 +24,7 @@ transformed.xz += bend * (blown * mat2(stand[0].xz, stand[2].xz)) / dot(stand[0]
 ${PUSH}`;
 
 /** What comes right up to the camera thins out to nothing, so a tree never blocks the view of the player. */
-function clearView(shader: WebGLProgramParametersWithUniforms): void {
+export function clearView(shader: WebGLProgramParametersWithUniforms): void {
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
     float grainy = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     if (vFogDepth < 2.6 && (vFogDepth - 1.1) / 1.5 < grainy) discard;
@@ -181,22 +181,25 @@ export function waterMaterial(ripples: Texture): MeshStandardMaterial {
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining });
+    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body });
     share(shader);
     // Near the horizon the canal mirrors the trees on the far bank, which the sky picture knows nothing about.
     const mirror = /* glsl */ `#include <lights_fragment_end>
       vec3 bounced = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
       reflectedLight.indirectSpecular *= mix(vec3(0.16, 0.21, 0.1), vec3(0.92, 0.96, 0.98), smoothstep(0.1, 0.42, bounced.y));`;
     // Three readings at sizes that never line up hide the repeats; far away the ripples flatten out.
-    shader.fragmentShader = `uniform float raining;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}\nvoid main() {`).replace('#include <normal_fragment_maps>',
+    shader.fragmentShader = `uniform float raining;\nuniform vec4 body;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}\nvoid main() {`).replace('#include <normal_fragment_maps>',
       ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz',
         `mix((texture2D(normalMap, vNormalMapUv + worldTime * vec2(0.008, 0.013)).xyz + texture2D(normalMap, vNormalMapUv.yx * 0.43 - worldTime * vec2(0.006, -0.009)).xyz
           + texture2D(normalMap, mat2(0.8, 0.6, -0.6, 0.8) * vNormalMapUv * 0.19 + worldTime * 0.003).xyz) / 3.0, vec3(0.5, 0.5, 1.0), smoothstep(8.0, 45.0, length(vViewPosition)) * 0.75)`) + /* glsl */ `
-      vec2 slope = ringSlope(vFogPlace.xz) * 0.9;
+      vec2 slope = ringSlope(vFogPlace.xz) * 1.2 + bodySlope(vFogPlace.xz);
       if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 1.1 * (1.0 - vFogDepth / 24.0);
       // Gusts ruffle the canal in moving patches; between them it lies smooth and mirrors the bank.
       normal = normalize(mix(nonPerturbedNormal, normal, 0.45 + 0.9 * gustAt(vFogPlace.xz)));
-      normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));`).replace('#include <lights_fragment_end>', mirror);
+      normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));`).replace('#include <lights_fragment_end>', mirror)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float foam = foamAt(vFogPlace.xz);
+      diffuseColor = vec4(mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.48), foam * 0.8), min(1.0, diffuseColor.a + foam));`);
   };
   return material;
 }

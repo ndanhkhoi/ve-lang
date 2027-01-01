@@ -69,7 +69,7 @@ export class Sky {
           if (stars > 0.01) {
             vec3 cell = floor(d * 90.0);
             float chance = fract(sin(dot(cell, vec3(12.99, 78.23, 37.72))) * 43758.5);
-            float point = smoothstep(0.32, 0.0, length(fract(d * 90.0) - 0.5));
+            float point = (1.0 - smoothstep(0.0, 0.32, length(fract(d * 90.0) - 0.5)));
             c += vec3(0.9, 0.95, 1.0) * step(0.985, chance) * point * stars * clear * (0.7 + 0.3 * sin(worldTime * 2.0 + chance * 900.0)) * smoothstep(0.02, 0.3, d.y);
             float m = dot(d, moonWay);
             c += vec3(1.0, 0.97, 0.86) * (smoothstep(0.99962, 0.99972, m) * 1.3 + pow(max(m, 0.0), 260.0) * 0.16) * stars * clear;
