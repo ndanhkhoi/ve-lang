@@ -12,7 +12,7 @@ const TAKES = {
   lane: ['step-lane1', 'step-lane2', 'step-lane3'], creak: ['creak1', 'creak2'], moo: ['moo'], bell: ['bell'], laugh: ['laugh'], plate: ['plate1', 'plate2'], chop: ['chop1', 'chop2'], broom: ['broom'],
 } as const;
 type Take = keyof typeof TAKES;
-const BEDS = ['bed-boat', 'bed-day', 'bed-wind', 'bed-night', 'bed-rain', 'bed-roof', 'bed-lap', 'bed-pond'] as const;
+const BEDS = ['bed-boat', 'bed-day', 'bed-wind', 'bed-night', 'bed-rain', 'bed-roof', 'bed-lap', 'bed-pond', 'bed-market'] as const;
 type Bed = (typeof BEDS)[number];
 /** The part of a bed that repeats sits this far from the ends of its file. */
 const LEAD = 0.3;
@@ -102,16 +102,15 @@ export class Sound {
     const volume: Record<Bed, number> = {
       'bed-day': wet ? 0 : 0.62 * (1 - this.night), 'bed-night': (wet ? 0.15 : 0.75) * this.night, 'bed-wind': 0.14 + 0.4 * wet,
       'bed-rain': wet * (this.roof ? 0.35 : 0.9), 'bed-roof': this.roof ? wet * 0.5 : 0, 'bed-boat': 0,
-      'bed-lap': (wet ? 0.1 : 0.34) * this.shore, 'bed-pond': wet * 0.6 * this.shore,
+      'bed-lap': (wet ? 0.1 : 0.34) * this.shore, 'bed-pond': wet * 0.6 * this.shore, 'bed-market': 0.14 * this.market,
     };
     for (const [bed, gain] of this.beds) if (bed !== 'bed-boat') gain.gain.setTargetAtTime(volume[bed], this.context.currentTime, 0.8);
   }
 
   /** Where the player is: beside the water, among the stalls while they trade. */
   place(shore: number, market: number): void {
-    this.market = market;
-    if (Math.abs(shore - this.shore) < 0.06) return;
-    this.shore = shore;
+    if (Math.abs(shore - this.shore) < 0.06 && Math.abs(market - this.market) < 0.06 && (market > 0) === (this.market > 0)) return;
+    Object.assign(this, { shore, market });
     this.mix();
   }
 

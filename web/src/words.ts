@@ -11,6 +11,8 @@ export const ACTION_LABEL: Record<Action, string> = {
   till: 'Cuốc đất', plant: 'Gieo', feed: 'Bón phân', water: 'Tưới', harvest: 'Thu hoạch', catch: 'Bắt ốc', cure: 'Trị sâu rầy',
 };
 export const CURE_LABEL: Record<PestId, string> = { oc: 'Bắt ốc', ray: 'Xịt thuốc rầy', sau: 'Xịt thuốc sâu', chuot: 'Đặt bẫy' };
+/** What bác Ba says when it is the player who has something to sell. */
+export const SELLING = 'Đồ nhà mình trồng hả con? Đưa bác coi, bác trả giá đàng hoàng.';
 export const SPOT_LABEL: Record<SpotId, string> = { home: 'Đi ngủ', ma: 'Nói chuyện', ba: 'Nói chuyện', ti: 'Nói chuyện', 'bac-ba': 'Buôn bán' };
 export const SPEAKER: Record<Person, string> = { ma: 'Má', ba: 'Ba', ti: 'Tí', 'bac-ba': 'Bác Ba', 'co-sau': 'Cô Sáu' };
 /** What cô Sáu says while she sells her tickets. */

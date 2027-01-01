@@ -4,7 +4,7 @@ import {
 } from './farm-state';
 import { carries } from './art';
 import { DECOR, DECOR_IDS, type DecorId, hotGoods, PAGE_IDS, type PageId, PAGES } from './hamlet';
-import { DECOR_NOTE, GOOD_NOTE, hint, itemNote, MARKET, SPEAKER } from './words';
+import { DECOR_NOTE, GOOD_NOTE, hint, itemNote, MARKET, SPEAKER, SELLING } from './words';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -280,7 +280,7 @@ export class Hud {
       owned !== undefined && h('small', { className: 'owned' }, `Có ${owned}`),
       h('button', { className: 'wood green', key, disabled: state.money < cost, onclick: action }, 'Mua', price(cost)),
     ];
-    this.board('Ghe bác Ba', state, tabs, this.shopCards(state, on, buy), [h('img', { src: 'portraits/bac-ba.webp', alt: '' }), h('p', {}, line)], true);
+    this.board('Ghe bác Ba', state, tabs, this.shopCards(state, on, buy), [h('img', { src: 'portraits/bac-ba.webp', alt: '' }), h('p', {}, this.tab === 'sell' ? SELLING : line)], true);
   }
 
   private shopCards(state: FarmState, on: ShopActions, buy: (key: string, cost: number, action: () => void, owned?: number) => Children): HTMLElement[] {
@@ -299,17 +299,23 @@ export class Hud {
     const goods = [...CROP_IDS, ...GOOD_IDS].filter((id) => state.sellable(id) > 0);
     const hot = atMarket ? hotGoods(state.day, state.earned) : [];
     const want = state.request?.want;
-    const kept = want && state.owned(want) > 0 && sellPrice(want) ? h('p', { className: 'none' }, `Đã cất riêng ${state.owned(want) - state.sellable(want)} ${itemName(want).toLowerCase()} cho ${SPEAKER[state.request!.from]}, không bán lộn đâu.`) : null;
+    const kept = want && state.owned(want) > 0 && sellPrice(want) ? h('p', { className: 'kept' }, `Đã cất riêng ${state.owned(want) - state.sellable(want)} ${itemName(want).toLowerCase()} cho ${SPEAKER[state.request!.from]}, không bán lộn đâu.`) : null;
     if (!goods.length) return [kept ?? h('p', { className: 'none' }, atMarket ? 'Giỏ trống trơn, chưa có gì bán. Sáng mai đem đồ ra sớm nghen.' : 'Chưa có gì bán hết trơn. Chừng nào chín thì chở ra đây bác mua cho.')];
     const total = goods.reduce((sum, id) => sum + state.sellable(id) * state.price(id, atMarket), 0);
-    const all = h('button', { className: 'wood gold wide', key: 'all', onclick: () => goods.forEach((id) => sell(id, state.sellable(id))) }, 'Bán hết', price(total));
-    return [all, ...goods.map((id) => {
+    // Selling everything takes two taps, so a stray thumb costs nothing.
+    let sure = false;
+    const all = h('button', { className: 'wood gold wide', key: 'all', onclick: () => {
+      if (sure) return goods.forEach((id) => sell(id, state.sellable(id)));
+      sure = true;
+      all.replaceChildren(`Chạm lần nữa để bán hết ${goods.length} món`, price(total));
+    } }, `Bán hết ${goods.length} món`, price(total));
+    return [...(kept ? [kept] : []), all, ...goods.map((id) => {
       const count = state.sellable(id);
       return this.card(id, `${itemName(id)} ×${count}`, hot.includes(id) ? `Đang hút hàng! ${state.price(id, true)} đồng, thường ${sellPrice(id)}` : `${state.price(id, atMarket)} đồng một phần`, [
         count > 1 && h('button', { className: 'wood', key: `${id}-1`, onclick: () => sell(id, 1) }, 'Bán 1'),
         h('button', { className: 'wood green', key: `${id}-all`, onclick: () => sell(id, count) }, `Bán ${count}`, price(count * state.price(id, atMarket))),
       ]);
-    }), ...(kept ? [kept] : [])];
+    })];
   }
 
   /** The morning market: today's prices, and things for the yard. */
@@ -377,7 +383,8 @@ export class Hud {
     if (this.chosen) {
       const { id, seed } = this.chosen;
       const asked = !seed && state.request?.want === id ? `${SPEAKER[state.request.from]} đang nhờ món này.` : '';
-      foot.push(picture(seed ? `giong-${id}` : id), h('p', {}, h('b', {}, `${seed ? 'Giống ' : ''}${seed ? itemName(id).toLowerCase() : itemName(id)}`), itemNote(id, seed)), asked && h('p', { className: 'asked' }, asked));
+      const count = things.find(same)!.count;
+      foot.push(picture(seed ? `giong-${id}` : id), h('p', {}, h('b', {}, `${seed ? 'Giống ' : ''}${seed ? itemName(id).toLowerCase() : itemName(id)}`), itemNote(id, seed), h('br'), `Đang có ${count}`), asked && h('p', { className: 'asked' }, asked));
       if (!isCrop(id) && GOODS[id].energy) {
         const full = state.energy >= state.maxEnergy;
         foot.push(h('button', { className: 'wood green', key: 'use', disabled: full, onclick: () => this.on.eat(id) }, full ? 'Đang no' : 'Ăn uống'));
