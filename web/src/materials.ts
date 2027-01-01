@@ -55,7 +55,7 @@ export function giveSway(material: Material, swing: number, height: number): voi
 }
 
 /** Painted leaves that sway: `swing` metres at `height` metres above the ground. */
-export function leaves(swing: number, height: number, options: MeshStandardMaterialParameters = {}): MeshStandardMaterial {
+export function leaves(swing: number, height: number, options: MeshStandardMaterialParameters = {}, mass = !!options.map): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.62, ...options });
   material.onBeforeCompile = (shader) => {
     sway(shader, swing, height);
@@ -67,9 +67,9 @@ export function leaves(swing: number, height: number, options: MeshStandardMater
       // Without this, rough leaves seen edge-on shine white with the sky.
       reflectedLight.indirectSpecular *= 0.25;`);
     // Cards of foliage are lit as one round mass, whichever side of a card is seen.
-    if (options.map) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+    if (mass) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   };
-  material.customProgramCacheKey = () => (options.map ? 'foliage' : 'leaves');
+  material.customProgramCacheKey = () => (mass ? 'foliage' : 'leaves');
   return material;
 }
 

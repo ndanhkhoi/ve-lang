@@ -3,6 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clock } from './clock';
 import { share } from './look';
 import { halvePictures, inMetres } from './materials';
+import { Buffalo } from './buffalo';
 import { Dog } from './dog';
 import { canStand, COOP, groundHeight, type Point, shore, water } from './layout';
 import { random, Shape } from './shapes';
@@ -214,11 +215,13 @@ export class Animals {
     this.hens = new Flock(scene, models, HEN, light ? 6 : 10, { x: COOP.x + 1, z: COOP.z - 3 }, 5.5, false, 62, light);
     this.yard = new Flock(scene, models, HEN, 4, { x: -3, z: 9.5 }, 3.6, false, 63, light);
     this.rooster = new Flock(scene, models, ROOSTER, 1, { x: -2, z: 11 }, 4.2, false, 64, light);
+    this.buffalo = new Buffalo(scene, models, light);
     this.dog = new Dog(scene, models, light, () => this.calls.bark());
     this.egrets = new Egrets(scene, models, [{ x: 6.6, z: -2.2 }, { x: -7.9, z: -9.5 }, { x: 7.4, z: -14 }, { x: 8, z: -9.5 }, { x: 25, z: 7.5 }, { x: -2, z: -15.2 }, { x: -12.5, z: 15.9 }], light ? 2 : 4);
   }
   private yard: Flock;
   private dog: Dog;
+  private buffalo: Buffalo;
   private rooster: Flock;
 
   update(delta: number, player: Point, asleep: boolean): void {
@@ -228,5 +231,6 @@ export class Animals {
     this.rooster.update(delta, player, asleep);
     this.egrets.update(delta, player);
     this.dog.update(delta, player, asleep);
+    this.buffalo.update(delta, player);
   }
 }

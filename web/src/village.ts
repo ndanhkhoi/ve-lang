@@ -1,7 +1,7 @@
 import {
   BufferGeometry, Color, DoubleSide, type Material, Matrix4, Mesh, MeshStandardMaterial, PointLight, type Scene, Vector2, Vector3,
 } from 'three';
-import { FENCES, groundHeight, HOUSE, LANE, LOG_BRIDGE, logHeight, NEIGHBOURS, POLES, PORCH, PORCH_FLOOR } from './layout';
+import { FENCES, groundHeight, HOUSE, LANE, laneTop, LOG_BRIDGE, logHeight, NEIGHBOURS, POLES, PORCH, PORCH_FLOOR } from './layout';
 import { share } from './look';
 import type { Textures } from './materials';
 import { random, Shape } from './shapes';
@@ -56,8 +56,8 @@ export class Village {
     const middle = (LANE.z0 + LANE.z1) / 2;
     for (let x = LANE.x0; x < LANE.x1 + 20; x += 2.02) {
       const tone = 0.82 + r(0, 0.16);
-      const slab = at(x + 1, groundHeight({ x: x + 1, z: middle }) + 0.012, middle + r(-0.02, 0.02), r(-0.006, 0.006)).multiply(new Matrix4().makeRotationZ(r(-0.006, 0.006)));
-      shape.block(V(1.99, 0.09, LANE.z1 - LANE.z0), slab, new Color(tone, tone, tone * 0.97));
+      const slab = at(x + 1, laneTop(x + 1) - 0.045 + r(-0.002, 0.002), middle + r(-0.02, 0.02), r(-0.006, 0.006)).multiply(new Matrix4().makeRotationZ(r(-0.002, 0.002)));
+      shape.block(V(2.008, 0.09, LANE.z1 - LANE.z0), slab, new Color(tone, tone, tone * 0.97));
     }
     this.add(shape.build(), concrete(this.textures), false);
   }

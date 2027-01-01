@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, type LoadingManager, type Material,
-  Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, SRGBColorSpace, Vector3,
+  Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, Vector3,
 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -10,7 +10,7 @@ import {
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
-import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, foliagePicture, fruitTree, grassTuft, hibiscus, nipaPalm, waterHyacinth } from './plants';
+import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, fruitTree, grassTuft, hibiscus, nipaPalm, waterHyacinth } from './plants';
 import { Fields, onWall } from './fields';
 import type { DecorId } from './hamlet';
 import { buildHouse } from './house';
@@ -357,9 +357,8 @@ export class World {
     for (const z of [-1.3, 0.1, 1.5]) inner.block(V(1.02, 0.035, 0.26), place(0, 0.27, z), new Color(0.9, 0.85, 0.8));
     const wood = this.textures.surface('planks', 1.4, { vertexColors: true, side: DoubleSide, color: '#a98667' });
     const geometry = mergeGeometries([hull.build(), inner.build()]);
-    const moor = (x: number, z: number, turn: number, hull?: Mesh) => {
+    const moor = (x: number, z: number, turn: number) => {
       const boat = new Group();
-      if (hull) boat.add(hull);
       boat.position.set(x, WATER_LEVEL - 0.1, z);
       boat.rotation.order = 'YXZ';
       boat.rotation.y = turn;
@@ -369,7 +368,9 @@ export class World {
     // Bác Ba's goods boat lies at the landing with its painted bow towards the yard; the plain ones are the neighbours'.
     const goods = moor(-11.9, 3.9, 0.06);
     this.model(this.light ? 'ghe-cho' : 'ghe-bac-ba', goods, -0.42);
-    this.boats = [goods, moor(13.2, -3.5, -0.25, this.add(geometry, wood)), moor(-13.6, -9, 0.05, this.add(geometry, wood)), ...MARKET_BOATS.map(({ x, z, turn, file }) => {
+    const tied = [moor(12.6, -3.5, 1.35), moor(-13.2, -9, -1.5)];
+    for (const boat of tied) this.model('xuong-cot', boat, -0.26);
+    this.boats = [goods, ...tied, ...MARKET_BOATS.map(({ x, z, turn, file }) => {
       const boat = moor(x, z, turn);
       this.model(file, boat, file === 'ghe-cho' ? -0.42 : -0.3);
       return boat;
@@ -414,9 +415,8 @@ export class World {
     const wood = thinNear(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
     const palmLeaf = leaves(0.16, 6);
     const lowLeaf = leaves(0.12, 3.4);
-    const picture = new CanvasTexture(foliagePicture(this.light ? 256 : 512));
-    picture.colorSpace = SRGBColorSpace;
-    const cards = leaves(0.05, 4, { map: picture, alphaTest: 0.5 });
+    const bananaLeaf = leaves(0.12, 3.4, { map: this.textures.load('../plants/banana-leaf', true), alphaTest: 0.5 }, false);
+    const cards = leaves(0.05, 4, { map: this.textures.load('../plants/twigs', true), alphaTest: 0.5, color: '#d2d3a6' });
     const flower = leaves(0.03, 1, { roughness: 0.7 });
     const r = random(77);
 
@@ -446,9 +446,12 @@ export class World {
       { x: 2.5, z: -15.8, scale: 0.75 }, { x: -3.5, z: -15.9, scale: 0.7 }, { x: 10.4, z: 9.5, scale: 0.75 },
     ]);
     grove('banana', 3.9, [...bank(70, 1.5, 7, [0.85, 1.3]), ...behind(36, 27.4, 31, [0.85, 1.3])]);
-    this.scatter(bananaPlant(6), lowLeaf, [
-      { x: -27.3, z: 20.9, scale: 1.1 }, { x: -11.2, z: 25.6, scale: 1.2 }, { x: 13.4, z: 25.9, scale: 1.15 }, { x: 28.2, z: 22, scale: 1.1 }, { x: 28, z: 14, scale: 1.2 }, { x: 18.9, z: 5, scale: 1 }, { x: 9.1, z: 3.1, scale: 0.95 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
-    ]);
+    const clumps: Spot[] = [
+      { x: -27.3, z: 20.9, scale: 1.1 }, { x: -11.2, z: 25.6, scale: 1.2 }, { x: 13.4, z: 25.9, scale: 1.15 }, { x: 28.2, z: 22, scale: 1.1 }, { x: 29.8, z: 9.4, scale: 1.2 }, { x: 18.9, z: 5, scale: 1 }, { x: 9.1, z: 3.1, scale: 0.95 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
+    ];
+    const clump = bananaPlant(6);
+    this.scatter(clump.trunk, wood, clumps);
+    this.scatter(clump.crown, bananaLeaf, clumps);
     grove('coconut', 8.2, [...bank(80, 2, 20, [0.85, 1.35]), ...behind(38, 28, 40, [0.85, 1.3])]);
     grove('areca', 8, [...bank(36, 2, 12, [0.8, 1.15]), ...behind(18, 28, 34, [0.8, 1.15])]);
     // Lines of trees on the horizon: around the rice fields, and on the far side of the big river.
@@ -462,7 +465,7 @@ export class World {
     grove('nipa', 3.6, line(64, (t) => across(t, 1.2), [0.9, 1.4]));
     const tree = fruitTree(12);
     const treeSpots: Spot[] = [...bank(150, 4, 22, [1.1, 2.1]), ...behind(44, 29, 42, [1.1, 1.9]), ...ORCHARD.map((p, i) => ({ ...p, scale: 0.78 + (i % 3) * 0.08 }))];
-    this.scatter(tree.trunk, wood, treeSpots);
+    this.scatter(tree.trunk, thinNear(this.textures.surface('palmbark', 1, { vertexColors: true, color: '#c9b9a0' })), treeSpots);
     this.scatter(tree.crown, cards, treeSpots);
     this.scatter(bush(3), cards, [
       ...bank(170, 1.5, 16, [0.9, 1.9]),

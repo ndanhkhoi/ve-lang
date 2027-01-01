@@ -84,6 +84,8 @@ export const MARKET_BOATS: (Point & { turn: number; file: 'ghe-cho' | 'ghe-khom'
   { x: -40.5, z: 12.9, turn: 1.62, file: 'ghe-cho' }, { x: -48.6, z: 13.1, turn: 0.06, file: 'ghe-khom' }, { x: -54.8, z: 13.6, turn: 1.2, file: 'xuong-hu-tieu' }, { x: -46, z: 7.2, turn: -1.4, file: 'ghe-cho' }, { x: -58.5, z: 9.4, turn: 0.4, file: 'ghe-khom' },
 ];
 export const HAYSTACK: Point = { x: -14.6, z: 22.6 };
+/** The neighbour's buffalo, tied in the grass beside the rice field. */
+export const BUFFALO = { x: 29.4, z: 13.2, turn: 2.5 };
 export const COOP: Point = { x: 16.4, z: 22.4 };
 export const POLES: Point[] = [-67.5, -54, -40.5, -27, -13.5, 0, 13.5, 27, 40.5, 54, 67.5].map((x) => ({ x, z: 19.3 }));
 /** The hibiscus hedge that lines the lane, with a gap at every gate. Its stems hold people back; only the outer twigs give way. */
@@ -125,7 +127,7 @@ const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
   ...JARS.map((p) => ({ ...p, r: 0.4 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
   ...[-1.25, 1.25].map((d) => ({ x: CLOTHES.x, z: CLOTHES.z + d, r: 0.25 })), { ...CLOTHES, r: 0.45 }, ...[[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]].map(([dx, dz]) => ({ x: TRELLIS.x + dx, z: TRELLIS.z + dz, r: 0.22 })),
-  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.5 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 },
+  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.5 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
   ...(['ma', 'ba', 'ti', 'bac-ba'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
 ];
 
@@ -207,6 +209,9 @@ export const logHeight = (x: number) => 0.06 + 0.42 * Math.sin(Math.PI * clamp((
 export const centred = (p: Point, amount: number): Point => (onLog(p) ? { x: p.x, z: p.z + (LOG_BRIDGE.z - p.z) * amount } : p);
 export const balancing = (p: Point) => onLog(p) && p.x > LOG_BRIDGE.x0 + 0.5 && p.x < LOG_BRIDGE.x1 - 0.5;
 
+/** The top of the concrete lane; it climbs a little onto the walls of the rice fields. */
+export const laneTop = (x: number) => 0.055 + 0.06 * smoothstep(29, 33, x);
+
 /** Height of whatever a person stands on here. */
 export function floorHeight(p: Point): number {
   if (inside(PORCH, p, -0.12)) return PORCH_FLOOR;
@@ -214,6 +219,7 @@ export function floorHeight(p: Point): number {
   if (step) return step.y;
   if (onLog(p)) return logHeight(p.x);
   if (onBridge(p) || inside(DOCK, p)) return 0.1;
+  if (inside(LANE, p)) return laneTop(p.x);
   return groundHeight(p);
 }
 

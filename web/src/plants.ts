@@ -79,58 +79,25 @@ export function nipaPalm(seed: number, far = false): BufferGeometry {
   return shape.build();
 }
 
-export function bananaPlant(seed: number): BufferGeometry {
+/** Bụi chuối: three stems of different age. Every leaf is a bent strip that shows the designer's picture of one torn leaf. */
+export function bananaPlant(seed: number): { trunk: BufferGeometry; crown: BufferGeometry } {
   const r = random(seed);
-  const shape = new Shape();
+  const trunk = new Shape();
+  const crown = new Shape();
   for (const [x, z, size] of [[0, 0, 1], [0.55, 0.25, 0.72], [-0.3, 0.5, 0.5]]) {
     const height = 2.1 * size;
-    shape.tube([V(x, -0.2, z), V(x + 0.03, height * 0.5, z), V(x + 0.06, height, z)], (t) => (0.13 - 0.06 * t) * size + 0.015,
-      (t) => mix(hex('#6f6a3a'), hex('#8fa04c'), t), 9);
-    for (let i = 0; i < 8; i++) {
-      const color = mix(hex('#4f7f25'), hex('#6c9a35'), r());
-      shape.blade({
-        at: V(x + 0.06, height - 0.05, z), yaw: i * 2.4 + r(-0.2, 0.2), pitch: r(1, 1.4) - i * 0.09, length: r(1.7, 2.2) * size, width: 0.55 * size,
-        droop: r(1.1, 1.7), segments: 14, fold: 0.35, color, tip: i > 5 ? hex('#a59346') : mix(color, hex('#9cb54c'), 0.6),
-        // Wind tears the leaf, so its edge steps in and out.
-        profile: (t) => (t < 0.14 ? 0.1 : Math.sin(Math.PI * Math.min((t - 0.08) * 1.06, 1)) ** 0.45 * r(0.78, 1)),
+    trunk.tube([V(x, -0.2, z), V(x + 0.01, height * 0.25, z), V(x + 0.03, height * 0.6, z), V(x + 0.06, height + 0.1, z)], (t) => (0.14 - 0.085 * t) * size + 0.012,
+      (t) => mix(hex('#77693c'), hex('#9fb35a'), Math.min(1, t * 1.3)), 10);
+    for (let i = 0; i < 9; i++) {
+      const old = i > 6;
+      const tone = new Color().setScalar(r(0.78, 1));
+      crown.blade({
+        at: V(x + 0.06, height - 0.02 - i * 0.02, z), yaw: i * 2.4 + r(-0.2, 0.2), pitch: old ? r(0, 0.3) : r(1.15, 1.45) - i * 0.1, length: r(1.8, 2.3) * size, width: 0.6 * size,
+        droop: old ? 1.5 : r(1, 1.7), segments: 9, fold: 0.24, roll: r(-0.3, 0.3), color: old ? new Color(0.95, 0.78, 0.5) : tone, tip: old ? new Color(0.9, 0.66, 0.4) : tone, profile: () => 1,
       });
     }
   }
-  return shape.build();
-}
-
-/** Twigs full of leaves, painted once; tree crowns and bushes are made of cards that show it. */
-export function foliagePicture(pixels: number): HTMLCanvasElement {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = pixels;
-  const pen = canvas.getContext('2d')!;
-  pen.scale(pixels / size, pixels / size);
-  const r = random(41);
-  for (let i = 0; i < 230; i++) {
-    const a = r(0, TAU);
-    const d = Math.sqrt(r()) * size * 0.4;
-    const length = r(34, 62);
-    const light = i / 230;
-    pen.save();
-    pen.translate(size / 2 + Math.cos(a) * d, size / 2 + Math.sin(a) * d);
-    pen.rotate(a + r(-0.9, 0.9));
-    const green = mix(hex('#31501c'), hex('#8fac4e'), light * r(0.45, 1)).getStyle();
-    pen.fillStyle = green;
-    pen.beginPath();
-    pen.moveTo(-length / 2, 0);
-    pen.quadraticCurveTo(-length * 0.1, -length * 0.3, length / 2, 0);
-    pen.quadraticCurveTo(-length * 0.1, length * 0.3, -length / 2, 0);
-    pen.fill();
-    pen.strokeStyle = 'rgb(214 226 150 / .35)';
-    pen.lineWidth = 1.5;
-    pen.beginPath();
-    pen.moveTo(-length / 2, 0);
-    pen.lineTo(length / 2, 0);
-    pen.stroke();
-    pen.restore();
-  }
-  return canvas;
+  return { trunk: trunk.build(), crown: crown.build() };
 }
 
 /** Cards of foliage around `center`, lit as one round mass. */
