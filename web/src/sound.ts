@@ -246,12 +246,12 @@ export class Sound {
   cure(): void { this.play('spray', 0.35); }
   eat(): void { this.play('eat', 0.4); this.play('eat', 0.3, { delay: 0.45 }); }
   thunder(delay: number): void { this.play(delay < 1.2 ? 'crack' : 'rumble', 0.9, { delay }); }
-  till(): void { this.play('thump', 0.9, { rate: 0.8 }); this.play('mud', 0.35, { rate: 0.85 }); this.play('earth', 0.3, { delay: 0.05, rate: 0.8 }); }
+  till(): void { this.play('thump', 0.45, { rate: 0.8 }); this.play('mud', 0.26, { rate: 0.85 }); this.play('earth', 0.2, { delay: 0.05, rate: 0.8 }); }
   plant(): void { this.play('earth', 0.25, { rate: 1.1 }); this.play('leaves', 0.12, { delay: 0.12 }); }
   water(): void { this.play('water', 0.3, { rate: 1.5 }); }
   harvest(): void { this.play('cut', 0.35); this.play('leaves', 0.25, { delay: 0.08 }); this.play('pop', 0.22, { delay: 0.3 }); }
   coin(): void { this.play('coin', 0.26); this.play('coin', 0.2, { delay: 0.11 }); }
-  tap(): void { this.play('tap', 0.4); }
+  tap(): void { this.play('tap', 0.14); }
   no(): void { this.play('no', 0.3); }
   /** The dog has seen somebody he likes. */
   bark(): void { const pan = Math.random() - 0.5; this.play('bark', 0.09, { rate: 1.05, pan }); this.play('bark', 0.07, { delay: 0.42, rate: 1.05, pan }); }

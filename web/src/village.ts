@@ -57,7 +57,10 @@ export class Village {
     for (let x = LANE.x0; x < LANE.x1 + 20; x += 2.02) {
       const tone = 0.82 + r(0, 0.16);
       const slab = at(x + 1, laneTop(x + 1) - 0.045 + r(-0.002, 0.002), middle + r(-0.02, 0.02), r(-0.006, 0.006)).multiply(new Matrix4().makeRotationZ(r(-0.002, 0.002)));
-      shape.block(V(2.008, 0.09, LANE.z1 - LANE.z0), slab, new Color(tone, tone, tone * 0.97));
+      // Only the top: the earth hides the rest, and sides would show as black bars.
+      const wide = (LANE.z1 - LANE.z0) / 2;
+      const corners = [[-1.004, wide], [1.004, wide], [1.004, -wide], [-1.004, -wide]].map(([a, b]) => V(a, 0.045, b).applyMatrix4(slab));
+      shape.quad(corners, corners.map((p) => [p.x, p.z] as [number, number]), new Color(tone, tone, tone * 0.97));
     }
     this.add(shape.build(), concrete(this.textures), false);
   }
