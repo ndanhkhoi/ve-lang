@@ -11,7 +11,7 @@ type Mood = { sun: number; sky: number; around: number; fill: number; haze: stri
 const MOODS: Record<WeatherId, Mood> = {
   nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#cfe6ee', grey: 0, thick: 0.0085, wind: 0.75, clouds: 0.26 },
   gat: { sun: 1.1, sky: 1.06, around: 1.06, fill: 1.1, haze: '#f0e8cc', grey: 0.15, thick: 0.008, wind: 0.35, clouds: 0.1 },
-  mua: { sun: 0.35, sky: 0.72, around: 1.15, fill: 1.5, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
+  mua: { sun: 0.14, sky: 0.68, around: 1.02, fill: 1.35, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
   dong: { sun: 0.2, sky: 0.45, around: 0.95, fill: 1.35, haze: '#8b9fab', grey: 0.75, thick: 0.02, wind: 2.3, clouds: 0 },
 };
 
@@ -35,7 +35,7 @@ const DAY = { above: new Color('#e9f0ff'), below: new Color('#c9a982') };
 const NIGHT = { above: new Color('#6c8ff0'), below: new Color('#33507f') };
 
 const DROPS = 4200;
-const BOX = { x: 22, y: 11, z: 22 };
+const BOX = { x: 15, y: 9, z: 15 };
 const MOON = new Vector3(-0.45, 0.72, -0.53).normalize();
 /** Hours the sun comes up and goes down. */
 const [RISE, SET] = [5.6, 18.2];
@@ -109,7 +109,7 @@ export class Sky {
           float away = distance(cameraPosition, head);
           vec3 p = head + fall * position.y * (0.34 + 0.3 * seed.w) + side * position.x * (0.005 + 0.001 * away);
           at = vec2(position.x, position.y);
-          thin = (0.55 + 0.4 * seed.w) * smoothstep(0.6, 2.0, away) * (1.0 - smoothstep(8.0, 13.0, away));
+          thin = (0.55 + 0.4 * seed.w) * smoothstep(0.6, 2.0, away) * (1.0 - smoothstep(6.0, 8.5, away));
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: 'uniform vec3 tint; varying vec2 at; varying float thin;\nvoid main() { gl_FragColor = vec4(mix(tint, vec3(1.0), 0.7), thin * (1.0 - at.y) * (1.0 - abs(at.x)));\n#include <colorspace_fragment>\n}',

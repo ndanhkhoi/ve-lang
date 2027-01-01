@@ -90,8 +90,8 @@ export class Actor {
     const next = this.action(name);
     next.timeScale = speed;
     if (next === this.gait) return;
-    next.reset().setLoop(LoopRepeat, Infinity).setEffectiveWeight(1).fadeIn(0.18).play();
-    this.gait.fadeOut(0.18);
+    next.reset().setLoop(LoopRepeat, Infinity).setEffectiveWeight(1).fadeIn(0.26).play();
+    this.gait.fadeOut(0.26);
     this.gait = next;
   }
 

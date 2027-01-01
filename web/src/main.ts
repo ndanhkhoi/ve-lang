@@ -20,7 +20,7 @@ import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
 import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, SELLERS, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
 import { nature, setLook } from './look';
 import { clock } from './clock';
-import { halvePictures } from './materials';
+import { halvePictures, thinNear } from './materials';
 import { appetite, bite, springOn, TIDE_NAME, tideAt, tideName } from './river';
 import { ring, touch, walkThrough } from './touch';
 import { DECOR, type Friend, marketOpen, PAGES } from './hamlet';
@@ -91,6 +91,8 @@ class Game {
   private guiding = store.get(GUIDE_KEY) !== '0';
   /** Seconds spent pushing against something, and until the next remark about it. */
   private stuck = 0;
+  /** Seconds the player has stood without doing anything. */
+  private still = 0;
   /** How fast the legs move, against the recorded step. */
   private tempo = 1;
   private remark = 0;
@@ -108,7 +110,7 @@ class Game {
   constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, light: boolean, models: GLTFLoader, private world: World,
     private players: Record<Gender, Actor>, private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba' | 'co-sau', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0], muted: boolean) => Hud) {
     this.sky = new Sky(scene, sun, fill, picture, (delay) => this.sound.thunder(delay));
-    this.animals = new Animals(scene, models, light, (pan, volume) => this.sound.duck(pan, volume));
+    this.animals = new Animals(scene, models, light, { duck: (pan, volume) => this.sound.duck(pan, volume), cluck: (pan) => this.sound.cluck(pan), bark: () => this.playing && this.sound.bark() });
     this.angler = new Angler(scene, {
       ready: () => this.hud.prompt(ANGLE.lift, 'can_cau'),
       splash: () => this.sound.plunge(),
@@ -136,6 +138,7 @@ class Game {
       },
       bag: () => this.openBag(),
       eat: (id) => this.eat(id),
+      turn: () => this.sound.page(),
       claim: (page) => {
         const reward = this.state.claim(page);
         if (!reward) return this.sound.no();
@@ -587,7 +590,7 @@ class Game {
       const dx = Math.cos(yaw) * x - Math.sin(yaw) * y;
       const dz = -Math.sin(yaw) * x - Math.cos(yaw) * y;
       const wet = wading(this.at);
-      const pace = ((this.input.running ? 3.8 : 1.95) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * (this.state.weary ? 0.7 : 1) * (balancing(this.at) ? 0.62 : 1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
+      const pace = ((this.input.running ? 3.8 : 1.95) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * (this.state.weary ? 0.7 : 1) * (balancing(this.at) ? 0.62 : 1) * (this.world.rustles(this.at) ? 0.55 : 1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
       const before = this.at;
       this.at = centred(walk(this.at, dx * pace, dz * pace), 1 - Math.exp(-12 * delta));
       this.facing = Math.atan2(dx, dz);
@@ -618,7 +621,12 @@ class Game {
         const plank = floorHeight(this.at) > 0.08;
         this.sound.step(wet > 0.05 ? 'water' : plank ? 'wood' : isWet(this.state.weather) ? 'mud' : 'grass');
       }
-    } else player.walk('standing_idle');
+      this.still = 0;
+    } else {
+      // Left alone for a while, people shift their weight, look about and stretch.
+      this.still = free ? this.still + delta : 0;
+      player.walk(this.still < 7 ? 'standing_idle' : Math.floor(this.still / 9) % 3 === 0 ? 'happy_idle' : Math.floor(this.still / 9) % 3 === 1 ? 'bored_idle' : 'breathing_idle');
+    }
     player.turnTo(this.facing, 1 - Math.exp(-13 * delta));
     this.remark -= delta;
     const ground = floorHeight(this.at);
@@ -638,6 +646,25 @@ class Game {
     position.set(this.at.x, position.y + (ground - position.y) * (1 - Math.exp(-16 * delta)), this.at.z);
   }
 
+  /** How far back the camera can go in this direction before a house is in the way. */
+  private free(yaw: number, wish: number): number {
+    const { pitch } = this.orbit;
+    for (let d = 0.8; d < wish; d += 0.25) {
+      const p = { x: this.focus.x + Math.sin(yaw) * Math.cos(pitch) * d, z: this.focus.z + Math.cos(yaw) * Math.cos(pitch) * d };
+      if (this.focus.y + Math.sin(pitch) * d < 4.6 && inHouse(p)) return Math.max(d - 0.3, 0.9);
+    }
+    return wish;
+  }
+
+  /** With a wall right behind, the view swings round by itself to the nearest side with room. */
+  private swing(delta: number): void {
+    const { yaw, distance } = this.orbit;
+    const enough = Math.min(distance, 3);
+    if (this.free(yaw, distance) >= enough) return;
+    const turn = [0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1.1, -1.1, 1.4, -1.4, 1.8, -1.8].find((a) => this.free(yaw + a, distance) >= enough);
+    if (turn) this.orbit.yaw += Math.sign(turn) * Math.min(Math.abs(turn), 2.2 * delta);
+  }
+
   /** Puts the camera behind the player, closer when the house would be in the way. */
   private aim(amount: number): void {
     const { yaw, pitch, distance } = this.orbit;
@@ -647,11 +674,7 @@ class Game {
     const way = title ? new Vector3(-0.2 + 0.03 * Math.sin(clock.value * 0.15), 0.1, 1).normalize()
       : new Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const tall = this.camera.aspect < 0.8 ? 1.2 : 1;
-    let reach = (title ? 12.5 : distance) * tall;
-    for (let d = 0.8; d < reach && !title; d += 0.25) {
-      const p = { x: this.focus.x + way.x * d, z: this.focus.z + way.z * d };
-      if (this.focus.y + way.y * d < 4.6 && inHouse(p)) { reach = Math.max(d - 0.3, 0.9); break; }
-    }
+    const reach = title ? 12.5 * tall : this.free(yaw, distance * tall);
     this.eye.copy(this.focus).addScaledVector(way, reach);
     this.eye.y = Math.max(this.eye.y, 0.35);
     if (!title && underRoof(this.eye) && this.eye.y < 5.2) this.eye.y = Math.min(this.eye.y, 2.05);
@@ -732,6 +755,7 @@ class Game {
     this.sky.update(delta, this.camera.position, this.playing ? this.state.hour : 8.5);
     this.sound.around(this.state.weather, this.sky.dark, underRoof(this.camera.position));
     this.sound.update(delta);
+    if (this.playing) this.swing(delta);
     this.aim(1 - Math.exp(-9 * delta));
     this.mirror?.render(this.renderer, this.scene, this.camera);
     // On a phone the shadows are redrawn every third frame: nobody can tell, and it halves the work.
@@ -823,7 +847,13 @@ async function boot(): Promise<void> {
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
     const [nu, nam, ma, ba, ti, bacBa, coSau] = cast.map((model, i) => new Actor(model.scene, clips, IDLES[i]));
     // Nobody works in this sun without a nón lá.
-    hat.scene.traverse((node) => { node.castShadow = node instanceof Mesh; });
+    hat.scene.traverse((node) => {
+      if (!(node instanceof Mesh)) return;
+      node.castShadow = true;
+      // It thins out together with its wearer when the camera comes close.
+      thinNear(node.material);
+      node.material.defines = { ...node.material.defines, PERSON: '' };
+    });
     nu.wear(hat.scene, 1.6);
     nam.wear(hat.scene.clone(), 1.7);
     const playing = (game = new Game(renderer, scene, sun, fill, sky, light, models, world, { nu, nam }, { player: nu, ma, ba, ti, 'bac-ba': bacBa, 'co-sau': coSau }, (on, muted) => (hud = new Hud(on, muted))));

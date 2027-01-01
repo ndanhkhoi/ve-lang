@@ -8,6 +8,7 @@ const TAKES = {
   wade: ['wade1', 'wade2', 'wade3'], leaves: ['leaves1', 'leaves2', 'leaves3'], thump: ['thump1', 'thump2', 'thump3'], earth: ['gravel1', 'gravel2', 'gravel3'],
   cut: ['cut1', 'cut2'], coin: ['coin1', 'coin2'], water: ['water'], spray: ['spray'], tap: ['tap'], no: ['no'], eat: ['eat'], plunge: ['plunge'], splash: ['bigsplash'],
   cast: ['cast'], reel: ['reel'], pop: ['pop'], good: ['good'], win: ['win'], rooster: ['rooster'], crack: ['thunder1'], rumble: ['thunder2'], duck: ['duck'], frog: ['frog'],
+  bark: ['bark1', 'bark2'], cluck: ['cluck1', 'cluck2'], page: ['page'],
 } as const;
 type Take = keyof typeof TAKES;
 const BEDS = ['bed-boat', 'bed-day', 'bed-wind', 'bed-night', 'bed-rain', 'bed-roof'] as const;
@@ -171,6 +172,10 @@ export class Sound {
   coin(): void { this.play('coin', 0.4); this.play('coin', 0.3, { delay: 0.11 }); }
   tap(): void { this.play('tap', 0.4); }
   no(): void { this.play('no', 0.3); }
+  /** The dog has seen somebody he likes. */
+  bark(): void { this.play('bark', 0.3, { rate: 1.05 }); this.play('bark', 0.24, { delay: 0.42, rate: 1.05 }); }
+  cluck(pan: number): void { this.play('cluck', 0.2, { pan }); }
+  page(): void { this.play('page', 0.35); }
   morning(): void { this.play('rooster', 0.28); }
   good(): void { this.play('good', 0.3); }
   win(): void { this.play('win', 0.4); }

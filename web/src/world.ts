@@ -18,6 +18,7 @@ import { nature } from './look';
 import { Passing } from './passing';
 import { cropPicture, type TreeId, treePicture } from './pictures';
 import { random, Shape } from './shapes';
+import { ring, touch } from './touch';
 import { hedge, Village } from './village';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -137,9 +138,12 @@ export class World {
   update(delta: number, hour: number, dark: number): void {
     for (const thing of this.floats) thing.position.y = water.level - (thing instanceof InstancedMesh ? WATER_LEVEL : 0);
     this.passing.update(delta, hour, dark, nature.wind.value);
+    if (this.lantern) this.lantern.emissiveIntensity = Math.min(1, Math.max(0, (dark - 0.15) * 2)) * 2.4;
     this.village.light(dark);
     const t = clock.value;
     this.boats.forEach((boat, i) => {
+      // Small waves lap away from the hulls.
+      if (Math.random() < delta * 0.35 && Math.hypot(boat.position.x - touch.body.value.x, boat.position.z - touch.body.value.y) < 14) ring(boat.position.x + (Math.random() - 0.5) * 2.4, boat.position.z + (Math.random() - 0.5) * 4, 0.7);
       boat.position.y = water.level - 0.1 + 0.018 * Math.sin(t * 1.1 + i * 2) + 0.009 * Math.sin(t * 1.9 + i);
       boat.rotation.x = 0.012 * Math.sin(t * 0.9 + i * 1.3);
       boat.rotation.z = 0.03 * Math.sin(t * 1.3 + i * 2.1);
@@ -374,6 +378,7 @@ export class World {
   }
 
   private decorated = new Set<DecorId>();
+  private lantern: MeshStandardMaterial | null = null;
   private made = new Map<string, Promise<Group>>();
 
   /** Puts one of the models made after the designer's pictures into the world; it appears when it has arrived. Copies share one picture. */
@@ -382,7 +387,17 @@ export class World {
     if (!loading) {
       loading = this.models.loadAsync(`models/${file}.glb`).then(({ scene }) => {
         if (this.light) halvePictures(scene);
-        scene.traverse((node) => { node.castShadow = node.receiveShadow = node instanceof Mesh; });
+        scene.traverse((node) => {
+          node.castShadow = node.receiveShadow = node instanceof Mesh;
+          // Paper lanterns shine with their own colours after dark.
+          if (file === 'd-long-den' && node instanceof Mesh) {
+            const paper = node.material as MeshStandardMaterial;
+            paper.emissive.set('#ffe2b0');
+            paper.emissiveMap = paper.map;
+            paper.emissiveIntensity = 0;
+            this.lantern = paper;
+          }
+        });
         return scene;
       });
       this.made.set(file, loading);

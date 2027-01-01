@@ -20,7 +20,10 @@ export class Dog {
   /** Step, how much he walks, how hard he wags, how far he turns his head. */
   private pose = { value: new Vector4() };
 
-  constructor(scene: Scene, models: GLTFLoader, light: boolean) {
+  /** Seconds since he last had company. */
+  private alone = 30;
+
+  constructor(scene: Scene, models: GLTFLoader, light: boolean, private onBark: () => void) {
     models.load('models/dog.glb', ({ scene: model }) => {
       if (light) halvePictures(model);
       model.traverse((node) => {
@@ -53,6 +56,9 @@ export class Dog {
     if (!mesh) return;
     const away = Math.hypot(player.x - at.x, player.z - at.z);
     const follows = !asleep && inYard(player) && away < 9;
+    // He greets whoever comes home after a while.
+    if (follows && this.alone > 25) this.onBark();
+    this.alone = follows ? 0 : this.alone + delta;
     const goal = follows ? player : HOME;
     const [dx, dz] = [goal.x - at.x, goal.z - at.z];
     const far = Math.hypot(dx, dz);

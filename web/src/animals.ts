@@ -203,18 +203,18 @@ class Egrets {
   }
 }
 
-/** The birds of the hamlet. `onDuck` gives how far to the side and how loud a startled duck sounds. */
+/** The birds of the hamlet. `calls` are the sounds they make; `pan` is how far to the side. */
 export class Animals {
   private ducks: Flock;
   private hens: Flock;
   private egrets: Egrets;
 
-  constructor(scene: Scene, models: GLTFLoader, light: boolean, private onDuck: (pan: number, volume: number) => void) {
+  constructor(scene: Scene, models: GLTFLoader, light: boolean, private calls: { duck(pan: number, volume: number): void; cluck(pan: number): void; bark(): void }) {
     this.ducks = new Flock(scene, models, DUCK, light ? 6 : 11, { x: -13, z: 11 }, 5, true, 61, light);
     this.hens = new Flock(scene, models, HEN, light ? 6 : 10, { x: COOP.x + 1, z: COOP.z - 3 }, 5.5, false, 62, light);
     this.yard = new Flock(scene, models, HEN, 4, { x: -3, z: 9.5 }, 3.6, false, 63, light);
     this.rooster = new Flock(scene, models, ROOSTER, 1, { x: -2, z: 11 }, 4.2, false, 64, light);
-    this.dog = new Dog(scene, models, light);
+    this.dog = new Dog(scene, models, light, () => this.calls.bark());
     this.egrets = new Egrets(scene, models, [{ x: 6.6, z: -2.2 }, { x: -7.9, z: -9.5 }, { x: 7.4, z: -14 }, { x: 8, z: -9.5 }, { x: 25, z: 7.5 }, { x: -2, z: -15.2 }, { x: -12.5, z: 15.9 }], light ? 2 : 4);
   }
   private yard: Flock;
@@ -222,9 +222,9 @@ export class Animals {
   private rooster: Flock;
 
   update(delta: number, player: Point, asleep: boolean): void {
-    if (this.ducks.update(delta, player, asleep)) this.onDuck(-0.3, 1);
-    this.hens.update(delta, player, asleep);
-    this.yard.update(delta, player, asleep);
+    if (this.ducks.update(delta, player, asleep)) this.calls.duck(-0.3, 1);
+    if (this.hens.update(delta, player, asleep)) this.calls.cluck(0.2);
+    if (this.yard.update(delta, player, asleep)) this.calls.cluck(-0.2);
     this.rooster.update(delta, player, asleep);
     this.egrets.update(delta, player);
     this.dog.update(delta, player, asleep);

@@ -48,7 +48,7 @@ export class Hud {
   private chosen: { id: CropId | GoodId; seed: boolean } | null = null;
   private barKey = '';
 
-  constructor(private on: { act(): void; choose(id: Held): void; mute(): boolean; bag(): void; eat(id: GoodId): void; claim(page: PageId): void }, muted: boolean) {
+  constructor(private on: { act(): void; choose(id: Held): void; mute(): boolean; bag(): void; eat(id: GoodId): void; claim(page: PageId): void; turn(): void }, muted: boolean) {
     this.act.addEventListener('click', () => on.act());
     const mute = $('#mute');
     const label = (off: boolean) => {
@@ -322,7 +322,7 @@ export class Hud {
   }
 
   private bagTabs(state: FarmState, now: 'bag' | 'book'): HTMLElement[] {
-    return ([['bag', 'Giỏ', () => this.bag(state)], ['book', 'Sổ', () => this.book(state)]] as const).map(([id, name, open]) => {
+    return ([['bag', 'Giỏ', () => this.bag(state)], ['book', 'Sổ', () => { this.on.turn(); this.book(state); }]] as const).map(([id, name, open]) => {
       const tab = h('button', { className: 'tab', key: `tab-${id}`, onclick: open }, name);
       tab.setAttribute('aria-pressed', String(id === now));
       return tab;
