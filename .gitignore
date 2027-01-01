@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+.scratch/
+/art/raw/
+# Web game
+node_modules/
+/web/dist/
+/web/public/characters/
+# Godot prototype
+/prototype/.godot/
+/prototype/art/raw/
+# The character license forbids redistribution
+/prototype/assets/characters/*
+!/prototype/assets/characters/.gitkeep
+/art/characters/

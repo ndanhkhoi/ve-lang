@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Về Làng</title>
+  <meta name="description" content="Bỏ phố về miệt vườn miền Tây: cuốc đất, gieo lúa, chèo lái mảnh vườn cho ba má nghỉ ngơi. Chơi ngay trên trình duyệt.">
+  <meta name="theme-color" content="#2c2a1a">
+  <meta property="og:title" content="Về Làng">
+  <meta property="og:description" content="Game nông trại miền Tây, chơi ngay trên trình duyệt.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Về Làng">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+</head>
+<body>
+  <canvas id="view" aria-label="Khung cảnh game"></canvas>
+
+  <div id="ui">
+  <div id="hud" hidden>
+    <div id="stats">
+      <div class="row"><b id="day"></b><img id="weather" alt=""><small>mai</small><img id="tomorrow" alt=""></div>
+      <div class="row"><img src="items/tien.webp" alt="Tiền"><b id="money"></b></div>
+      <div class="row"><img src="items/suc.webp" alt="Sức"><div class="bar"><i id="energy-fill"></i></div><span id="energy"></span></div>
+    </div>
+    <p id="hint" role="status"><span id="hint-text"></span></p>
+    <div id="corner">
+      <button id="bag-open" aria-label="Giỏ đồ"><img src="items/gio.webp" alt=""><kbd>B</kbd></button>
+      <button id="mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg></button>
+    </div>
+    <div id="stick"><i></i></div>
+    <div id="hotbar"><div id="bar" class="scrolls" role="radiogroup" aria-label="Đang cầm"></div><span id="held"></span></div>
+    <button id="act"><img alt=""><span></span><kbd>E</kbd></button>
+    <p id="notice" role="status"></p>
+  </div>
+
+  <section id="talk" hidden aria-live="polite">
+    <img id="portrait" alt="">
+    <div class="words"><b id="speaker"></b><p id="line"></p></div>
+    <button id="next" aria-label="Tiếp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 7 6-7"/></svg></button>
+  </section>
+
+  <section id="board" hidden>
+    <header><b id="board-title"></b><nav id="board-tabs"></nav><span id="board-money"></span><button class="close" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+    <div id="board-list" class="scrolls"></div>
+    <footer id="board-foot"></footer>
+  </section>
+
+  <section id="title">
+    <h1>Về Làng</h1>
+    <p class="lead">Bỏ phố về miệt vườn, lo mảnh vườn cho ba má nghỉ ngơi.</p>
+    <p id="progress"><span>Đang tải</span><span class="bar"><i></i></span></p>
+    <div id="menu" hidden>
+      <button id="resume" class="wood gold" hidden></button>
+      <form id="new">
+        <label for="name">Tên của bạn</label>
+        <div class="row">
+          <input id="name" maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="go" required>
+          <button class="wood gold">Bắt đầu</button>
+        </div>
+        <p id="warning"></p>
+      </form>
+    </div>
+    <p id="failed" hidden></p>
+    <p class="credit">Nhân vật: OpenGame Game Character Database. Vật liệu và bầu trời: Poly Haven. <span id="version"></span></p>
+  </section>
+  </div>
+
+  <div class="sheet" id="rotate" role="alert"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="42" y="18" width="36" height="66" rx="7"/><path d="M20 78a46 46 0 0 0 46 26m0 0-9-8m9 8-10 7"/></svg><b>Xoay ngang để chơi</b><span>Nếu máy không tự xoay, bạn tắt khóa xoay màn hình giúp nghen.</span></div>
+  <div class="sheet" id="resize" role="alert"><b>Cửa sổ hơi nhỏ</b><span>Bạn kéo cửa sổ rộng ra, ít nhất 640×360, rồi chơi tiếp.</span></div>
+  <div class="sheet" id="update" role="alert" hidden><b>Đang cập nhật bản mới</b><span>Vườn đã lưu rồi, chờ chút xíu là chơi tiếp được.</span></div>
+  <div id="night"><span></span></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

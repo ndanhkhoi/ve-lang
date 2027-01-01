@@ -1,0 +1,542 @@
+import './style.css';
+import {
+  ACESFilmicToneMapping, type AnimationClip, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HemisphereLight, LoadingManager, PCFShadowMap, PerspectiveCamera,
+  PMREMGenerator, Scene, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer,
+} from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Actor } from './actor';
+import { blocked, enterFullscreen, feelNative, guardViewport, scaleInterface } from './device';
+import { type Action, cleanName, CROP_IDS, FarmState, forageOn, type GoodId, type Held, isCrop, isWet, itemName, type Person, QUESTS } from './farm-state';
+import { actionPicture, Hud } from './hud';
+import { Input } from './input';
+import { floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, walk } from './layout';
+import { clock } from './materials';
+import { Sky } from './sky';
+import { Sound } from './sound';
+import { Splashes } from './splash';
+import { SPOUT, TOOLS } from './tools';
+import { ACTION_LABEL, BAC_BA, blockedText, CURE_LABEL, foodText, FORAGE_LABEL, intro, MA_GIVES, morning, parentLine, questAsk, questThanks, SPOT_LABEL, TI_IDLE } from './words';
+import { keepUpdated } from './update';
+import { World } from './world';
+
+const SAVE_KEY = 've-lang/save';
+const MUTE_KEY = 've-lang/muted';
+/** How long each job takes, and the moment in it (0 to 1) when the work is done. */
+const WORK: Record<Action, { seconds: number; hit: number }> = {
+  till: { seconds: 1.3, hit: 0.52 }, plant: { seconds: 1.3, hit: 0.55 }, water: { seconds: 1.5, hit: 0.5 }, harvest: { seconds: 1.15, hit: 0.5 },
+  feed: { seconds: 1.3, hit: 0.55 }, catch: { seconds: 1.3, hit: 0.5 }, cure: { seconds: 1.5, hit: 0.5 },
+};
+type Target = { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | null;
+
+// Private windows can refuse storage; the game still has to run there.
+const store = {
+  get(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key: string, value: string): boolean { try { localStorage.setItem(key, value); return true; } catch { return false; } },
+};
+
+function loadGame(): FarmState | null {
+  const text = store.get(SAVE_KEY);
+  if (text === null) return null;
+  const state = FarmState.parse(text);
+  // Keep a save this version can't read: the next one would overwrite it.
+  if (!state) store.set(`${SAVE_KEY}.bad`, text);
+  return state;
+}
+
+class Game {
+  private state = new FarmState('');
+  private held: Held = 'lua';
+  private target: Target = null;
+  private at: Point = { ...START };
+  private facing = Math.PI;
+  private busy = false;
+  private work: { action: Action; index: number; time: number; done: boolean } | null = null;
+  private camera = new PerspectiveCamera(46, 1, 0.1, 160);
+  private orbit = { yaw: 0.12, pitch: 0.34, distance: 6.4 };
+  private eye = new Vector3();
+  private focus = new Vector3(START.x, 1.2, START.z);
+  private stride = 0;
+  private playing = false;
+  private saveFailed = false;
+  private turns = { ma: 0, ba: 0, ti: 0 };
+  private sky: Sky;
+  private picking = 0;
+  private slow = 0;
+  private last = 0;
+  private hud: Hud;
+  private splashes: Splashes;
+  private input: Input;
+  private sound = new Sound(store.get(MUTE_KEY) === '1');
+
+  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, private world: World,
+    private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0], muted: boolean) => Hud) {
+    this.sky = new Sky(scene, sun, fill, (delay) => this.sound.thunder(delay));
+    this.hud = hud({
+      act: () => this.act(),
+      choose: (id) => this.choose(id),
+      mute: () => {
+        this.sound.setMuted(!this.sound.muted);
+        store.set(MUTE_KEY, this.sound.muted ? '1' : '0');
+        return this.sound.muted;
+      },
+      bag: () => this.openBag(),
+      eat: (id) => this.eat(id),
+    }, this.sound.muted);
+    this.splashes = new Splashes(scene);
+    this.input = new Input(renderer.domElement, {
+      act: () => this.act(),
+      pick: (i) => {
+        const id = this.hud.barItems(this.state, this.held)[i];
+        if (id) this.choose(id);
+      },
+      bag: () => (this.hud.busy ? this.hud.close() : this.openBag()),
+      close: () => this.hud.close(),
+      look: (dx, dy) => {
+        this.orbit.yaw -= dx * 0.0055;
+        this.orbit.pitch = Math.min(Math.max(this.orbit.pitch + dy * 0.004, 0.08), 1.15);
+      },
+      zoom: (amount) => { this.orbit.distance = Math.min(Math.max(this.orbit.distance * (1 + amount * 0.001), 3.2), 11); },
+      stick: (at) => this.hud.stick(at),
+    });
+    for (const id of ['ma', 'ba', 'ti', 'bac-ba'] as const) {
+      const { root } = people[id];
+      root.position.set(SPOTS[id].x, floorHeight(SPOTS[id]), SPOTS[id].z);
+      root.rotation.y = { ma: -0.5, ba: -0.7, ti: 0.5, 'bac-ba': 1.2 }[id];
+      scene.add(root);
+    }
+    scene.add(people.player.root);
+    addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => { this.last = 0; this.sound.sleep(document.hidden); this.input.release(); });
+    this.resize();
+    this.world.refresh(this.state);
+    this.aim(1);
+  }
+
+  /** True while leaving would cut something off. */
+  get working(): boolean { return this.work !== null || this.busy; }
+
+  /** Lets go of every key and finger, for when something covers the game. */
+  pause(): void { this.input.release(); }
+
+  async start(): Promise<void> {
+    const saved = loadGame();
+    if (saved) this.world.refresh(saved);
+    this.sky.set((saved ?? this.state).weather);
+    const choice = await this.hud.title(saved, cleanName);
+    void enterFullscreen();
+    this.sound.start();
+    if ('resume' in choice) {
+      this.state = saved!;
+      this.begin();
+      return;
+    }
+    this.state = new FarmState(choice.name);
+    await this.hud.night(intro(choice.name), () => this.begin(), 3.6);
+    this.people.ma.once('waving', 1.6);
+    this.talkToParent('ma');
+  }
+
+  private begin(): void {
+    this.playing = this.input.enabled = true;
+    this.hud.show();
+    this.changed();
+  }
+
+  /** Redraws and saves after anything happened on the farm. */
+  private changed(): void {
+    this.world.refresh(this.state);
+    this.hud.refresh(this.state, this.held);
+    this.sky.set(this.state.weather);
+    this.sound.setRain(isWet(this.state.weather));
+    if (!store.set(SAVE_KEY, JSON.stringify(this.state)) && !this.saveFailed) {
+      this.saveFailed = true;
+      this.hud.notice('Trình duyệt này không cho lưu, tắt trang là mất vườn');
+    }
+  }
+
+  private choose(id: Held): void {
+    this.held = id;
+    this.sound.tap();
+    this.hud.refresh(this.state, id);
+  }
+
+  private openBag(): void {
+    if (!this.playing || this.hud.busy || this.busy || this.work) return;
+    this.input.release();
+    this.sound.tap();
+    this.hud.bag(this.state);
+  }
+
+  private eat(id: GoodId): void {
+    if (!this.state.eat(id)) return this.sound.no();
+    this.sound.eat();
+    this.hud.notice(foodText(id), id);
+    this.changed();
+    this.hud.bag(this.state);
+  }
+
+  private act(): void {
+    if (this.hud.busy) return this.hud.advance();
+    if (!this.playing || this.busy || this.work || this.picking > 0 || !this.target) return;
+    if (this.target.kind === 'plot') this.startWork(this.target.index);
+    else if (this.target.kind === 'find') this.pickUp(this.target.index);
+    else this.visit(this.target.id);
+  }
+
+  private startWork(index: number): void {
+    const { state, held } = this;
+    const reason = state.blockedReason(index, held);
+    if (reason) {
+      this.sound.no();
+      this.hud.notice(blockedText(reason, held, state.plots[index].pest));
+      return;
+    }
+    const action = state.nextAction(index, held)!;
+    this.facing = Math.atan2(PLOTS[index].x - this.at.x, PLOTS[index].z - this.at.z);
+    if (action === 'water') this.sound.water();
+    if (action === 'cure') this.sound.cure();
+    this.work = { action, index, time: 0, done: false };
+  }
+
+  private pickUp(index: number): void {
+    const place = FORAGE_PLACES[index];
+    this.facing = Math.atan2(place.x - this.at.x, place.z - this.at.z);
+    this.picking = 1;
+    this.sound.catch();
+    window.setTimeout(() => {
+      const found = this.state.forage(index);
+      if (!found) return;
+      this.hud.notice(`+1 ${itemName(found).toLowerCase()}`, found);
+      this.changed();
+    }, 420);
+  }
+
+  private updateWork(delta: number): void {
+    const work = this.work!;
+    const { seconds, hit } = WORK[work.action];
+    work.time += delta;
+    const t = Math.min(work.time / seconds, 1);
+    this.people.player.work(work.action, t);
+    const plot = PLOTS[work.index];
+    const ground = floorHeight(plot) + 0.08;
+    if (work.action === 'water' && t > 0.28 && t < 0.8) {
+      const ahead = new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+      this.splashes.throw('water', 3, TOOLS.water!.localToWorld(SPOUT.clone()), ahead.multiplyScalar(0.9).setY(-0.3), 0.28, ground);
+    }
+    if (work.action === 'cure' && t > 0.25 && t < 0.8) {
+      const ahead = new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+      const from = this.people.player.root.position.clone().addScaledVector(ahead, 0.5).setY(ground + 0.9);
+      this.splashes.throw('water', 2, from, ahead.multiplyScalar(0.9).setY(-0.9), 0.5, ground);
+    }
+    if (!work.done && t >= hit) {
+      work.done = true;
+      const gained = this.state.work(work.index, this.held) ?? {};
+      const at = new Vector3(plot.x, ground + 0.06, plot.z);
+      if (work.action === 'till') this.splashes.throw('soil', 34, at, new Vector3(0, 1.9, 0), 1.1, ground - 0.05);
+      if (work.action === 'plant' || work.action === 'feed') this.splashes.throw('seed', 24, at.setY(ground + 0.35), new Vector3(0, 0.2, 0), 0.9, ground);
+      if (work.action === 'harvest') this.splashes.throw('lua' in gained ? 'chaff' : 'soil', 24, at.setY(ground + 0.3), new Vector3(0, 1.2, 0), 0.9, ground);
+      if (work.action !== 'water' && work.action !== 'cure') this.sound[work.action]();
+      if (work.action === 'catch') this.hud.notice('+1 ốc bươu vàng', 'oc');
+      for (const id of CROP_IDS) if (gained[id]) this.hud.notice(`+${gained[id]} ${itemName(id).toLowerCase()}`, id);
+      this.changed();
+    }
+    if (t < 1) return;
+    this.people.player.work(null);
+    this.work = null;
+  }
+
+  private visit(id: SpotId): void {
+    this.input.release();
+    if (id === 'home') return void this.sleep();
+    const person = this.people[id];
+    person.root.userData.look = Math.atan2(this.at.x - SPOTS[id].x, this.at.z - SPOTS[id].z);
+    this.facing = person.root.userData.look + Math.PI;
+    this.sound.tap();
+    if (this.state.canDeliver(id)) return this.handOver(id);
+    // Somebody waiting for something says so once a day before anything else.
+    const asks = QUESTS[this.state.quest]?.from === id;
+    if (asks && person.root.userData.asked !== this.state.day) {
+      person.root.userData.asked = this.state.day;
+      person.once('waving', 1.8);
+      return this.hud.talk(id, questAsk(this.state), () => id === 'bac-ba' && this.trade());
+    }
+    if (id === 'bac-ba') return this.trade();
+    if (id === 'ti') {
+      person.once('thankful', 1.8);
+      return this.hud.talk('ti', TI_IDLE[this.turns.ti++ % TI_IDLE.length]);
+    }
+    person.once('head_nod_yes', 1.8);
+    this.talkToParent(id);
+  }
+
+  private talkToParent(who: 'ma' | 'ba'): void {
+    const line = parentLine(who, this.turns[who]++, this.state);
+    if (who === 'ba' || !this.state.takeFromMa()) return this.hud.talk(who, line);
+    this.changed();
+    this.hud.talk(who, line, () => this.hud.notice(MA_GIVES, 'banh_it'));
+  }
+
+  private handOver(id: Person): void {
+    const quest = this.state.quest;
+    const { money, gift } = QUESTS[quest];
+    this.state.deliver(id);
+    this.people[id].once('cheering', 2.4);
+    this.sound.coin();
+    this.changed();
+    this.hud.talk(id, questThanks(quest), () => this.hud.notice(`+${money} đồng${gift ? `, +${gift[1]} ${itemName(gift[0]).toLowerCase()}` : ''}`, 'tien'));
+  }
+
+  private trade(line = BAC_BA.hello): void {
+    const { state } = this;
+    if (state.isStuck()) {
+      state.seeds.lua += 3;
+      this.changed();
+      line = BAC_BA.help;
+    }
+    const bought = (ok: boolean, words = line) => {
+      if (!ok) return this.sound.no();
+      this.sound.coin();
+      this.changed();
+      this.trade(words);
+    };
+    this.hud.shop(state, line, {
+      seed: (id) => {
+        if (!isCrop(this.held) || !state.seeds[this.held]) this.held = id;
+        bought(state.buySeed(id));
+      },
+      good: (id) => bought(state.buyGood(id)),
+      tool: (id) => bought(state.buyTool(id), BAC_BA.tool),
+      sell: (id, amount) => {
+        const made = state.sell(id, amount);
+        bought(made > 0, BAC_BA.sold(made));
+      },
+    });
+  }
+
+  private async sleep(): Promise<void> {
+    this.busy = true;
+    await this.hud.night([''], () => {
+      const night = this.state.sleep();
+      this.changed();
+      this.at = { x: SPOTS.home.x, z: SPOTS.home.z + 0.4 };
+      this.facing = 0;
+      return morning(this.state, night);
+    }, 2.2);
+    this.sound.morning();
+    this.busy = false;
+  }
+
+  private findTarget(): void {
+    // Look a little ahead, so the plot in front wins over the one underfoot.
+    const ahead = { x: this.at.x + Math.sin(this.facing) * 0.65, z: this.at.z + Math.cos(this.facing) * 0.65 };
+    const gap = (p: Point) => Math.hypot(p.x - ahead.x, p.z - ahead.z);
+    let best = 1.5;
+    let found: Target = null;
+    for (const id of Object.keys(SPOTS) as SpotId[]) {
+      if (gap(SPOTS[id]) < best) { best = gap(SPOTS[id]); found = { kind: 'spot', id }; }
+    }
+    const finds = forageOn(this.state.day);
+    FORAGE_PLACES.forEach((place, index) => {
+      if (finds[index] && !this.state.foraged.includes(index) && gap(place) < Math.min(best, 1.1)) { best = gap(place); found = { kind: 'find', index }; }
+    });
+    best = Math.min(best, 1.05);
+    for (const [index, plot] of PLOTS.entries()) {
+      if (gap(plot) < best) { best = gap(plot); found = { kind: 'plot', index }; }
+    }
+    this.target = found;
+    this.show(found, finds);
+  }
+
+  private show(found: Target, finds: (GoodId | null)[]): void {
+    this.world.highlight(found?.kind === 'plot' ? found.index : null);
+    if (!found) return this.hud.prompt(null);
+    if (found.kind === 'spot') return this.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : '');
+    if (found.kind === 'find') return this.hud.prompt(FORAGE_LABEL[finds[found.index]!]!, finds[found.index]!);
+    const { pest } = this.state.plots[found.index];
+    const action = this.state.nextAction(found.index, this.held);
+    if (!action) return this.hud.prompt('Ướt rồi', '', false);
+    this.hud.prompt(pest && (action === 'cure' || action === 'catch') ? CURE_LABEL[pest] : ACTION_LABEL[action], actionPicture(action, this.held, pest));
+  }
+
+  private updatePlayer(delta: number): void {
+    const { player } = this.people;
+    const { x, y } = this.input.move;
+    const size = Math.min(1, Math.hypot(x, y));
+    const free = !this.work && !this.picking && !this.busy && !this.hud.busy;
+    if (free && size > 0) {
+      const { yaw } = this.orbit;
+      const dx = Math.cos(yaw) * x - Math.sin(yaw) * y;
+      const dz = -Math.sin(yaw) * x - Math.cos(yaw) * y;
+      const pace = ((this.input.running ? 4.3 : 2.1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
+      const before = this.at;
+      this.at = walk(this.at, dx * pace, dz * pace);
+      this.facing = Math.atan2(dx, dz);
+      const moved = Math.hypot(this.at.x - before.x, this.at.z - before.z);
+      player.walk(this.input.running ? 'slow_run' : 'standard_walk', this.input.running ? 1.15 : 1.35 * Math.max(size, 0.5));
+      this.stride += moved;
+      if (this.stride > (this.input.running ? 1.25 : 0.75)) { this.stride = 0; this.sound.step(); }
+    } else player.walk('breathing_idle');
+    player.turnTo(this.facing, 1 - Math.exp(-13 * delta));
+    const ground = floorHeight(this.at);
+    const { position } = player.root;
+    position.set(this.at.x, position.y + (ground - position.y) * (1 - Math.exp(-16 * delta)), this.at.z);
+  }
+
+  /** Puts the camera behind the player, closer when the house would be in the way. */
+  private aim(amount: number): void {
+    const { yaw, pitch, distance } = this.orbit;
+    const title = !this.playing;
+    const target = title ? new Vector3(1.2, 1.9, 5) : new Vector3(this.at.x, this.people.player.root.position.y + 1.25, this.at.z);
+    this.focus.lerp(target, amount);
+    const way = title ? new Vector3(-0.2 + 0.03 * Math.sin(clock.value * 0.15), 0.1, 1).normalize()
+      : new Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    const tall = this.camera.aspect < 0.8 ? 1.2 : 1;
+    let reach = (title ? 12.5 : distance) * tall;
+    for (let d = 0.8; d < reach && !title; d += 0.25) {
+      const p = { x: this.focus.x + way.x * d, z: this.focus.z + way.z * d };
+      if (this.focus.y + way.y * d < 4.6 && inHouse(p)) { reach = Math.max(d - 0.3, 0.9); break; }
+    }
+    this.eye.copy(this.focus).addScaledVector(way, reach);
+    this.eye.y = Math.max(this.eye.y, 0.35);
+    if (!title && underRoof(this.eye) && this.eye.y < 5.2) this.eye.y = Math.min(this.eye.y, 2.05);
+    this.camera.position.copy(this.eye);
+    this.camera.lookAt(this.focus);
+    this.sun.position.copy(this.focus).addScaledVector(SUN, 40);
+    this.sun.target.position.copy(this.focus);
+  }
+
+  private resize(): void {
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Draws fewer pixels when the device can't keep up, and gives up shadows last. */
+  private ease(delta: number): void {
+    this.slow = this.slow * 0.97 + (delta > 1 / 38 ? 0.03 : 0);
+    const ratio = this.renderer.getPixelRatio();
+    if (this.slow < 0.7) return;
+    this.slow = 0;
+    if (ratio <= 0.75) return void (this.sun.castShadow = false);
+    this.renderer.setPixelRatio(Math.max(0.75, ratio * 0.82));
+    this.resize();
+  }
+
+  frame(now: number): void {
+    const raw = this.last ? (now - this.last) / 1000 : 0;
+    this.last = now;
+    const delta = Math.min(raw, 0.1);
+    // Turned upright or squeezed too small: the game waits behind the sheet.
+    if (blocked()) return;
+    clock.value += delta;
+    if (this.playing) {
+      if (this.work) this.updateWork(delta);
+      else if (this.picking > 0) {
+        this.picking = Math.max(0, this.picking - delta / 1.05);
+        this.people.player.work(this.picking ? 'catch' : null, 1 - this.picking);
+      }
+      this.updatePlayer(delta);
+      if (!this.work && !this.picking && !this.busy) this.findTarget();
+      this.ease(raw);
+    }
+    for (const [id, person] of Object.entries(this.people)) {
+      if (id !== 'player' && person.root.userData.look !== undefined) person.turnTo(person.root.userData.look, 1 - Math.exp(-5 * delta));
+      person.update(delta);
+    }
+    this.splashes.update(delta);
+    this.sky.update(delta, this.camera.position);
+    this.sound.update(delta);
+    this.aim(1 - Math.exp(-9 * delta));
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+const SUN = new Vector3(0.62, 0.72, 0.42).normalize();
+
+async function boot(): Promise<void> {
+  feelNative();
+  scaleInterface();
+  let game: Game | undefined;
+  guardViewport(() => game?.pause());
+  if (import.meta.env.PROD) keepUpdated(() => game?.working ?? false);
+  document.querySelector('#version')!.textContent = `Bản ${__APP_VERSION__}`;
+  let hud: Hud | undefined;
+  const fail = (message: string) => {
+    document.querySelector<HTMLElement>('#progress')!.hidden = true;
+    const box = document.querySelector<HTMLElement>('#failed')!;
+    box.hidden = false;
+    box.textContent = message;
+  };
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#view')!, antialias: true, powerPreference: 'high-performance' });
+  } catch {
+    return fail('Máy này không mở được đồ họa 3D. Bạn thử trình duyệt khác, hoặc bật tăng tốc phần cứng giúp nghen.');
+  }
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.6 : 2));
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+
+  const bar = document.querySelector<HTMLElement>('#progress i')!;
+  bar.style.transform = 'scaleX(0)';
+  const manager = new LoadingManager();
+  const ready = new Promise<void>((done, stop) => {
+    manager.onLoad = done;
+    manager.onProgress = (_url, loaded, total) => { bar.style.transform = `scaleX(${loaded / total})`; };
+    manager.onError = (url) => stop(new Error(`could not load ${url}`));
+  });
+  const models = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+
+  const scene = new Scene();
+  scene.fog = new FogExp2('#c9d6d6', 0.014);
+  const sky = new TextureLoader(manager).load('sky/sky.webp');
+  sky.mapping = EquirectangularReflectionMapping;
+  sky.colorSpace = SRGBColorSpace;
+  scene.background = sky;
+  new HDRLoader(manager).load('sky/sky.hdr', (texture) => {
+    texture.mapping = EquirectangularReflectionMapping;
+    const maker = new PMREMGenerator(renderer);
+    scene.environment = maker.fromEquirectangular(texture).texture;
+    texture.dispose();
+    maker.dispose();
+  });
+  scene.environmentIntensity = 1.05;
+  const sun = new DirectionalLight('#ffe9c4', 3.3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(coarse ? 1536 : 2560);
+  Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 80 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 2.5;
+  scene.add(sun, sun.target);
+
+  // Light from the ground and the open sky, so faces under a nón lá stay readable.
+  const fill = new HemisphereLight('#e9f0ff', '#c9a982', 0.75);
+  scene.add(fill);
+
+  try {
+    const world = new World(scene, manager, models, coarse);
+    const [moves, ...cast] = await Promise.all(['moves', 'player', 'ma', 'ba', 'ti', 'bac-ba'].map((file) => models.loadAsync(`characters/${file}.glb`)));
+    await ready;
+    const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
+    const [player, ma, ba, ti, bacBa] = cast.map((model, i) => new Actor(model.scene, clips, i % 2 ? 'neutral_idle' : 'breathing_idle'));
+    const playing = (game = new Game(renderer, scene, sun, fill, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
+    if (import.meta.env.DEV) Object.assign(window, { game: playing });
+    renderer.setAnimationLoop((now) => playing.frame(now));
+    renderer.domElement.addEventListener('webglcontextlost', () => {
+      renderer.setAnimationLoop(null);
+      hud!.failed('Máy vừa ngắt đồ họa 3D. Vườn đã lưu rồi, bạn tải lại trang là chơi tiếp được.');
+    });
+    await playing.start();
+  } catch (error) {
+    console.error(error);
+    fail('Tải game chưa xong. Bạn kiểm tra mạng rồi tải lại trang giúp nghen.');
+  }
+}
+
+void boot();

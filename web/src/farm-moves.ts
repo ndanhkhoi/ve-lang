@@ -1,0 +1,149 @@
+import { type Object3D, Quaternion, Vector3 } from 'three';
+import type { Action } from './farm-state';
+import { smoothstep } from './layout';
+
+/**
+ * Farm work, posed bone by bone because the character library has no such movements.
+ * All positions are in the person's own space: +z ahead, +x to their left, y up, in metres.
+ */
+type Pose = {
+  /** Forward bend of the back in radians, and how far the hips sink. */
+  bend: number; sink: number;
+  right?: Vector3; left?: Vector3;
+  tool?: { at: Vector3; /** Tilt around the left-right axis: 0 points ahead, positive points up. */ pitch: number; turn?: number };
+};
+const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
+const between = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Reads a value from [time, value] keys, easing between them. */
+function track(t: number, ...keys: [number, number][]): number {
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i][0]) return between(keys[i - 1][1], keys[i][1], smoothstep(keys[i - 1][0], keys[i][0], t));
+  }
+  return keys[keys.length - 1][1];
+}
+
+const sow = (t: number): Pose => {
+  const sweep = Math.sin(t * Math.PI * 4 - 0.6);
+  return {
+    bend: track(t, [0, 0], [0.22, 0.8], [0.82, 0.8], [1, 0]), sink: track(t, [0, 0], [0.22, 0.14], [0.82, 0.14], [1, 0]),
+    right: V(-0.12 + 0.26 * sweep, 0.5, 0.66), left: V(0.16, 0.86, 0.34),
+  };
+};
+/** Crouching to pick something up with both hands. */
+const pick = (t: number): Pose => {
+  const down = track(t, [0, 0], [0.3, 1], [0.65, 1], [1, 0]);
+  return { bend: 0.95 * down, sink: 0.26 * down, right: V(-0.14, 0.85 - 0.6 * down, 0.35 + 0.22 * down), left: V(0.14, 0.85 - 0.58 * down, 0.35 + 0.2 * down) };
+};
+/** Spraying: one arm out, moving from side to side. */
+const spray = (t: number): Pose => ({
+  bend: track(t, [0, 0], [0.2, 0.25], [0.85, 0.25], [1, 0]), sink: 0.02, right: V(-0.1 + 0.22 * Math.sin(t * Math.PI * 4), 0.98, 0.52), left: V(0.2, 0.98, 0.18),
+});
+
+export const POSES: Record<Action, (t: number) => Pose> = {
+  plant: sow, feed: sow, catch: pick, cure: spray,
+  till(t) {
+    const pitch = track(t, [0, 0.2], [0.36, 1.35], [0.52, -0.82], [0.72, -0.72], [1, -0.3]);
+    const back = track(t, [0, 0.22], [0.36, 0.2], [0.52, 0.3], [0.74, 0.12], [1, 0.15]);
+    const low = V(0.1, track(t, [0, 1], [0.36, 1.2], [0.52, 0.94], [1, 0.98]), back);
+    const along = V(-0.1, Math.sin(pitch), Math.cos(pitch)).normalize();
+    return {
+      bend: track(t, [0, 0.1], [0.36, -0.06], [0.52, 0.62], [0.74, 0.5], [1, 0.1]), sink: track(t, [0, 0], [0.36, 0], [0.52, 0.12], [1, 0]),
+      left: low, right: low.clone().addScaledVector(along, 0.42), tool: { at: low, pitch, turn: -0.1 },
+    };
+  },
+  water(t) {
+    const hand = V(-0.1, track(t, [0, 0.8], [0.25, 0.92], [1, 0.86]), track(t, [0, 0.25], [0.25, 0.5], [0.85, 0.5], [1, 0.3])).add(V(0.14 * Math.sin(t * Math.PI * 3), 0, 0));
+    return {
+      bend: track(t, [0, 0], [0.25, 0.3], [0.85, 0.3], [1, 0]), sink: 0.03, right: hand,
+      tool: { at: hand, pitch: track(t, [0, 0], [0.28, -0.75], [0.8, -0.75], [1, 0]) },
+    };
+  },
+  harvest(t) {
+    const pull = track(t, [0, 0], [0.3, 0], [0.55, 1], [1, 1]);
+    const hand = V(between(-0.42, 0.04, pull), 0.42, between(0.5, 0.56, Math.sin(pull * Math.PI)));
+    return {
+      bend: track(t, [0, 0], [0.25, 0.95], [0.65, 0.95], [1, 0]), sink: track(t, [0, 0], [0.25, 0.24], [0.65, 0.24], [1, 0]),
+      right: hand, left: V(0.12, track(t, [0, 0.5], [0.6, 0.55], [1, 0.95]), 0.6), tool: { at: hand, pitch: 0.05, turn: between(-0.3, 0.9, pull) },
+    };
+  },
+};
+
+const BONES = [
+  'Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand',
+  'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftUpLeg', 'LeftLeg', 'LeftFoot',
+] as const;
+type Bone = (typeof BONES)[number];
+
+export class FarmPoser {
+  private bones = {} as Record<Bone, Object3D>;
+
+  constructor(private root: Object3D) {
+    for (const name of BONES) this.bones[name] = root.getObjectByName(`mixamorig${name}`)!;
+  }
+
+  private where = (bone: Object3D) => bone.getWorldPosition(new Vector3());
+
+  /** Turns a bone by a rotation given in world space. */
+  private turn(bone: Object3D, by: Quaternion): void {
+    const parent = bone.parent!.getWorldQuaternion(new Quaternion());
+    bone.quaternion.premultiply(parent.clone().invert().multiply(by).multiply(parent));
+    bone.updateWorldMatrix(false, true);
+  }
+
+  private aim(bone: Object3D, end: Object3D, target: Vector3): void {
+    const at = this.where(bone);
+    const from = this.where(end).sub(at).normalize();
+    this.turn(bone, new Quaternion().setFromUnitVectors(from, target.clone().sub(at).normalize()));
+  }
+
+  /** Bends an arm or leg so that its end reaches `target`, with the joint pushed towards `pole`. */
+  private reach(upper: Object3D, lower: Object3D, end: Object3D, target: Vector3, pole: Vector3): void {
+    const a = this.where(upper);
+    const b = this.where(lower);
+    const l1 = a.distanceTo(b);
+    const l2 = b.distanceTo(this.where(end));
+    const line = target.clone().sub(a);
+    const far = Math.min(Math.max(line.length(), Math.abs(l1 - l2) + 0.01), (l1 + l2) * 0.998);
+    line.normalize();
+    const along = (l1 * l1 - l2 * l2 + far * far) / (2 * far);
+    const out = pole.clone().addScaledVector(line, -pole.dot(line)).normalize();
+    const joint = a.clone().addScaledVector(line, along).addScaledVector(out, Math.sqrt(Math.max(l1 * l1 - along * along, 0)));
+    this.aim(upper, lower, joint);
+    this.aim(lower, end, a.addScaledVector(line, far));
+  }
+
+  /** Call after the ordinary animation has moved the bones; `tool` must be a child of the root. */
+  apply(action: Action, t: number, tool: Object3D | null): void {
+    const { bones, root } = this;
+    const pose = POSES[action](t);
+    const weight = smoothstep(0, 0.14, t) * (1 - smoothstep(0.84, 1, t));
+    const before = BONES.map((name) => bones[name].quaternion.clone());
+    const hips = bones.Hips.position.clone();
+    root.updateWorldMatrix(true, true);
+    const facing = root.getWorldQuaternion(new Quaternion());
+    const world = (v: Vector3) => root.localToWorld(v.clone());
+    const direction = (v: Vector3) => v.clone().applyQuaternion(facing);
+
+    const feet = (['RightFoot', 'LeftFoot'] as const).map((name) => this.where(bones[name]));
+    const sunk = this.where(bones.Hips).add(V(0, -pose.sink, 0)).add(direction(V(0, 0, -pose.bend * 0.16)));
+    bones.Hips.position.copy(bones.Hips.parent!.worldToLocal(sunk));
+    bones.Hips.updateWorldMatrix(false, true);
+    const side = direction(V(1, 0, 0));
+    for (const [name, share] of [['Hips', 0.25], ['Spine', 0.25], ['Spine1', 0.25], ['Spine2', 0.25], ['Neck', -0.3]] as const) {
+      this.turn(bones[name], new Quaternion().setFromAxisAngle(side, pose.bend * share));
+    }
+    this.reach(bones.RightUpLeg, bones.RightLeg, bones.RightFoot, feet[0], direction(V(-0.15, 0, 1)));
+    this.reach(bones.LeftUpLeg, bones.LeftLeg, bones.LeftFoot, feet[1], direction(V(0.15, 0, 1)));
+    if (pose.right) this.reach(bones.RightArm, bones.RightForeArm, bones.RightHand, world(pose.right), direction(V(-0.8, -0.6, -0.3)));
+    if (pose.left) this.reach(bones.LeftArm, bones.LeftForeArm, bones.LeftHand, world(pose.left), direction(V(0.8, -0.6, -0.3)));
+
+    BONES.forEach((name, i) => bones[name].quaternion.copy(before[i].slerp(bones[name].quaternion.clone(), weight)));
+    bones.Hips.position.lerp(hips, 1 - weight);
+    if (!tool) return;
+    tool.visible = weight > 0.5;
+    if (!pose.tool) return;
+    tool.position.copy(pose.tool.at);
+    tool.rotation.set(-pose.tool.pitch, pose.tool.turn ?? 0, 0, 'YXZ');
+  }
+}

@@ -1,0 +1,437 @@
+/** All farming rules, with no graphics, so they can be tested alone and saved as JSON. */
+
+export const PLOT_COUNT = 36;
+export const PLOTS_PER_ROW = 6;
+export const MAX_ENERGY = 30;
+export const MAX_NAME_LENGTH = 16;
+/** Forage places around the farm, and how many of them have something on any one day. */
+export const FORAGE_SPOTS = 8;
+const SAVE_VERSION = 2;
+
+/** `again`: days until the same plant can be picked once more. `opens`: money earned in all before bác Ba sells it. */
+export const CROPS = {
+  muong: { name: 'Rau muống', days: 1, seedPrice: 3, sellPrice: 6, again: 0, opens: 0 },
+  lua: { name: 'Lúa', days: 2, seedPrice: 5, sellPrice: 12, again: 0, opens: 0 },
+  cai: { name: 'Cải xanh', days: 2, seedPrice: 4, sellPrice: 10, again: 0, opens: 0 },
+  sa: { name: 'Sả', days: 3, seedPrice: 6, sellPrice: 14, again: 0, opens: 30 },
+  khoai: { name: 'Khoai lang', days: 3, seedPrice: 7, sellPrice: 19, again: 0, opens: 60 },
+  dua: { name: 'Dưa hấu', days: 3, seedPrice: 8, sellPrice: 22, again: 0, opens: 100 },
+  dua_leo: { name: 'Dưa leo', days: 3, seedPrice: 16, sellPrice: 8, again: 1, opens: 150 },
+  ot: { name: 'Ớt hiểm', days: 3, seedPrice: 18, sellPrice: 11, again: 2, opens: 200 },
+  ca_chua: { name: 'Cà chua', days: 3, seedPrice: 21, sellPrice: 13, again: 2, opens: 270 },
+  dau_bap: { name: 'Đậu bắp', days: 3, seedPrice: 19, sellPrice: 10, again: 1, opens: 340 },
+  bap: { name: 'Bắp', days: 4, seedPrice: 10, sellPrice: 31, again: 0, opens: 400 },
+  khom: { name: 'Khóm', days: 4, seedPrice: 12, sellPrice: 36, again: 0, opens: 480 },
+  bi: { name: 'Bí đỏ', days: 5, seedPrice: 15, sellPrice: 52, again: 0, opens: 600 },
+  ca: { name: 'Cà tím', days: 4, seedPrice: 30, sellPrice: 18, again: 2, opens: 720 },
+} as const;
+export type CropId = keyof typeof CROPS;
+export const CROP_IDS = Object.keys(CROPS) as CropId[];
+
+/** Things in the basket besides seeds and crops. `energy`: what eating one gives back. */
+export const GOODS = {
+  phan: { name: 'Phân chuồng', buyPrice: 6, sellPrice: 0, energy: 0 },
+  dam: { name: 'Phân đạm', buyPrice: 9, sellPrice: 0, energy: 0 },
+  kali: { name: 'Phân kali', buyPrice: 8, sellPrice: 0, energy: 0 },
+  thuoc_sau: { name: 'Thuốc trừ sâu', buyPrice: 7, sellPrice: 0, energy: 0 },
+  thuoc_ray: { name: 'Thuốc rầy', buyPrice: 7, sellPrice: 0, energy: 0 },
+  bay_chuot: { name: 'Bẫy chuột', buyPrice: 8, sellPrice: 0, energy: 0 },
+  oc: { name: 'Ốc bươu vàng', buyPrice: 0, sellPrice: 3, energy: 0 },
+  dua_xiem: { name: 'Dừa xiêm', buyPrice: 0, sellPrice: 8, energy: 8 },
+  chuoi: { name: 'Chuối', buyPrice: 0, sellPrice: 6, energy: 5 },
+  dien_dien: { name: 'Bông điên điển', buyPrice: 0, sellPrice: 7, energy: 0 },
+  banh_it: { name: 'Bánh ít', buyPrice: 9, sellPrice: 0, energy: 10 },
+  ca_phe: { name: 'Cà phê sữa đá', buyPrice: 13, sellPrice: 0, energy: 16 },
+} as const;
+export type GoodId = keyof typeof GOODS;
+export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
+
+/** Each planting takes one dose: a double harvest, a day gained, or a plant that pests leave alone. */
+export const FEEDS = ['phan', 'dam', 'kali'] as const;
+export type FeedId = (typeof FEEDS)[number];
+
+/** What eats the crops, what stops it (snails are picked by hand), and what it likes. */
+export const PESTS = {
+  oc: { name: 'Ốc bươu vàng', cure: null, likes: ['lua', 'muong', 'cai'] },
+  ray: { name: 'Rầy nâu', cure: 'thuoc_ray', likes: ['lua', 'bap', 'dau_bap', 'ot'] },
+  sau: { name: 'Sâu', cure: 'thuoc_sau', likes: ['cai', 'ca', 'ca_chua', 'dua', 'dua_leo', 'khoai', 'bi'] },
+  chuot: { name: 'Chuột đồng', cure: 'bay_chuot', likes: ['bap', 'khoai', 'dua', 'khom', 'bi'] },
+} as const satisfies Record<string, { name: string; cure: GoodId | null; likes: readonly CropId[] }>;
+export type PestId = keyof typeof PESTS;
+export const PEST_IDS = Object.keys(PESTS) as PestId[];
+/** Nights a plant survives with a pest on it. */
+const PEST_NIGHTS = 3;
+const FIRST_PEST_DAY = 4;
+const MOST_NEW_PESTS = 3;
+const SUPPLIES = [...FEEDS, 'thuoc_sau', 'thuoc_ray', 'bay_chuot'] as const;
+export const SUPPLY_IDS: readonly SupplyId[] = SUPPLIES;
+export type SupplyId = (typeof SUPPLIES)[number];
+
+export const WEATHER = {
+  nang: { name: 'Nắng đẹp' },
+  mua: { name: 'Mưa' },
+  dong: { name: 'Mưa dông' },
+  gat: { name: 'Nắng gắt' },
+} as const;
+export type WeatherId = keyof typeof WEATHER;
+const HOT_DAY_ENERGY = 24;
+
+/** A number from 0 to 1 that is always the same for the same day and place. */
+function luck(...seeds: number[]): number {
+  let h = 2166136261;
+  for (const seed of seeds) h = Math.imul(h ^ (seed + 0x9e3779b9), 16777619) ^ (h >>> 13);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
+
+/** The first two days are always fine, so a new player learns to water. */
+export function weatherOn(day: number): WeatherId {
+  if (day <= 2) return 'nang';
+  const draw = luck(day, 7);
+  return draw < 0.48 ? 'nang' : draw < 0.76 ? 'mua' : draw < 0.86 ? 'dong' : 'gat';
+}
+export const isWet = (weather: WeatherId): boolean => weather === 'mua' || weather === 'dong';
+export const maxEnergyOn = (day: number): number => (weatherOn(day) === 'gat' ? HOT_DAY_ENERGY : MAX_ENERGY);
+
+const FORAGE: GoodId[] = ['dua_xiem', 'chuoi', 'dien_dien'];
+
+export const TOOLS = {
+  hoe: { name: 'Cuốc thép', price: 120, gain: 'Cuốc một ô chỉ tốn 1 sức' },
+  can: { name: 'Thùng tưới lớn', price: 150, gain: 'Tưới một lần ướt luôn hai ô kế bên' },
+  sickle: { name: 'Liềm bén', price: 180, gain: 'Gặt một lần luôn hai ô chín kế bên' },
+} as const;
+export type ToolId = keyof typeof TOOLS;
+export const TOOL_IDS = Object.keys(TOOLS) as ToolId[];
+
+export type Action = 'till' | 'plant' | 'feed' | 'water' | 'harvest' | 'catch' | 'cure';
+export type Blocked = 'watered' | 'tired' | 'no-seed' | 'not-seed' | 'no-feed' | 'fed' | 'pest';
+/** What the player holds ready: seeds for an empty plot, or something to put on a growing one. */
+export type Held = CropId | SupplyId;
+export type Plot = { tilled: boolean; crop: CropId | null; growth: number; watered: boolean; fed: FeedId | null; pest: PestId | null; pestNights: number };
+export type Person = 'ti' | 'ma' | 'ba' | 'bac-ba';
+type Wanted = CropId | GoodId;
+
+/** What people ask for, one after another. */
+export const QUESTS: { from: Person; want: Wanted; amount: number; money: number; gift?: [GoodId, number] }[] = [
+  { from: 'ti', want: 'lua', amount: 3, money: 60 },
+  { from: 'ma', want: 'dien_dien', amount: 2, money: 30, gift: ['banh_it', 2] },
+  { from: 'ba', want: 'khoai', amount: 3, money: 70, gift: ['phan', 4] },
+  { from: 'ti', want: 'dua', amount: 2, money: 90 },
+  { from: 'bac-ba', want: 'ot', amount: 5, money: 130, gift: ['ca_phe', 2] },
+  { from: 'ma', want: 'khom', amount: 3, money: 220 },
+];
+
+export const isCrop = (id: string): id is CropId => Object.hasOwn(CROPS, id);
+export const itemName = (id: Wanted): string => (isCrop(id) ? CROPS[id].name : GOODS[id].name);
+export const sellPrice = (id: Wanted): number => (isCrop(id) ? CROPS[id].sellPrice : GOODS[id].sellPrice);
+
+/** The name a player typed, tidied up. Empty when there is nothing usable in it. */
+export function cleanName(raw: string): string {
+  const name = raw.normalize('NFC').replace(/[\p{C}\s]+/gu, ' ').trim();
+  return Array.from(name).slice(0, MAX_NAME_LENGTH).join('').trim();
+}
+
+/** What lies around on a given day: the same for everybody, different every day. */
+export function forageOn(day: number): (GoodId | null)[] {
+  const spots: (GoodId | null)[] = Array(FORAGE_SPOTS).fill(null);
+  // A storm shakes more down than an ordinary night.
+  const finds = weatherOn(day) === 'dong' ? 6 : 4;
+  for (let i = 0; i < finds; i++) {
+    const spot = (day * 3 + i * 3) % FORAGE_SPOTS;
+    spots[spot] = i >= 4 ? 'dua_xiem' : FORAGE[(day + i) % FORAGE.length];
+  }
+  return spots;
+}
+
+const EMPTY = { crop: null, growth: 0, watered: false, fed: null, pest: null, pestNights: 0 };
+const isFeed = (held: Held): held is FeedId => (FEEDS as readonly string[]).includes(held);
+
+const counts = <K extends string>(ids: K[]) => Object.fromEntries(ids.map((id) => [id, 0])) as Record<K, number>;
+
+export class FarmState {
+  day = 1;
+  money = 30;
+  earned = 0;
+  energy = MAX_ENERGY;
+  quest = 0;
+  /** The last day má handed over something to eat. */
+  fedByMa = 0;
+  seeds = { ...counts(CROP_IDS), lua: 6 };
+  harvest = counts(CROP_IDS);
+  goods = { ...counts(GOOD_IDS), phan: 2, thuoc_ray: 1, thuoc_sau: 1 };
+  tools = { hoe: false, can: false, sickle: false };
+  /** Forage places already emptied today. */
+  foraged: number[] = [];
+  plots: Plot[] = Array.from({ length: PLOT_COUNT }, () => ({ tilled: false, crop: null, growth: 0, watered: false, fed: null, pest: null, pestNights: 0 }));
+
+  constructor(public playerName: string) {}
+
+  isRipe(index: number): boolean {
+    const { crop, growth } = this.plots[index];
+    return crop !== null && growth >= CROPS[crop].days;
+  }
+
+  get weather(): WeatherId { return weatherOn(this.day); }
+  get maxEnergy(): number { return maxEnergyOn(this.day); }
+
+  /** What working on this plot would do now, or null when it only needs time. */
+  nextAction(index: number, held: Held): Action | null {
+    const plot = this.plots[index];
+    if (!plot.tilled) return 'till';
+    if (!plot.crop) return 'plant';
+    if (this.isRipe(index)) return 'harvest';
+    if (plot.pest) return PESTS[plot.pest].cure ? 'cure' : 'catch';
+    if (isFeed(held) && !plot.fed) return 'feed';
+    return plot.watered ? null : 'water';
+  }
+
+  cost(action: Action): number {
+    return action === 'till' && !this.tools.hoe ? 2 : 1;
+  }
+
+  blockedReason(index: number, held: Held): Blocked | null {
+    const action = this.nextAction(index, held);
+    const { pest } = this.plots[index];
+    if (!action) return isFeed(held) ? 'fed' : 'watered';
+    if (action === 'plant' && !isCrop(held)) return 'not-seed';
+    if (action === 'plant' && this.seeds[held as CropId] <= 0) return 'no-seed';
+    if (action === 'feed' && this.goods[held as FeedId] <= 0) return 'no-feed';
+    if (action === 'cure' && this.goods[PESTS[pest!].cure!] <= 0) return 'pest';
+    return this.energy < this.cost(action) ? 'tired' : null;
+  }
+
+  /** The plot itself, and with a better tool those left and right of it that need the same work. */
+  private reach(index: number, wide: boolean, fits: (i: number) => boolean): number[] {
+    const row = Math.floor(index / PLOTS_PER_ROW);
+    const beside = wide ? [index - 1, index + 1].filter((i) => i >= 0 && Math.floor(i / PLOTS_PER_ROW) === row && i < PLOT_COUNT && fits(i)) : [];
+    return [index, ...beside];
+  }
+
+  /** Does the work. Returns what was gathered, which is empty for anything but a harvest, or null when it can't be done. */
+  work(index: number, held: Held): Partial<Record<CropId, number>> | null {
+    const action = this.nextAction(index, held);
+    if (!action || this.blockedReason(index, held)) return null;
+    const plot = this.plots[index];
+    const gained: Partial<Record<CropId, number>> = {};
+    this.energy -= this.cost(action);
+    if (action === 'till') plot.tilled = true;
+    if (action === 'plant') {
+      this.seeds[held as CropId] -= 1;
+      Object.assign(plot, { crop: held, growth: 0, fed: null, pest: null, pestNights: 0 });
+    }
+    if (action === 'feed') {
+      plot.fed = held as FeedId;
+      this.goods[plot.fed] -= 1;
+      if (plot.fed === 'dam') plot.growth = Math.min(plot.growth + 1, CROPS[plot.crop!].days);
+    }
+    if (action === 'cure' || action === 'catch') {
+      // The right remedy comes out of the basket by itself, whatever is in the hand.
+      const { cure } = PESTS[plot.pest!];
+      if (cure) this.goods[cure] -= 1;
+      else this.goods.oc += 1;
+      Object.assign(plot, { pest: null, pestNights: 0 });
+    }
+    if (action === 'water') {
+      for (const i of this.reach(index, this.tools.can, (i) => this.plots[i].crop !== null && !this.isRipe(i))) this.plots[i].watered = true;
+    }
+    if (action === 'harvest') {
+      for (const i of this.reach(index, this.tools.sickle, (i) => this.isRipe(i))) this.gather(this.plots[i], gained);
+    }
+    return gained;
+  }
+
+  private gather(plot: Plot, gained: Partial<Record<CropId, number>>): void {
+    const crop = plot.crop!;
+    const amount = plot.fed === 'phan' ? 2 : 1;
+    this.harvest[crop] += amount;
+    gained[crop] = (gained[crop] ?? 0) + amount;
+    const { again, days } = CROPS[crop];
+    // The dose lasts as long as the plant does.
+    if (again) Object.assign(plot, { growth: days - again, watered: false, pest: null, pestNights: 0 });
+    else Object.assign(plot, EMPTY);
+  }
+
+  /** Ends the day. Returns what the night did, for the morning message. */
+  sleep(): { eaten: CropId[]; pests: PestId[] } {
+    const eaten: CropId[] = [];
+    for (const plot of this.plots) {
+      if (!plot.crop) continue;
+      if (!plot.pest) {
+        if (plot.watered) plot.growth = Math.min(plot.growth + 1, CROPS[plot.crop].days);
+      } else if (++plot.pestNights >= PEST_NIGHTS) {
+        eaten.push(plot.crop);
+        Object.assign(plot, EMPTY);
+      }
+    }
+    this.day += 1;
+    this.energy = this.maxEnergy;
+    this.foraged = [];
+    const wet = isWet(this.weather);
+    for (const plot of this.plots) plot.watered = wet && plot.crop !== null;
+    return { eaten, pests: this.newPests(wet) };
+  }
+
+  /** Lemongrass keeps pests off itself and the plots right beside it. */
+  private guarded(index: number): boolean {
+    return this.reach(index, true, () => true).some((i) => this.plots[i].crop === 'sa');
+  }
+
+  private newPests(wet: boolean): PestId[] {
+    const came: PestId[] = [];
+    if (this.day < FIRST_PEST_DAY) return came;
+    for (const [index, plot] of this.plots.entries()) {
+      if (came.length >= MOST_NEW_PESTS) break;
+      const { crop } = plot;
+      if (!crop || plot.pest || plot.fed === 'kali' || this.isRipe(index) || this.guarded(index)) continue;
+      const fond = PEST_IDS.filter((id) => (PESTS[id].likes as readonly CropId[]).includes(crop) && (id !== 'oc' || wet));
+      if (!fond.length || luck(this.day, index, 3) > (wet ? 0.14 : 0.08)) continue;
+      plot.pest = fond[Math.floor(luck(this.day, index, 5) * fond.length)];
+      plot.pestNights = 0;
+      came.push(plot.pest);
+    }
+    return came;
+  }
+
+  forage(spot: number): GoodId | null {
+    const found = forageOn(this.day)[spot] ?? null;
+    if (!found || this.foraged.includes(spot)) return null;
+    this.foraged.push(spot);
+    this.goods[found] += 1;
+    return found;
+  }
+
+  eat(id: GoodId): boolean {
+    if (!GOODS[id].energy || this.goods[id] <= 0 || this.energy >= this.maxEnergy) return false;
+    this.goods[id] -= 1;
+    this.energy = Math.min(this.maxEnergy, this.energy + GOODS[id].energy);
+    return true;
+  }
+
+  /** Má has a bánh ít ready once a day. */
+  takeFromMa(): boolean {
+    if (this.fedByMa === this.day) return false;
+    this.fedByMa = this.day;
+    this.goods.banh_it += 1;
+    return true;
+  }
+
+  isOpen(crop: CropId): boolean {
+    return this.earned >= CROPS[crop].opens;
+  }
+
+  private pay(price: number): boolean {
+    if (this.money < price) return false;
+    this.money -= price;
+    return true;
+  }
+
+  buySeed(seed: CropId): boolean {
+    if (!this.isOpen(seed) || !this.pay(CROPS[seed].seedPrice)) return false;
+    this.seeds[seed] += 1;
+    return true;
+  }
+
+  buyGood(id: GoodId): boolean {
+    if (!GOODS[id].buyPrice || !this.pay(GOODS[id].buyPrice)) return false;
+    this.goods[id] += 1;
+    return true;
+  }
+
+  buyTool(id: ToolId): boolean {
+    if (this.tools[id] || !this.pay(TOOLS[id].price)) return false;
+    this.tools[id] = true;
+    return true;
+  }
+
+  owned(id: Wanted): number {
+    return isCrop(id) ? this.harvest[id] : this.goods[id];
+  }
+
+  private take(id: Wanted, amount: number): void {
+    if (isCrop(id)) this.harvest[id] -= amount;
+    else this.goods[id] -= amount;
+  }
+
+  /** How many can be sold: what somebody asked for is kept back. */
+  sellable(id: Wanted): number {
+    const quest = QUESTS[this.quest];
+    return sellPrice(id) ? Math.max(this.owned(id) - (quest?.want === id ? quest.amount : 0), 0) : 0;
+  }
+
+  /** Returns the money made. */
+  sell(id: Wanted, amount: number): number {
+    const sold = Math.max(0, Math.min(Math.floor(amount), this.sellable(id)));
+    this.take(id, sold);
+    const made = sold * sellPrice(id);
+    this.money += made;
+    this.earned += made;
+    return made;
+  }
+
+  canDeliver(to: Person): boolean {
+    const quest = QUESTS[this.quest];
+    return quest?.from === to && this.owned(quest.want) >= quest.amount;
+  }
+
+  /** Hands over what `to` asked for and moves on to the next request. */
+  deliver(to: Person): boolean {
+    if (!this.canDeliver(to)) return false;
+    const quest = QUESTS[this.quest];
+    this.take(quest.want, quest.amount);
+    this.money += quest.money;
+    this.earned += quest.money;
+    if (quest.gift) this.goods[quest.gift[0]] += quest.gift[1];
+    this.quest += 1;
+    return true;
+  }
+
+  /** True when a player has no seed, no crop, nothing to sell and too little money for the cheapest seed. */
+  isStuck(): boolean {
+    if (this.money >= Math.min(...CROP_IDS.filter((id) => this.isOpen(id)).map((id) => CROPS[id].seedPrice))) return false;
+    if (this.plots.some((plot) => plot.crop) || CROP_IDS.some((id) => this.seeds[id] > 0)) return false;
+    const quest = QUESTS[this.quest];
+    if (quest && this.canDeliver(quest.from)) return false;
+    return ![...CROP_IDS, ...GOOD_IDS].some((id) => this.sellable(id) > 0);
+  }
+
+  toJSON() {
+    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots } = this;
+    return { version: SAVE_VERSION, playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots };
+  }
+
+  /** Returns null when the data is not a usable save. */
+  static parse(text: string): FarmState | null {
+    let data: any;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    const count = (value: unknown, max = Number.MAX_SAFE_INTEGER) =>
+      Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
+    const all = (ids: string[], from: any, ok: (value: unknown) => boolean) => ids.every((id) => ok(from?.[id]));
+    const name = typeof data?.playerName === 'string' ? cleanName(data.playerName) : '';
+    if (!name || data.version !== SAVE_VERSION) return null;
+    if (![data.day, data.money, data.earned, data.fedByMa].every((v) => count(v)) || !count(data.energy, MAX_ENERGY) || !count(data.quest, QUESTS.length)) return null;
+    if (!all(CROP_IDS, data.seeds, count) || !all(CROP_IDS, data.harvest, count) || !all(GOOD_IDS, data.goods, count)) return null;
+    if (!all(TOOL_IDS, data.tools, (v) => typeof v === 'boolean')) return null;
+    if (!Array.isArray(data.foraged) || !data.foraged.every((v: unknown) => count(v, FORAGE_SPOTS - 1))) return null;
+    const plotOk = (plot: any) =>
+      typeof plot?.tilled === 'boolean' && typeof plot.watered === 'boolean' &&
+      (plot.fed === null || FEEDS.includes(plot.fed)) && (plot.pest === null || PEST_IDS.includes(plot.pest)) && count(plot.pestNights, PEST_NIGHTS - 1) &&
+      (plot.crop === null ? plot.growth === 0 && plot.fed === null && plot.pest === null : typeof plot.crop === 'string' && isCrop(plot.crop) && plot.tilled && count(plot.growth, CROPS[plot.crop as CropId].days));
+    if (!Array.isArray(data.plots) || data.plots.length !== PLOT_COUNT || !data.plots.every(plotOk)) return null;
+
+    const state = new FarmState(name);
+    for (const key of ['day', 'money', 'earned', 'energy', 'quest', 'fedByMa'] as const) state[key] = data[key];
+    for (const id of CROP_IDS) {
+      state.seeds[id] = data.seeds[id];
+      state.harvest[id] = data.harvest[id];
+    }
+    for (const id of GOOD_IDS) state.goods[id] = data.goods[id];
+    for (const id of TOOL_IDS) state.tools[id] = data.tools[id];
+    state.foraged = [...data.foraged];
+    state.plots = data.plots.map(({ tilled, crop, growth, watered, fed, pest, pestNights }: Plot) => ({ tilled, crop, growth, watered, fed, pest, pestNights }));
+    return state;
+  }
+}
