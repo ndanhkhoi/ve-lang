@@ -3,10 +3,9 @@ import {
   Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, Vector3,
 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
+  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
@@ -23,7 +22,6 @@ import { Village } from './village';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const UP = V(0, 1, 0);
-const WHITE = new Color(1, 1, 1);
 type Spot = Point & { scale?: number; turn?: number; y?: number };
 
 const place = (x: number, y: number, z: number, turn = 0) => new Matrix4().makeRotationY(turn).setPosition(x, y, z);
@@ -334,33 +332,6 @@ export class World {
   }
 
   private buildBoat(): void {
-    // A xuồng ba lá: flat floor, low flared sides, both ends rising.
-    const hull = new Shape();
-    const inner = new Shape();
-    const rows = 24;
-    const length = 5.2;
-    const section = (i: number, inset: number) => {
-      const t = (i / rows) * 2 - 1;
-      const body = (1 - Math.abs(t) ** 2.6);
-      const lift = 0.42 * Math.abs(t) ** 3;
-      const half = 0.56 * body + 0.06 - inset;
-      const z = (t * length) / 2;
-      return [V(-half, 0.34 + lift, z), V(-half * 0.68, 0 + lift + inset, z), V(half * 0.68, 0 + lift + inset, z), V(half, 0.34 + lift, z)];
-    };
-    for (let i = 0; i < rows; i++) {
-      for (const [shape, inset] of [[hull, 0], [inner, 0.035]] as const) {
-        const a = section(i, inset);
-        const b = section(i + 1, inset);
-        for (let j = 0; j < 3; j++) {
-          const u = [j * 0.4, j * 0.4 + 0.36];
-          const v = [(i / rows) * length, ((i + 1) / rows) * length];
-          shape.quad([a[j], a[j + 1], b[j + 1], b[j]], [[u[0], v[0]], [u[1], v[0]], [u[1], v[1]], [u[0], v[1]]], WHITE);
-        }
-      }
-    }
-    for (const z of [-1.3, 0.1, 1.5]) inner.block(V(1.02, 0.035, 0.26), place(0, 0.27, z), new Color(0.9, 0.85, 0.8));
-    const wood = this.textures.surface('planks', 1.4, { vertexColors: true, side: DoubleSide, color: '#a98667' });
-    const geometry = mergeGeometries([hull.build(), inner.build()]);
     const moor = (x: number, z: number, turn: number) => {
       const boat = new Group();
       boat.position.set(x, WATER_LEVEL - 0.1, z);
@@ -379,7 +350,7 @@ export class World {
       this.model(file, boat, file === 'ghe-cho' ? -0.42 : -0.3);
       return boat;
     })];
-    this.passing = new Passing(this.scene, geometry, wood);
+    this.passing = new Passing(this.scene, (into) => this.model('melon-boat', into));
   }
 
   private decorated = new Set<DecorId>();
@@ -664,6 +635,7 @@ export class World {
     put('sap-bat', TARPS);
     put('xe-dap', BICYCLES);
     put('thau-ca', [{ ...BASINS, turn: 0.1 }]);
+    for (const kind of ['garlic', 'corn'] as const) put(kind, DRYING.filter((d) => d.kind === kind).map((d) => ({ ...d, y: DRYING_HIGH, scale: 0.85 })));
     put('coop', [{ ...COOP, turn: 0 }]);
     put('phoi-do', [{ ...CLOTHES, turn: Math.PI / 2 }]);
     put('gian-muop', [{ ...TRELLIS, turn: 0 }]);

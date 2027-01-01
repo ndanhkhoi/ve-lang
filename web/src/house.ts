@@ -1,5 +1,5 @@
 import { CanvasTexture, Color, DoubleSide, type Material, Matrix4, Mesh, MeshStandardMaterial, type Scene, SRGBColorSpace, Vector3 } from 'three';
-import { groundHeight, HOUSE, KITCHEN, PORCH, PORCH_FLOOR, STEPS, TEA } from './layout';
+import { DRYING, DRYING_HIGH, groundHeight, HOUSE, KITCHEN, PORCH, PORCH_FLOOR, STEPS, TEA } from './layout';
 import { share } from './look';
 import type { Textures } from './materials';
 import { random, Shape } from './shapes';
@@ -271,19 +271,8 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   stool(tx + 0.72, tz + 0.04);
   stool(tx - 0.72, tz + 0.1);
 
-  // Garlic and maize drying under the eave, hats on the posts, this year's calendar.
-  const hang = (x: number, kind: 'garlic' | 'corn') => {
-    const z = pz1 - 0.16;
-    goods.tube([V(x, top - 0.15, z), V(x, top - 0.42, z)], () => 0.005, () => hex('#8d7a4e'), 4);
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.4;
-      const p = V(x + Math.sin(a) * 0.055, top - 0.42 - i * 0.022, z + Math.cos(a) * 0.055);
-      if (kind === 'garlic') goods.fruit(p, V(0.032, 0.036, 0.032), () => hex('#a99c8a'), undefined, 8, 6);
-      else if (i < 5) goods.fruit(p.add(V(0, -0.06, 0)), V(0.027, 0.1, 0.027), (u, v) => hex('#c98a1e').multiplyScalar(0.8 + 0.3 * Math.abs(Math.sin(u * 30) * Math.sin(v * 30))), undefined, 10, 10);
-    }
-  };
-  for (const x of [x0 + 0.75, x0 + 1.02]) hang(x, 'garlic');
-  for (const x of [x1 - 0.55, x1 - 0.85, x1 - 1.15]) hang(x, 'corn');
+  // Strings for the garlic and maize that dry under the eave, hats on the posts, this year's calendar.
+  for (const { x, z } of DRYING) goods.tube([V(x, top - 0.1, z), V(x, DRYING_HIGH + 0.44, z)], () => 0.005, () => hex('#8d7a4e'), 4);
   for (const x of [bays[0], bays[3]]) goods.tube([V(x, 1.72, pz1 - 0.06), V(x, 1.75, pz1 + 0.1)], (t) => 0.21 * (1 - t) + 0.003, () => hex('#a8935f'), 20);
   goods.block(V(0.26, 0.17, 0.008), at(door[1] + 0.2, floor + 1.58, z1 + 0.035), hex('#a8231d'));
   goods.block(V(0.24, 0.2, 0.008), at(door[1] + 0.2, floor + 1.4, z1 + 0.035), hex('#e0dccd'));

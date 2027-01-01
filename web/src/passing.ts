@@ -1,11 +1,8 @@
-import { CanvasTexture, Color, DoubleSide, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Scene, Sprite, SpriteMaterial, Vector3, type BufferGeometry, type Material } from 'three';
+import { CanvasTexture, Group, MathUtils, type Scene, Sprite, SpriteMaterial } from 'three';
 import { clock } from './clock';
 import { HOUSE, water } from './layout';
-import { random, Shape } from './shapes';
 import { ring } from './touch';
 
-const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
-const hex = (color: string) => new Color(color);
 const ROUTE = { z: -20.2, x: 46 };
 
 /** Life that passes by: a boat on the big canal now and then, and smoke from the kitchen at mealtimes. */
@@ -17,23 +14,13 @@ export class Passing {
   private puffs: { sprite: Sprite; age: number; side: number }[] = [];
   private trail = 0;
 
-  constructor(scene: Scene, hull: BufferGeometry, wood: Material) {
-    const body = new Mesh(hull, wood);
-    body.scale.set(1.25, 1.2, 1.35);
-    const rider = new Shape();
-    // Somebody steering at the stern: sitting, in a brown shirt and a nón lá.
-    rider.tube([V(0, 0.3, -2.3), V(0, 0.62, -2.28), V(0, 0.92, -2.2)], (t) => 0.17 - 0.06 * t, () => hex('#6f4a35'), 10);
-    for (const x of [-0.1, 0.1]) rider.tube([V(x, 0.38, -2.25), V(x * 1.5, 0.5, -1.9), V(x * 1.4, 0.1, -1.7)], () => 0.07, () => hex('#1d1b1d'), 7);
-    rider.tube([V(0.15, 0.85, -2.2), V(0.27, 0.62, -2.35), V(0.16, 0.6, -2.65)], () => 0.045, () => hex('#6f4a35'), 7);
-    rider.tube([V(-0.15, 0.85, -2.2), V(-0.24, 0.6, -2.05), V(-0.16, 0.52, -1.9)], () => 0.045, () => hex('#6f4a35'), 7);
-    rider.fruit(V(0, 1.06, -2.17), V(0.09, 0.115, 0.1), () => hex('#8a5b3e'), undefined, 12, 9);
-    rider.tube([V(0, 1.08, -2.17), V(0, 1.27, -2.17)], (t) => 0.25 * (1 - t) + 0.003, () => hex('#d9c48c'), 18);
-    rider.tube([V(0.12, 0.62, -2.7), V(0.05, 0.3, -3.6), V(0, -0.25, -4.5)], () => 0.022, () => hex('#4a4a48'), 6);
-    rider.block(V(0.24, 0.24, 0.3), new Matrix4().setPosition(0.06, 0.62, -2.85), hex('#8f2f22'));
-    const r = random(91);
-    for (let i = 0; i < 34; i++) rider.fruit(V(r(-0.45, 0.45), r(0.18, 0.5), r(-1.1, 1.9)), V(0.14, 0.13, 0.14), () => hex(i % 3 ? '#4d7a35' : '#a9b04a').multiplyScalar(r(0.8, 1.1)), undefined, 10, 7);
-    const load = new Mesh(rider.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: DoubleSide }));
-    this.boat.add(body, load);
+  constructor(scene: Scene, model: (into: Group) => void) {
+    // Somebody steering a boat full of melons, with a long-tailed engine; its bow points along +x until it is turned.
+    const body = new Group();
+    body.rotation.y = -Math.PI / 2;
+    body.scale.setScalar(1.45);
+    model(body);
+    this.boat.add(body);
     this.boat.visible = false;
     this.boat.rotation.order = 'YXZ';
     scene.add(this.boat);
@@ -68,14 +55,14 @@ export class Passing {
       }
     } else {
       this.at += this.way * delta * 2.7;
-      this.boat.position.set(this.at, water.level - 0.13 + 0.02 * Math.sin(t * 1.7), ROUTE.z + 0.35 * Math.sin(this.at * 0.12));
+      this.boat.position.set(this.at, water.level - 0.36 + 0.02 * Math.sin(t * 1.7), ROUTE.z + 0.35 * Math.sin(this.at * 0.12));
       this.boat.rotation.set(-0.035, (this.way * Math.PI) / 2, 0.025 * Math.sin(t * 1.3));
       this.trail += delta;
       if (this.trail > 0.85) {
         this.trail = 0;
         ring(this.at - this.way * 2.6, this.boat.position.z, 1.6);
       }
-      if (Math.abs(this.at) > ROUTE.x + 1) { this.boat.visible = false; this.wait = 55 + Math.random() * 70; }
+      if (Math.abs(this.at) > ROUTE.x + 1) { this.boat.visible = false; this.wait = 30 + Math.random() * 45; }
     }
     // Rice is cooked before sunrise work and again towards evening.
     const cooking = Math.max(0, 1 - Math.abs(hour - 6.4) / 1.1, 1 - Math.abs(hour - 17.2) / 1.3);

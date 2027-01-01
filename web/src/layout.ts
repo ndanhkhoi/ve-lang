@@ -45,6 +45,9 @@ export const BRIDGE_SPANS = BEDS.map((bed) => ({ z0: bed.z1 - 0.45, z1: bed.z1 +
 export const HOUSE = box(1.6, 8, 4.8, 8.4);
 export const PORCH = box(1.6, 8, 8.4, 10);
 export const PORCH_FLOOR = 0.31;
+/** Garlic and maize hung up to dry under the front eave. */
+export const DRYING: (Point & { kind: 'garlic' | 'corn' })[] = [[HOUSE.x0 + 0.72, 'garlic'], [HOUSE.x0 + 1.04, 'garlic'], [HOUSE.x1 - 0.5, 'corn'], [HOUSE.x1 - 0.86, 'corn'], [HOUSE.x1 - 1.22, 'corn']].map(([x, kind]) => ({ x: x as number, z: PORCH.z1 - 0.16, kind: kind as 'garlic' | 'corn' }));
+export const DRYING_HIGH = 1.72;
 /** Brick steps up to the porch, the upper one first. */
 export const STEPS = [{ ...box(4, 5.6, 10, 10.34), y: 0.2 }, { ...box(3.85, 5.75, 10.34, 10.68), y: 0.1 }];
 /** Chái bếp: the lean-to kitchen on the west side. */

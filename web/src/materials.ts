@@ -29,7 +29,11 @@ ${PUSH}`;
 export function clearView(shader: WebGLProgramParametersWithUniforms): void {
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
     float grainy = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    #ifdef PERSON
+    if (vFogDepth < 1.1 && (vFogDepth - 0.6) / 0.5 < grainy) discard;
+    #else
     if (vFogDepth < 2.6 && (vFogDepth - 1.1) / 1.5 < grainy) discard;
+    #endif
     #include <map_fragment>`);
 }
 
