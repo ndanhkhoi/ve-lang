@@ -118,7 +118,7 @@ kbd { font: inherit; }
 #board-money { font-weight: 700; font-size: 17px; }
 #board .close { width: 44px; height: 44px; padding: 9px; color: var(--red); }
 #board-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 4px 18px; padding-right: 4px; touch-action: pan-y; }
-#board-list > :is(.grid, .none, .wide) { grid-column: 1 / -1; }
+#board-list > :is(.grid, .none, .wide, .page) { grid-column: 1 / -1; }
 .card { display: flex; align-items: center; gap: 9px; min-height: 62px; border-bottom: 1px dashed rgb(111 84 54 / .4); }
 .about { flex: 1; min-width: 0; line-height: 1.25; }
 .about small { display: block; font-size: 12.5px; color: var(--soft); text-wrap: pretty; }
@@ -128,6 +128,13 @@ kbd { font: inherit; }
 .grid { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 5px; }
 .grid .slot { width: 60px; height: 60px; }
 .none { padding: 14px 4px; color: var(--soft); }
+/* Sổ miệt vườn: what has not been found yet is only a shadow. */
+.page { display: grid; gap: 6px; padding-bottom: 8px; }
+.page .head { display: flex; align-items: center; gap: 10px; }
+.page .head small { margin-right: auto; }
+.page .slot { pointer-events: none; }
+.slot.unknown img { filter: brightness(0) opacity(.28); }
+#speaker i { font-style: normal; color: #ff8d7a; letter-spacing: 1px; }
 #board-foot { display: flex; align-items: center; gap: 12px; min-height: 52px; border-top: 2px solid rgb(111 84 54 / .35); padding-top: 8px; line-height: 1.3; }
 #board-foot > img { width: 46px; height: 46px; object-fit: cover; object-position: top; }
 #board-foot p { flex: 1; }

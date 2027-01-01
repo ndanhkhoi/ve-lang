@@ -6,12 +6,13 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  ALTARS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, paddy, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TEA, TRAPS, water, WATER_LEVEL,
+  ALTARS, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TEA, TRAPS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
 import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, foliagePicture, fruitTree, grassTuft, hibiscus, nipaPalm, waterHyacinth } from './plants';
 import { Fields, onWall } from './fields';
+import type { DecorId } from './hamlet';
 import { buildHouse } from './house';
 import { nature } from './look';
 import { Passing } from './passing';
@@ -53,6 +54,8 @@ export class World {
   private boats: Group[] = [];
   /** What rises and falls with the tide. */
   private floats: Object3D[] = [];
+  /** What the water's mirror leaves out. */
+  readonly unmirrored: Object3D[] = [];
   private gear: Record<'cau_cam' | 'luoi', Mesh>[] = [];
   private village: Village;
   passing!: Passing;
@@ -89,6 +92,17 @@ export class World {
   }
 
   refresh(state: FarmState): void {
+    for (const id of state.decor) {
+      if (this.decorated.has(id)) continue;
+      this.decorated.add(id);
+      const { x, z, r, turn } = DECOR_SPOTS[id];
+      placed.push({ x, z, r });
+      const stand = new Group();
+      stand.position.set(x, groundHeight({ x, z }), z);
+      stand.rotation.y = turn;
+      this.scene.add(stand);
+      this.model(id, stand);
+    }
     state.plots.forEach((plot, i) => {
       this.soil[i].visible = plot.tilled;
       this.soil[i].material = plot.watered ? this.wet : this.dry;
@@ -245,6 +259,7 @@ export class World {
     surface.position.set(-60, WATER_LEVEL, -17.5);
     new Fields(this.scene, this.textures, water, this.light);
     this.floats.push(surface);
+    this.scene.traverse((node) => { if (node instanceof Mesh && node.material === water) this.unmirrored.push(node); });
   }
 
   private buildPlots(): void {
@@ -358,6 +373,7 @@ export class World {
     this.passing = new Passing(this.scene, geometry, wood);
   }
 
+  private decorated = new Set<DecorId>();
   private made = new Map<string, Promise<Group>>();
 
   /** Puts one of the models made after the designer's pictures into the world; it appears when it has arrived. Copies share one picture. */
@@ -468,6 +484,13 @@ export class World {
       if (gap > -0.45 && r() < (this.light ? 0.16 : 0.5)) tall.push({ ...p, scale: r(0.7, 1.3) });
       else if (near.length < (this.light ? 6200 : 21000)) near.push({ ...p, scale: r(0.6, 1.3) });
     }
+    // The verge along the lane to the market, trodden bare in front of the stalls.
+    for (let i = 0; i < (this.light ? 3600 : 15000); i++) {
+      const p = { x: r(-66, -30), z: r(14.8, 27) };
+      const gap = shore(p);
+      if (gap > 0.1 || r() < nearPath(p) * 1.4 || STALLS.some((s) => Math.abs(s.x - p.x) < 1.5 && p.z > s.z - 1.5 && p.z < s.z + 1.4) || (p.z > 18.4 && p.z < 20 && r() < 0.7)) continue;
+      (gap > -0.45 && r() < 0.5 ? tall : near).push({ ...p, scale: r(0.6, 1.3) });
+    }
     const blades = leaves(0.05, 0.3, { roughness: 0.8 });
     // In squares, so only the grass in view is drawn.
     const squares = new Map<string, { near: Spot[]; tall: Spot[] }>();
@@ -480,8 +503,8 @@ export class World {
     }
     const [low, high] = [grassTuft(1, 0.19), grassTuft(2, 0.5)];
     for (const square of squares.values()) {
-      if (square.near.length) this.scatter(low, blades, square.near, false, 0.15);
-      if (square.tall.length) this.scatter(high, blades, square.tall, false, 0.2);
+      if (square.near.length) this.unmirrored.push(...this.scatter(low, blades, square.near, false, 0.15));
+      if (square.tall.length) this.unmirrored.push(...this.scatter(high, blades, square.tall, false, 0.2));
     }
   }
 
@@ -572,6 +595,7 @@ export class World {
     }
     litter.receiveShadow = true;
     this.scene.add(litter);
+    this.unmirrored.push(litter);
 
     const put = (file: string, spots: Spot[], prepare?: (o: Object3D) => void, plant = false) => {
       if (plant) this.brush.push(...spots);
@@ -601,6 +625,10 @@ export class World {
     put('jar', JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })));
     put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
     put('stall', STALLS.map((p, i) => ({ ...p, turn: (i - 1) * 0.06 })));
+    put('coop', [{ ...COOP, turn: 0 }]);
+    put('haystack', [{ ...HAYSTACK, turn: 0.6 }]);
+    put('shrine', [{ x: (HOUSE.x0 + HOUSE.x1) / 2, z: HOUSE.z1 - 1.4, y: PORCH_FLOOR, turn: 0 }]);
+    put('stove-bench', [{ x: KITCHEN.x0 + 1.15, z: KITCHEN.z0 + 0.5, turn: Math.PI, scale: 0.84 }]);
     put('bed', [{ x: HOUSE.x0 + 1.18, z: PORCH.z0 + 0.59, y: PORCH_FLOOR, turn: 0 }]);
     put('teaset', [{ ...TEA, y: PORCH_FLOOR, turn: 0 }]);
     put('bananas', [{ x: 2.3, z: 8.95, y: PORCH_FLOOR + 0.45, scale: 1 }]);

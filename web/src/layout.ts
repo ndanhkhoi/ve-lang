@@ -1,5 +1,7 @@
 /** Where everything is. x runs east, z runs south (towards the camera at the start), units are metres. */
 
+import type { DecorId } from './hamlet';
+
 export type Point = { x: number; z: number };
 type Box = { x0: number; x1: number; z0: number; z1: number };
 
@@ -74,6 +76,10 @@ export const whyNot = (p: Point): 'deep' | 'edge' | null => (canStand(p) ? null 
 export const ALTARS: Point[] = [{ x: -4.6, z: 13.2 }, { x: -16.6, z: 20.6 }, { x: 19.2, z: 20.4 }, { x: -18.6, z: 5.2 }];
 /** The morning market on the lane, across from where the goods boats lie in the big river. */
 export const STALLS: Point[] = [{ x: -41, z: 21.4 }, { x: -46.5, z: 21.7 }, { x: -52.5, z: 21.4 }];
+/** Who sells at the market: where they stand and which way they look. */
+export const SELLERS: (Point & { file: string; turn: number; y?: number })[] = [
+  { file: 'v-chi', x: STALLS[0].x + 0.1, z: STALLS[0].z + 0.1, turn: Math.PI, y: 0.26 }, { file: 'v-anh', x: -46.2, z: 16, turn: 0.2 },
+];
 export const MARKET_BOATS: (Point & { turn: number; file: 'ghe-cho' | 'ghe-khom' | 'xuong-hu-tieu' })[] = [
   { x: -40.5, z: 12.9, turn: 1.62, file: 'ghe-cho' }, { x: -48.6, z: 13.1, turn: 0.06, file: 'ghe-khom' }, { x: -54.8, z: 13.6, turn: 1.2, file: 'xuong-hu-tieu' }, { x: -46, z: 7.2, turn: -1.4, file: 'ghe-cho' }, { x: -58.5, z: 9.4, turn: 0.4, file: 'ghe-khom' },
 ];
@@ -93,6 +99,14 @@ export const SPOTS = {
   'bac-ba': { x: -9.2, z: 9 },
 } satisfies Record<string, Point>;
 export type SpotId = keyof typeof SPOTS;
+
+/** Where bought things stand in the yard, and how much room they take. */
+export const DECOR_SPOTS: Record<DecorId, Point & { r: number; turn: number }> = {
+  'd-sen': { x: 1.3, z: 11.1, r: 0.5, turn: 0 }, 'd-long-den': { x: 8.5, z: 11.4, r: 0.25, turn: -0.4 }, 'd-bong-giay': { x: -7.2, z: 14.2, r: 0.6, turn: 0.4 },
+  'd-ban-da': { x: 4.6, z: 14, r: 1.15, turn: 0.2 }, mai: { x: 7.9, z: 13.3, r: 0.5, turn: 0 }, 'd-non-bo': { x: 0.9, z: 14.9, r: 0.75, turn: -0.3 },
+};
+/** What the player has put up so far; `World` keeps it up to date. */
+export const placed: (Point & { r: number })[] = [];
 
 /** Trees and jars nobody can walk through. */
 export const PALMS: Point[] = [
@@ -197,7 +211,7 @@ export function floorHeight(p: Point): number {
 }
 
 export function canStand(p: Point): boolean {
-  if (ROUND.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r)) return false;
+  if (ROUND.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r) || placed.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r)) return false;
   if (WALLS.some((b) => edge(b, p) < 0.3) || FURNITURE.some((b) => edge(b, p) < 0.22)) return false;
   if (onLog(p, 0.05)) return true;
   if (onBridge(p, 0.15) || inside(DOCK, p, 0.2)) return true;

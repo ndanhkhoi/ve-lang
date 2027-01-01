@@ -53,7 +53,7 @@ export function setLook(renderer: WebGLRenderer): void {
       // Shadows are lifted and keep a little of the blue sky; lights stay warm.
       c = mix( c, pow( c, vec3( 0.88 ) ), 1.0 - smoothstep( 0.1, 0.65, light ) );
       // A gentle S-curve gives the bright picture its depth back.
-      c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.38 );
+      c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.52 );
       c *= mix( vec3( 0.97, 1.0, 1.04 ), vec3( 1.03, 1.01, 0.95 ), smoothstep( 0.05, 0.6, light ) );
       return saturate( c );
     }`);
@@ -62,7 +62,7 @@ export function setLook(renderer: WebGLRenderer): void {
   edit('fog_pars_fragment', 'varying float vFogDepth;', `varying float vFogDepth;\nvarying vec3 vFogPlace;\n${COMMON}`);
   // Whatever stands between the camera and the player thins out to a fine grain.
   edit('clipping_planes_fragment', '#if NUM_CLIPPING_PLANES > 0', /* glsl */ `
-    #ifdef USE_FOG
+    #if defined( USE_FOG ) && ! defined( PERSON )
     if ( sight.w > 0.0 && vFogPlace.y > sight.y - 0.4 ) {
       vec3 look = sight.xyz - cameraPosition;
       float far = dot( vFogPlace - cameraPosition, look ) / dot( look, look );

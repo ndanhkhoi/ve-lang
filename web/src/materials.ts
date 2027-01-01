@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { shore } from './layout';
 import { share } from './look';
+import { Mirror } from './mirror';
 import { PUSH, touch, WAVES } from './touch';
 
 
@@ -197,14 +198,22 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body, banks: { value: banks.texture }, bankArea: { value: banks.area } });
+    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body, banks: { value: banks.texture }, bankArea: { value: banks.area } }, Mirror.uniforms);
     share(shader);
     // Near the horizon the canal mirrors the trees on the far bank, which the sky picture knows nothing about.
     const mirror = /* glsl */ `#include <lights_fragment_end>
       vec3 bounced = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
-      reflectedLight.indirectSpecular *= mix(vec3(0.25, 0.25, 0.14), vec3(0.96, 0.96, 0.94), smoothstep(0.1, 0.42, bounced.y));`;
+      if (mirrorOn > 0.0) {
+        vec4 seen = mirrorMatrix * vec4(vFogPlace, 1.0);
+        vec3 level = inverseTransformDirection(normal, viewMatrix);
+        vec2 spot = clamp(seen.xy / seen.w + level.xz * vec2(0.075, 0.11), 0.002, 0.998);
+        float glance = pow(1.0 - saturate(dot(geometryViewDir, normal)), 3.0);
+        // Silt under the surface keeps its own colour; the flatter the look, the more of the bank is in it.
+        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * (0.16 + 0.7 * glance) * (1.0 - 0.45 * shallow);
+        reflectedLight.indirectDiffuse *= 1.0 - 0.45 * glance;
+      } else reflectedLight.indirectSpecular *= mix(vec3(0.25, 0.25, 0.14), vec3(0.96, 0.96, 0.94), smoothstep(0.1, 0.42, bounced.y));`;
     // Four readings at sizes and turns that never line up, bent by slow swells, hide the repeats; far away the ripples flatten out.
-    shader.fragmentShader = `uniform float raining;\nuniform vec4 body, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}
+    shader.fragmentShader = `uniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\nuniform float raining;\nuniform vec4 body, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}
       float fromBank(vec2 p) {
         vec2 at = (p - bankArea.xy) / bankArea.zw;
         if (min(min(at.x, at.y), min(1.0 - at.x, 1.0 - at.y)) < 0.0) return 1.2;

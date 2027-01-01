@@ -1,8 +1,10 @@
 import {
-  type Action, CROP_IDS, CROPS, type CropId, type FarmState, type Gender, type GoodId, GOOD_IDS, GOODS, type Held, isCrop, itemName, type Person, PESTS, type PestId, QUESTS, sellPrice, SUPPLY_IDS,
+  type Action, CROP_IDS, CROPS, type CropId, type FarmState, type Gender, type GoodId, GOOD_IDS, GOODS, type Held, isCrop, itemName, type Person, PESTS, type PestId, sellPrice, SUPPLY_IDS,
   type SupplyId, TOOL_IDS, TOOLS, type ToolId, WEATHER, weatherOn,
 } from './farm-state';
-import { GOOD_NOTE, hint, itemNote, SPEAKER } from './words';
+import { carries } from './art';
+import { DECOR, DECOR_IDS, type DecorId, hotGoods, PAGE_IDS, type PageId, PAGES } from './hamlet';
+import { DECOR_NOTE, GOOD_NOTE, hint, itemNote, MARKET, SPEAKER } from './words';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -30,20 +32,23 @@ const TABS: [Tab, string][] = [['seeds', 'Giống'], ['supplies', 'Vật tư'], 
 const FOODS: GoodId[] = ['cau_cam', 'luoi', 'banh_it', 'ca_phe'];
 export type ShopActions = { sell(id: CropId | GoodId, amount: number): void; seed(id: CropId): void; good(id: GoodId): void; tool(id: ToolId): void };
 
-/** Everything drawn over the scene with ordinary page elements. */
+export type MarketActions = { sell(id: CropId | GoodId, amount: number): void; decor(id: DecorId): void };
+
 /** One picture of the story with the words under it. */
 export type Scene = { picture: string; words: string };
 
+/** Everything drawn over the scene with ordinary page elements. */
 export class Hud {
   private act = $<HTMLButtonElement>('#act');
   private noticeTimer = 0;
   private onClose: (() => void) | null = null;
   private typing = 0;
   private tab: Tab = 'seeds';
+  private stall: 'sell' | 'decor' = 'sell';
   private chosen: { id: CropId | GoodId; seed: boolean } | null = null;
   private barKey = '';
 
-  constructor(private on: { act(): void; choose(id: Held): void; mute(): boolean; bag(): void; eat(id: GoodId): void }, muted: boolean) {
+  constructor(private on: { act(): void; choose(id: Held): void; mute(): boolean; bag(): void; eat(id: GoodId): void; claim(page: PageId): void }, muted: boolean) {
     this.act.addEventListener('click', () => on.act());
     const mute = $('#mute');
     const label = (off: boolean) => {
@@ -166,9 +171,9 @@ export class Hud {
   get speaking(): Person | null { return !$('#talk').hidden && $('#line i')?.textContent ? this.speaker : null; }
 
   /** A talk: portrait, name and words that appear as they are spoken. */
-  talk(who: Person, line: string, onClose?: () => void): void {
+  talk(who: Person, line: string, onClose?: () => void, hearts = ''): void {
     this.speaker = who;
-    $('#speaker').textContent = SPEAKER[who];
+    $('#speaker').replaceChildren(SPEAKER[who], ...(hearts ? [h('i', {}, ` ${hearts}`)] : []));
     $<HTMLImageElement>('#portrait').src = `portraits/${who}.webp`;
     const shown = $('#line');
     // Screen readers get the whole sentence at once.
@@ -262,19 +267,66 @@ export class Hud {
     }
     if (this.tab === 'supplies') return [...SUPPLY_IDS, ...FOODS].map((id: SupplyId | GoodId) => this.card(id, GOODS[id].name, GOOD_NOTE[id], buy(id, GOODS[id].buyPrice, () => on.good(id), state.goods[id])));
     if (this.tab === 'tools') return TOOL_IDS.map((id) => this.card(id, TOOLS[id].name, TOOLS[id].gain, state.tools[id] ? [h('span', { className: 'owned' }, 'Đã có')] : buy(id, TOOLS[id].price, () => on.tool(id))));
+    return this.sellCards(state, (id, amount) => on.sell(id, amount), false);
+  }
+
+  /** Everything that can be sold, at bác Ba's steady prices or at the market's. */
+  private sellCards(state: FarmState, sell: (id: CropId | GoodId, amount: number) => void, atMarket: boolean): HTMLElement[] {
     const goods = [...CROP_IDS, ...GOOD_IDS].filter((id) => state.sellable(id) > 0);
-    const want = QUESTS[state.quest]?.want;
-    const kept = want && state.owned(want) > 0 && sellPrice(want) ? h('p', { className: 'none' }, `${itemName(want)} đang để dành cho ${SPEAKER[QUESTS[state.quest].from]}.`) : null;
-    if (!goods.length) return [kept ?? h('p', { className: 'none' }, 'Chưa có gì bán hết trơn. Chừng nào chín thì chở ra đây bác mua cho.')];
-    const total = goods.reduce((sum, id) => sum + state.sellable(id) * sellPrice(id), 0);
-    const all = h('button', { className: 'wood gold wide', key: 'all', onclick: () => goods.forEach((id) => on.sell(id, state.sellable(id))) }, 'Bán hết', price(total));
+    const hot = atMarket ? hotGoods(state.day, state.earned) : [];
+    const want = state.request?.want;
+    const kept = want && state.owned(want) > 0 && sellPrice(want) ? h('p', { className: 'none' }, `${itemName(want)} đang để dành cho ${SPEAKER[state.request!.from]}.`) : null;
+    if (!goods.length) return [kept ?? h('p', { className: 'none' }, atMarket ? 'Giỏ trống trơn, chưa có gì bán. Sáng mai đem đồ ra sớm nghen.' : 'Chưa có gì bán hết trơn. Chừng nào chín thì chở ra đây bác mua cho.')];
+    const total = goods.reduce((sum, id) => sum + state.sellable(id) * state.price(id, atMarket), 0);
+    const all = h('button', { className: 'wood gold wide', key: 'all', onclick: () => goods.forEach((id) => sell(id, state.sellable(id))) }, 'Bán hết', price(total));
     return [all, ...goods.map((id) => {
       const count = state.sellable(id);
-      return this.card(id, `${itemName(id)} ×${count}`, `${sellPrice(id)} đồng một phần`, [
-        h('button', { className: 'wood', key: `${id}-1`, onclick: () => on.sell(id, 1) }, 'Bán 1'),
-        h('button', { className: 'wood green', key: `${id}-all`, onclick: () => on.sell(id, count) }, price(count * sellPrice(id))),
+      return this.card(id, `${itemName(id)} ×${count}`, hot.includes(id) ? `Đang hút hàng! ${state.price(id, true)} đồng, thường ${sellPrice(id)}` : `${state.price(id, atMarket)} đồng một phần`, [
+        h('button', { className: 'wood', key: `${id}-1`, onclick: () => sell(id, 1) }, 'Bán 1'),
+        h('button', { className: 'wood green', key: `${id}-all`, onclick: () => sell(id, count) }, price(count * state.price(id, atMarket))),
       ]);
     }), ...(kept ? [kept] : [])];
+  }
+
+  /** The morning market: today's prices, and things for the yard. */
+  market(state: FarmState, line: string, on: MarketActions): void {
+    const again = (stall: 'sell' | 'decor') => () => { this.stall = stall; $('#board-list').scrollTop = 0; this.market(state, line, on); };
+    const tabs = ([['sell', 'Bán hàng'], ['decor', 'Sắm đồ']] as const).map(([id, name]) => {
+      const tab = h('button', { className: 'tab', key: id, onclick: again(id) }, name);
+      tab.setAttribute('aria-pressed', String(id === this.stall));
+      return tab;
+    });
+    const cards = this.stall === 'sell' ? this.sellCards(state, on.sell, true) : DECOR_IDS.filter((id) => carries(`models/${id}.glb`)).map((id) => this.card(id, DECOR[id].name, DECOR_NOTE[id], state.decor.includes(id)
+      ? [h('span', { className: 'owned' }, 'Đã có')]
+      : [h('button', { className: 'wood green', key: id, disabled: state.money < DECOR[id].price, onclick: () => on.decor(id) }, price(DECOR[id].price))]));
+    this.board('Chợ trên bến', state, tabs, cards, [h('p', {}, this.stall === 'sell' ? line : MARKET.decor)], true);
+  }
+
+  /** Sổ miệt vườn: what has been found so far, page by page. */
+  book(state: FarmState): void {
+    const pages = PAGE_IDS.map((page) => {
+      const { name, reward, ids } = PAGES[page];
+      const found = ids.filter((id) => state.seen.includes(id)).length;
+      const slots = ids.map((id) => {
+        const known = state.seen.includes(id);
+        const slot = h('div', { className: known ? 'slot' : 'slot unknown', title: known ? itemName(id) : '' }, picture(id));
+        slot.setAttribute('role', 'img');
+        slot.setAttribute('aria-label', known ? itemName(id) : 'Chưa gặp');
+        return slot;
+      });
+      const side = state.pages.includes(page) ? h('span', { className: 'owned' }, 'Đã nhận thưởng')
+        : h('button', { className: 'wood green', key: page, disabled: found < ids.length, onclick: () => this.on.claim(page) }, 'Thưởng', price(reward));
+      return h('section', { className: 'page' }, h('div', { className: 'head' }, h('b', {}, name), h('small', {}, `${found}/${ids.length}`), side), h('div', { className: 'grid' }, ...slots));
+    });
+    this.board('Sổ miệt vườn', state, this.bagTabs(state, 'book'), pages, [h('p', {}, 'Trồng, câu, lượm được món nào là ghi vô sổ món đó. Đủ một trang thì có thưởng.')]);
+  }
+
+  private bagTabs(state: FarmState, now: 'bag' | 'book'): HTMLElement[] {
+    return ([['bag', 'Giỏ', () => this.bag(state)], ['book', 'Sổ', () => this.book(state)]] as const).map(([id, name, open]) => {
+      const tab = h('button', { className: 'tab', key: `tab-${id}`, onclick: open }, name);
+      tab.setAttribute('aria-pressed', String(id === now));
+      return tab;
+    });
   }
 
   /** The basket: everything owned, with what can be done with the chosen thing. */
@@ -303,7 +355,7 @@ export class Hud {
         foot.push(h('button', { className: 'wood green', key: 'use', onclick: () => { this.on.choose(id as Held); this.close(); } }, 'Cầm lên'));
       }
     }
-    this.board('Giỏ đồ', state, [], [h('div', { className: 'grid' }, ...slots, ...tools), ...(things.length ? [] : [h('p', { className: 'none' }, 'Giỏ trống trơn.')])], foot);
+    this.board('Giỏ đồ', state, this.bagTabs(state, 'bag'), [h('div', { className: 'grid' }, ...slots, ...tools), ...(things.length ? [] : [h('p', { className: 'none' }, 'Giỏ trống trơn.')])], foot);
   }
 
   /**

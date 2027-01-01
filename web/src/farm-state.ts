@@ -6,6 +6,7 @@ export const MAX_ENERGY = 30;
 export const MAX_NAME_LENGTH = 16;
 /** Forage places around the farm, and how many of them have something on any one day. */
 export const FORAGE_SPOTS = 8;
+import { CLOSER, closeness, DECOR, DECOR_IDS, type DecorId, type Friend, FRIENDS, marketPrice, PAGE_IDS, type PageId, PAGES, type Request, REQUEST_POINTS, requestOn, TALK_POINTS } from './hamlet';
 import { catchOf, FISH_IDS, type FishId, lottery, TICKET_PRICE, TRAP_IDS, type TrapId } from './river';
 
 const SAVE_VERSION = 2;
@@ -124,10 +125,10 @@ export type Blocked = 'watered' | 'tired' | 'no-seed' | 'not-seed' | 'no-feed' |
 export type Held = CropId | SupplyId;
 export type Plot = { tilled: boolean; crop: CropId | null; growth: number; watered: boolean; fed: FeedId | null; pest: PestId | null; pestNights: number };
 export type Person = 'ti' | 'ma' | 'ba' | 'bac-ba' | 'co-sau';
-type Wanted = CropId | GoodId;
+export type Wanted = CropId | GoodId;
 
-/** What people ask for, one after another. */
-export const QUESTS: { from: Exclude<Person, 'co-sau'>; want: Wanted; amount: number; money: number; gift?: [GoodId, number] }[] = [
+/** What people ask for first, one after another. Afterwards somebody has a new wish every day: see `request`. */
+export const QUESTS: Request[] = [
   { from: 'ti', want: 'lua', amount: 3, money: 60 },
   { from: 'ma', want: 'dien_dien', amount: 2, money: 30, gift: ['banh_it', 2] },
   { from: 'ba', want: 'khoai', amount: 3, money: 70, gift: ['phan', 4] },
@@ -184,6 +185,16 @@ export class FarmState {
   /** Forage places already emptied today. */
   foraged: number[] = [];
   gender: Gender = 'nu';
+  /** How close the player has grown to each of them. */
+  hearts: Record<Friend, number> = { ma: 0, ba: 0, ti: 0, 'bac-ba': 0 };
+  /** Who has been talked to today. */
+  greeted: Friend[] = [];
+  /** The last day a daily request was fulfilled. */
+  helped = 0;
+  /** Everything found or grown at least once, pages already rewarded, and what stands in the yard. */
+  seen: Wanted[] = [];
+  pages: PageId[] = [];
+  decor: DecorId[] = [];
   traps: Trap[] = Array(TRAP_SPOTS).fill(null);
   /** Minutes since midnight. */
   minute = WAKE;
@@ -197,7 +208,46 @@ export class FarmState {
   }
 
   get weather(): WeatherId { return weatherOn(this.day); }
-  get maxEnergy(): number { return maxEnergyOn(this.day); }
+  get maxEnergy(): number { return maxEnergyOn(this.day) + this.decor.length + FRIENDS.reduce((sum, id) => sum + closeness(this.hearts[id]), 0); }
+
+  /** What somebody is waiting for now; null when today's wish has been granted. */
+  get request(): Request | null {
+    if (this.quest < QUESTS.length) return QUESTS[this.quest];
+    return this.helped === this.day ? null : requestOn(this.day, this.earned, this.tools.can_cau);
+  }
+
+  private note(id: Wanted): void { if (!this.seen.includes(id)) this.seen.push(id); }
+  pageFull(page: PageId): boolean { return PAGES[page].ids.every((id) => this.seen.includes(id)); }
+  /** Takes the reward for a full page, once. Returns the money. */
+  claim(page: PageId): number {
+    if (this.pages.includes(page) || !this.pageFull(page)) return 0;
+    this.pages.push(page);
+    this.money += PAGES[page].reward;
+    return PAGES[page].reward;
+  }
+
+  /** Grows closer to somebody. Returns the present when that brings the friendship a step further. */
+  private warm(to: Friend, points: number): [GoodId, number] | null {
+    const before = closeness(this.hearts[to]);
+    this.hearts[to] += points;
+    const after = closeness(this.hearts[to]);
+    if (after === before) return null;
+    const { gift } = CLOSER[after - 1];
+    this.goods[gift[0]] += gift[1];
+    return gift;
+  }
+  /** The first talk of the day counts. */
+  greet(to: Friend): [GoodId, number] | null {
+    if (this.greeted.includes(to)) return null;
+    this.greeted.push(to);
+    return this.warm(to, TALK_POINTS);
+  }
+
+  buyDecor(id: DecorId): boolean {
+    if (this.decor.includes(id) || !this.pay(DECOR[id].price)) return false;
+    this.decor.push(id);
+    return true;
+  }
 
   /** What working on this plot would do now, or null when it only needs time. */
   nextAction(index: number, held: Held): Action | null {
@@ -253,7 +303,7 @@ export class FarmState {
       // The right remedy comes out of the basket by itself, whatever is in the hand.
       const { cure } = PESTS[plot.pest!];
       if (cure) this.goods[cure] -= 1;
-      else this.goods.oc += 1;
+      else { this.goods.oc += 1; this.note('oc'); }
       Object.assign(plot, { pest: null, pestNights: 0 });
     }
     if (action === 'water') {
@@ -269,6 +319,7 @@ export class FarmState {
     const crop = plot.crop!;
     const amount = plot.fed === 'phan' ? 2 : 1;
     this.harvest[crop] += amount;
+    this.note(crop);
     gained[crop] = (gained[crop] ?? 0) + amount;
     const { again, days } = CROPS[crop];
     // The dose lasts as long as the plant does.
@@ -296,6 +347,7 @@ export class FarmState {
     this.minute = WAKE;
     this.energy = this.maxEnergy;
     this.foraged = [];
+    this.greeted = [];
     const wet = isWet(this.weather);
     for (const plot of this.plots) plot.watered = wet && plot.crop !== null;
     return { eaten, pests: this.newPests(wet), won };
@@ -327,6 +379,7 @@ export class FarmState {
     if (!found || this.foraged.includes(spot)) return null;
     this.foraged.push(spot);
     this.goods[found] += 1;
+    this.note(found);
     return found;
   }
 
@@ -384,43 +437,48 @@ export class FarmState {
 
   /** How many can be sold: what somebody asked for is kept back. */
   sellable(id: Wanted): number {
-    const quest = QUESTS[this.quest];
-    return sellPrice(id) ? Math.max(this.owned(id) - (quest?.want === id ? quest.amount : 0), 0) : 0;
+    const { request } = this;
+    return sellPrice(id) ? Math.max(this.owned(id) - (request?.want === id ? request.amount : 0), 0) : 0;
   }
 
+  /** What one of these brings: bác Ba always pays the same, the market by the day. */
+  price(id: Wanted, atMarket = false): number { return atMarket ? marketPrice(id, this.day, this.earned) : sellPrice(id); }
+
   /** Returns the money made. */
-  sell(id: Wanted, amount: number): number {
+  sell(id: Wanted, amount: number, atMarket = false): number {
     const sold = Math.max(0, Math.min(Math.floor(amount), this.sellable(id)));
     this.take(id, sold);
-    const made = sold * sellPrice(id);
+    const made = sold * this.price(id, atMarket);
     this.money += made;
     this.earned += made;
     return made;
   }
 
   canDeliver(to: Person): boolean {
-    const quest = QUESTS[this.quest];
-    return quest?.from === to && this.owned(quest.want) >= quest.amount;
+    const { request } = this;
+    return request?.from === to && this.owned(request.want) >= request.amount;
   }
 
-  /** Hands over what `to` asked for and moves on to the next request. */
-  deliver(to: Person): boolean {
-    if (!this.canDeliver(to)) return false;
-    const quest = QUESTS[this.quest];
-    this.take(quest.want, quest.amount);
-    this.money += quest.money;
-    this.earned += quest.money;
-    if (quest.gift) this.goods[quest.gift[0]] += quest.gift[1];
-    this.quest += 1;
-    return true;
+  /** Hands over what `to` asked for. Returns what was done and the present for a closer friendship, or null. */
+  deliver(to: Friend): { request: Request; closer: [GoodId, number] | null } | null {
+    const { request } = this;
+    if (!request || !this.canDeliver(to)) return null;
+    this.take(request.want, request.amount);
+    this.money += request.money;
+    this.earned += request.money;
+    if (request.gift) this.goods[request.gift[0]] += request.gift[1];
+    if (this.quest < QUESTS.length) this.quest += 1;
+    // Finishing the last of the first wishes does not bring the next one on the same day.
+    this.helped = this.day;
+    return { request, closer: this.warm(to, REQUEST_POINTS) };
   }
 
   /** True when a player has no seed, no crop, nothing to sell and too little money for the cheapest seed. */
   isStuck(): boolean {
     if (this.money >= Math.min(...CROP_IDS.filter((id) => this.isOpen(id)).map((id) => CROPS[id].seedPrice))) return false;
     if (this.plots.some((plot) => plot.crop) || CROP_IDS.some((id) => this.seeds[id] > 0)) return false;
-    const quest = QUESTS[this.quest];
-    if (quest && this.canDeliver(quest.from)) return false;
+    const { request } = this;
+    if (request && this.canDeliver(request.from)) return false;
     return ![...CROP_IDS, ...GOOD_IDS].some((id) => this.sellable(id) > 0);
   }
 
@@ -437,7 +495,7 @@ export class FarmState {
     const trap = this.traps[spot];
     if (!trap || trap.day === this.day) return null;
     const caught = catchOf(trap.kind, trap.day, spot);
-    for (const fish of caught) this.goods[fish] += 1;
+    for (const fish of caught) { this.goods[fish] += 1; this.note(fish); }
     this.goods[trap.kind] += 1;
     this.traps[spot] = null;
     return caught;
@@ -449,7 +507,7 @@ export class FarmState {
     this.energy -= 1;
     return true;
   }
-  land(fish: FishId): void { this.goods[fish] += 1; }
+  land(fish: FishId): void { this.goods[fish] += 1; this.note(fish); }
 
   buyTicket(): boolean {
     if (this.goods.ve_so >= MOST_TICKETS || !this.pay(TICKET_PRICE)) return false;
@@ -474,8 +532,8 @@ export class FarmState {
   get hour(): number { return this.minute / 60; }
 
   toJSON() {
-    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps } = this;
-    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps };
+    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor } = this;
+    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor };
   }
 
   /** Returns null when the data is not a usable save. */
@@ -491,7 +549,7 @@ export class FarmState {
     const all = (ids: string[], from: any, ok: (value: unknown) => boolean) => ids.every((id) => ok(from?.[id]));
     const name = typeof data?.playerName === 'string' ? cleanName(data.playerName) : '';
     if (!name || data.version !== SAVE_VERSION) return null;
-    if (![data.day, data.money, data.earned, data.fedByMa].every((v) => count(v)) || !count(data.energy, MAX_ENERGY) || !count(data.quest, QUESTS.length)) return null;
+    if (![data.day, data.money, data.earned, data.fedByMa].every((v) => count(v)) || !count(data.energy, MAX_ENERGY + DECOR_IDS.length + FRIENDS.length * CLOSER.length) || !count(data.quest, QUESTS.length)) return null;
     // Things that came into the game later are simply not owned yet.
     for (const id of [...FISH_IDS, ...TRAP_IDS, 've_so']) if (data.goods && data.goods[id] === undefined) data.goods[id] = 0;
     if (data.tools && data.tools.can_cau === undefined) data.tools.can_cau = false;
@@ -517,6 +575,16 @@ export class FarmState {
     // Saves from before the clock start in the morning.
     if (count(data.minute, LATEST) && data.minute >= WAKE) state.minute = data.minute;
     state.foraged = [...data.foraged];
+    // The hamlet's side of a save is newer than the garden's: what is missing or odd starts afresh.
+    for (const id of FRIENDS) if (count(data.hearts?.[id])) state.hearts[id] = data.hearts[id];
+    if (count(data.helped, data.day)) state.helped = data.helped;
+    const known = <T extends string>(from: unknown, ids: readonly T[]): T[] => (Array.isArray(from) ? ids.filter((id) => from.includes(id)) : []);
+    state.greeted = known(data.greeted, FRIENDS);
+    state.seen = known<Wanted>(data.seen, [...CROP_IDS, ...GOOD_IDS]);
+    for (const id of [...CROP_IDS, ...GOOD_IDS]) if (!Array.isArray(data.seen) && state.owned(id) > 0 && PAGE_IDS.some((page) => PAGES[page].ids.includes(id))) state.seen.push(id);
+    state.pages = known(data.pages, PAGE_IDS);
+    state.decor = known(data.decor, DECOR_IDS);
+    state.energy = Math.min(state.energy, state.maxEnergy);
     if (data.gender === 'nam') state.gender = 'nam';
     if (data.traps) state.traps = data.traps.map((trap: Trap) => trap && { kind: trap.kind, day: trap.day });
     state.plots = data.plots.map(({ tilled, crop, growth, watered, fed, pest, pestNights }: Plot) => ({ tilled, crop, growth, watered, fed, pest, pestNights }));

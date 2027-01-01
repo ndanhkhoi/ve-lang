@@ -18,7 +18,7 @@ export class Fields {
     const picture = textures.load('../plants/crops', true);
     const look = (color: string) => leaves(0.13, 0.8, { map: picture, alphaTest: 0.42, roughness: 0.9, color });
     // The same drawn rice, tinted for its age.
-    const kinds = [look('#6f9f3a'), look('#8fb048'), look('#d6cfae')];
+    const kinds = [look('#5d8c33'), look('#789a3c'), look('#c2b184')];
     const shapes = [riceClump(0.3, 1), riceClump(0.62, 2), riceClump(0.85, 2)];
     const r = random(71);
     const gap = small ? 0.62 : 0.44;

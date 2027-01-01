@@ -239,9 +239,9 @@ describe('basket and trade', () => {
     state.money = 0;
     state.harvest.lua = 4;
     expect(state.sell('lua', 99)).toBe(12);
-    expect(state.deliver('ma')).toBe(false);
-    expect(state.deliver('ti')).toBe(true);
-    expect(state.deliver('ti')).toBe(false);
+    expect(state.deliver('ma')).toBeNull();
+    expect(state.deliver('ti')).not.toBeNull();
+    expect(state.deliver('ti')).toBeNull();
     expect(state.money).toBe(12 + QUESTS[0].money);
     expect(QUESTS[state.quest].from).toBe('ma');
   });
@@ -250,7 +250,7 @@ describe('basket and trade', () => {
     const state = farm();
     state.quest = 1;
     state.goods.dien_dien = 2;
-    expect(state.deliver('ma')).toBe(true);
+    expect(state.deliver('ma')).not.toBeNull();
     expect(state.goods).toMatchObject({ dien_dien: 0, banh_it: 2 });
   });
 

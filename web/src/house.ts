@@ -169,7 +169,7 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   wall(x1, z0, x1, z1);
   wall(x1, z0, x0, z0);
 
-  // Inside, dim: a back wall, the altar with its red cloth and the lamp that is always lit.
+  // Inside, dim: a back wall, where the family altar stands.
   const dim = (color: string) => hex(color).multiplyScalar(0.95);
   const back = z1 - 1.75;
   room.quad([V(x1 - 0.1, floor, back), V(x0 + 0.1, floor, back), V(x0 + 0.1, top, back), V(x1 - 0.1, top, back)], [[0, 0], [1, 0], [1, 1], [0, 1]], dim('#4b3626'));
@@ -177,16 +177,8 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   room.quad([V(x0 + 0.1, floor + 0.01, z1), V(x0 + 0.1, floor + 0.01, back), V(x1 - 0.1, floor + 0.01, back), V(x1 - 0.1, floor + 0.01, z1)], [[0, 0], [1, 0], [1, 1], [0, 1]], dim('#7a4632'));
   for (const x of [x0 + 0.1, x1 - 0.1]) room.block(V(0.02, top - floor, 1.75), at(x, (top + floor) / 2, back + 0.87), dim('#4b3626'));
   const altar = back + 0.3;
-  room.block(V(1.25, 1, 0.5), at(middle, floor + 0.5, altar), dim('#7d4427'));
-  for (const x of [-0.4, 0, 0.4]) room.block(V(0.34, 0.62, 0.02), at(middle + x, floor + 0.48, altar + 0.26), dim('#96552f'));
-  room.block(V(1.36, 0.06, 0.58), at(middle, floor + 1.03, altar), dim('#8b4d2a'));
-  room.block(V(0.62, 0.5, 0.012), at(middle, floor + 0.84, altar + 0.275), dim('#b0241c').multiplyScalar(1.3));
-  room.block(V(0.5, 0.62, 0.03), at(middle, floor + 1.72, back + 0.05), dim('#b98a3a').multiplyScalar(1.3));
-  room.block(V(0.42, 0.54, 0.035), at(middle, floor + 1.72, back + 0.055), dim('#8c2c22'));
-  for (const x of [-0.42, 0.42]) room.tube([V(middle + x, floor + 1.06, altar), V(middle + x, floor + 1.3, altar)], (t) => 0.035 + 0.02 * Math.sin(t * 9), () => dim('#c99a3e').multiplyScalar(1.5), 10);
   // Two small lamps that are never put out.
-  for (const x of [-0.42, 0.42]) fires.fruit(V(middle + x, floor + 1.345, altar), V(0.016, 0.034, 0.016), () => new Color(7, 3.6, 1), undefined, 8, 6);
-  room.fruit(V(middle, floor + 1.13, altar + 0.06), V(0.09, 0.07, 0.09), () => dim('#d9d4c4').multiplyScalar(1.3), undefined, 12, 8);
+  for (const x of [-0.42, 0.42]) fires.fruit(V(middle + x * 0.9, floor + 1.27, altar + 0.12), V(0.012, 0.026, 0.012), () => new Color(7, 3.6, 1), undefined, 8, 6);
 
   // The roof: courses of nipa leaf, each hanging ragged over the one below.
   const ridge = 5.05;
@@ -268,15 +260,9 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   // A fence of split bamboo on the weather side and at the back.
   for (let z = k.z0 + 0.05; z < k.z1; z += 0.085) kitchen.block(V(0.016, 1.55, 0.062), at(k.x0 + 0.06, 0.82, z, r(-0.05, 0.05)), BAMBOO.clone().lerp(hex('#6e5d3f'), r()));
   for (let x = k.x0 + 0.05; x < k.x1; x += 0.085) kitchen.block(V(0.062, 1.55, 0.016), at(x, 0.82, k.z0 + 0.06, r(-0.05, 0.05)), BAMBOO.clone().lerp(hex('#4a3d2c'), r()));
-  // The clay stove (cà ràng) on a brick bench, a pan, and firewood below.
+  // The fire in the clay stove (cà ràng); the brick bench it stands on is a model of its own.
   const [sx, sz] = [k.x0 + 1.15, k.z0 + 0.45];
-  for (const dx of [-0.48, 0.48]) kitchen.block(V(0.12, 0.62, 0.55), at(sx + dx, 0.3, sz), hex('#7b6a58'));
-  kitchen.block(V(1.15, 0.09, 0.62), at(sx, 0.65, sz), hex('#8a7a68'));
-  shine.tube([V(sx - 0.15, 0.7, sz), V(sx - 0.15, 0.86, sz)], (t) => 0.15 + 0.03 * t, () => hex('#9a5a3a'), 16);
-  shine.tube([V(sx - 0.15, 0.87, sz), V(sx - 0.15, 0.93, sz)], (t) => 0.1 + 0.12 * t, () => hex('#1c1a19'), 18);
-  shine.fruit(V(sx + 0.3, 0.82, sz), V(0.13, 0.12, 0.13), () => hex('#26211e'), undefined, 14, 9);
-  fires.fruit(V(sx - 0.15, 0.78, sz + 0.13), V(0.07, 0.04, 0.03), () => new Color(6, 2, 0.4), undefined, 8, 6);
-  for (let i = 0; i < 15; i++) { const [x, y] = [sx - 0.34 + (i % 5) * 0.165, 0.08 + Math.floor(i / 5) * 0.14]; kitchen.tube([V(x, y, sz - 0.28), V(x + r(-0.02, 0.02), y, sz + r(0.24, 0.34))], () => r(0.05, 0.066), () => hex('#7a6248').multiplyScalar(r(0.7, 1.1)), 7); }
+  fires.fruit(V(sx, 0.72, sz + 0.1), V(0.06, 0.03, 0.03), () => new Color(6, 2, 0.4), undefined, 8, 6);
   for (const [x, y] of [[k.x0 + 0.5, 1.28], [k.x0 + 0.95, 1.2], [k.x0 + 1.45, 1.3]]) shine.fruit(V(x, y, k.z0 + 0.1), V(0.15, 0.15, 0.03), () => hex('#a5874f').multiplyScalar(r(0.7, 1)), undefined, 16, 8);
 
   // The stools at the tea table; the table itself and the bộ ván ngựa are models of their own.

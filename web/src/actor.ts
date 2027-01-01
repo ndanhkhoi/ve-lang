@@ -38,6 +38,8 @@ export class Actor {
       node.frustumCulled = false;
       if (node.material instanceof MeshStandardMaterial) {
         node.material.envMapIntensity = 0.9;
+        // People are never thinned out to open the view.
+        node.material.defines = { ...node.material.defines, PERSON: '' };
         // The bright grading deepens warm colours; this keeps skin as light as it was drawn.
         node.material.color.setRGB(1.1, 1.14, 1.2);
         // Made people carry pictures of closed eyes and a speaking mouth where glowing parts would be.

@@ -2,6 +2,7 @@ import {
   type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn,
 } from './farm-state';
 import type { SpotId } from './layout';
+import { closeness, type DecorId, type Friend, hotGoods, marketOpen, type Request } from './hamlet';
 import { TICKET_PRICE } from './river';
 
 /** Everything the game says. Southern Vietnamese, the way people talk in the Mekong Delta. */
@@ -49,6 +50,7 @@ export function morning(state: FarmState, night: { eaten: string[]; pests: PestI
   else if (night.pests.length) lines.push(`${PESTS[night.pests[0]].name} mới tới phá vườn.`);
   if (night.won) lines.push(night.won >= 600 ? `Trời ơi, trúng độc đắc ${night.won} đồng!` : `Vé số trúng ${night.won} đồng!`);
   else if (night.won === 0) lines.push('Vé số trật lất.');
+  if (state.day > 2) lines.push(MARKET.hello(state));
   if (state.traps.some(Boolean)) lines.push('Nhớ ra thăm câu, kéo lưới.');
   return lines.join(' ');
 }
@@ -88,9 +90,49 @@ const ASKING: [ask: (state: FarmState) => string, thanks: string][] = [
 ];
 /** Tí calls a sister `chị Hai` and a brother `anh Hai`. */
 const kin = (state: FarmState, line: string) => (state.gender === 'nam' ? line.replaceAll('chị', 'anh').replaceAll('Chị', 'Anh') : line);
-export const questAsk = (state: FarmState) => `${kin(state, ASKING[state.quest][0](state))} (${Math.min(state.owned(QUESTS[state.quest].want), QUESTS[state.quest].amount)}/${QUESTS[state.quest].amount})`;
-export const questThanks = (state: FarmState, quest: number) => kin(state, ASKING[quest][1]);
+const COUNT = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu'];
+/** How they ask once the first six wishes are done. {n} is how many, {x} what. */
+const WISHES: Record<Friend, [ask: string, thanks: string][]> = {
+  ti: [
+    ['Chị Hai ơi, má em sai qua xin {n} phần {x} nè, chị có hông?', 'Chị Hai số một! Má em gửi tiền chị.'],
+    ['Mấy đứa bạn tới nhà em chơi, chị cho em {n} phần {x} đãi tụi nó nghen!', 'Tụi nó khen quá trời luôn đó chị!'],
+  ],
+  ma: [
+    ['Nhà hết {x} rồi con. Con đem vô cho má {n} phần nấu bữa chiều nghen.', 'Đồ vườn nhà ăn khác liền. Để má nấu cho con ăn.'],
+    ['Dì Tư bên kia sông gửi lời hỏi {n} phần {x}. Con kiếm được thì má đem qua cho dì.', 'Dì Tư cảm ơn con đó. Dì nói con giỏi hết xóm.'],
+  ],
+  ba: [
+    ['Bữa nay ba thèm {x}. Con có dư thì để ba {n} phần.', 'Ngon dữ! Ngồi hiên nhà ăn món này là hết biết.'],
+    ['Mai nhà mình có giỗ, con lo giùm ba {n} phần {x} nghen.', 'Vậy là đủ mâm rồi. Ông bà mà thấy chắc ưng bụng lắm.'],
+  ],
+  'bac-ba': [
+    ['Mối trên chợ nổi hỏi {x} hoài. Con gom cho bác {n} phần, bác trả hơn giá thường.', 'Hàng đẹp quá! Mối này ruột rồi đó con.'],
+    ['Ghe bác chiều nay nhổ neo mà còn thiếu {n} phần {x}. Con giúp bác một tay nghen.', 'Kịp con nước rồi! Cảm ơn con nhiều.'],
+  ],
+};
+const wish = (state: FarmState, { from }: Request) => WISHES[from][state.day % WISHES[from].length];
+export function questAsk(state: FarmState): string {
+  const request = state.request!;
+  const line = state.quest < QUESTS.length ? ASKING[state.quest][0](state) : wish(state, request)[0].replace('{n}', COUNT[request.amount] ?? String(request.amount)).replace('{x}', low(request.want));
+  return `${kin(state, line)} (${Math.min(state.owned(request.want), request.amount)}/${request.amount})`;
+}
+/** `quest` is the place among the first wishes, or null for one of the daily ones. */
+export const questThanks = (state: FarmState, request: Request, quest: number | null) => kin(state, quest === null ? wish(state, request)[1] : ASKING[quest][1]);
+/** The step in a friendship, said when it grows. */
+export const CLOSER_TEXT: Record<Friend, string> = { ma: 'Má thương con hơn mỗi ngày', ba: 'Ba tự hào về con lắm', ti: 'Tí coi bạn như ruột thịt', 'bac-ba': 'Bác Ba coi con như người nhà' };
+export const friendship = (state: FarmState, who: Friend): string => '♥'.repeat(closeness(state.hearts[who]));
 
+/** The morning market. */
+export const MARKET = {
+  label: 'Ghé chợ', closed: 'Chợ tan rồi',
+  hello: (state: FarmState) => `Sáng nay chợ hút hàng: ${hotGoods(state.day, state.earned).map(low).join(', ')}.`,
+  sold: (made: number) => `Bán được ${made} đồng. Mai ghé nữa nghen!`,
+  decor: 'Đem về chưng trước sân, nhà cửa ấm cúng hẳn.',
+};
+export const DECOR_NOTE: Record<DecorId, string> = {
+  'd-sen': 'Bông nở hồng bên hiên', 'd-long-den': 'Tối lên đèn cho vui cửa vui nhà', 'd-bong-giay': 'Trổ bông đỏ rực quanh năm',
+  'd-ban-da': 'Chiều mát cả nhà ra ngồi uống trà', mai: 'Tết vàng cả góc sân', 'd-non-bo': 'Ba mê món này từ hồi trẻ',
+};
 const TI_IDLE = ['Chị Hai coi chừng chuột đồng nghen, nó khoái khoai với bắp lắm!', 'Mai mốt em lớn em cũng làm vườn giống chị Hai.', 'Sau mưa ốc bươu bò đầy, bắt đem bán cũng được tiền đó chị!'];
 
 export const tiIdle = (state: FarmState, turn: number) => kin(state, TI_IDLE[turn % TI_IDLE.length]);
@@ -118,11 +160,11 @@ export function itemNote(id: Parameters<typeof itemName>[0], seed = false): stri
 
 /** What to do next, worked out from the farm itself. */
 /** What to do next, and where: a person or place, or the plots it can be done on. */
-export type Goal = { text: string; at?: SpotId; plots?: number[] };
+export type Goal = { text: string; at?: SpotId | 'market'; plots?: number[] };
 export const hint = (state: FarmState): string => goal(state).text;
 export function goal(state: FarmState): Goal {
   const { plots } = state;
-  const quest = QUESTS[state.quest];
+  const quest = state.request;
   const which = (test: (i: number) => boolean) => plots.flatMap((_, i) => (test(i) ? [i] : []));
   if (quest && state.canDeliver(quest.from)) return { text: `Đem ${low(quest.want)} cho ${SPEAKER[quest.from]}`, at: quest.from };
   const sick = which((i) => plots[i].pest !== null && !state.isRipe(i));
@@ -132,6 +174,11 @@ export function goal(state: FarmState): Goal {
   if (state.energy <= 1) return { text: 'Hết sức rồi, ăn gì đó hoặc vô nhà ngủ', at: 'home' };
   const thirsty = which((i) => plots[i].crop !== null && !plots[i].watered);
   if (thirsty.length) return { text: 'Tưới nước cho cây đang lớn', plots: thirsty };
+  // With the garden looked after there is time for the market and for the neighbours.
+  const wanted = state.day > 2 && marketOpen(state.hour) ? hotGoods(state.day, state.earned).find((id) => state.sellable(id) > 1) : undefined;
+  if (wanted) return { text: `Chợ sáng đang hút ${low(wanted)}, đem ra bán đi`, at: 'market' };
+  if (state.hour >= 17 && plots.some((p) => p.crop !== null)) return { text: 'Chiều tối rồi, vô nhà ngủ cho cây lớn', at: 'home' };
+  if (quest && state.day > 1 && plots.some((p) => p.crop !== null)) return { text: `${SPEAKER[quest.from]} đang cần ${low(quest.want)} (${Math.min(state.owned(quest.want), quest.amount)}/${quest.amount})`, at: quest.from };
   const bare = which((i) => plots[i].tilled && !plots[i].crop);
   const seeds = CROP_IDS.some((id) => state.seeds[id] > 0);
   if (plots.some((p) => p.crop !== null)) return bare.length && seeds ? { text: 'Gieo thêm giống, hoặc ngủ cho cây lớn', plots: bare } : { text: 'Cuốc thêm đất, hoặc ngủ cho cây lớn', at: 'home' };

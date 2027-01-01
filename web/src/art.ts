@@ -64,3 +64,6 @@ export async function fetchArt(wanted: (path: string) => boolean, onProgress?: (
   // Ask the browser not to clear it when the device runs low on space.
   void navigator.storage?.persist?.().catch(() => undefined);
 }
+
+/** Whether this version of the game carries a file. Nothing is sold or sent for that could not be shown. */
+export const carries = (path: string): boolean => ART.some(([name]) => name === path);

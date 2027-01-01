@@ -1,7 +1,7 @@
 import {
   BufferGeometry, Color, DoubleSide, type Material, Matrix4, Mesh, MeshStandardMaterial, PointLight, type Scene, Vector2, Vector3,
 } from 'three';
-import { COOP, FENCES, groundHeight, HAYSTACK, HOUSE, LANE, LOG_BRIDGE, logHeight, NEIGHBOURS, type Point, POLES, PORCH, PORCH_FLOOR } from './layout';
+import { FENCES, groundHeight, HOUSE, LANE, LOG_BRIDGE, logHeight, NEIGHBOURS, type Point, POLES, PORCH, PORCH_FLOOR } from './layout';
 import { share } from './look';
 import type { Textures } from './materials';
 import { random, Shape } from './shapes';
@@ -20,13 +20,16 @@ export class Village {
   /** `home` are the finished surfaces of our own house; the family across the river arm built the same way. */
   constructor(private scene: Scene, private textures: Textures, home: Mesh[], private small: boolean) {
     this.wood = textures.surface('planks', 1.6, { vertexColors: true });
+    // Lamplight behind the bars is strongest low down, where the lamp stands, and fades towards the frame.
+    this.panes.onBeforeCompile = (shader) => {
+      share(shader);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= 0.2 + 1.1 * exp(-pow((vFogPlace.y - 1.5) * 2.0, 2.0)) * (0.75 + 0.25 * sin(vFogPlace.x * 2.6));');
+    };
     this.buildLane();
     this.buildLogBridge();
     this.buildThatch(home);
     this.buildTin();
     this.buildPoles();
-    this.buildHaystack();
-    this.buildCoop();
     this.buildFences();
     this.buildWindows();
   }
@@ -35,7 +38,7 @@ export class Village {
   light(dark: number): void {
     const on = Math.min(1, Math.max(0, (dark - 0.15) * 2));
     this.panes.emissiveIntensity = on * 1.6;
-    for (const lamp of this.lamps) lamp.intensity = on * 9;
+    for (const lamp of this.lamps) lamp.intensity = on * 13;
   }
 
   private add(geometry: BufferGeometry, material: Material, cast = true): Mesh {
@@ -91,7 +94,7 @@ export class Village {
   /** Every lamp costs every surface a little, so a phone only gets the one on our own porch. */
   private lamp(x: number, y: number, z: number): void {
     if (this.small && Math.abs(x) > 10) return;
-    const lamp = new PointLight('#ffb765', 0, 9, 1.7);
+    const lamp = new PointLight('#ffb765', 0, 13, 1.5);
     lamp.position.set(x, y, z);
     this.scene.add(lamp);
     this.lamps.push(lamp);
@@ -197,23 +200,6 @@ export class Village {
     this.add(wire.build(), this.plain, false);
   }
 
-  private buildHaystack(): void {
-    const shape = new Shape();
-    const r = random(8);
-    const y = groundHeight(HAYSTACK);
-    const { x, z } = HAYSTACK;
-    shape.fruit(V(x, y + 0.9, z), V(1.55, 1.75, 1.55), () => hex('#b89a55').multiplyScalar(r(0.72, 1.06)), (u, v) => 1 + 0.05 * Math.sin(u * 50) * Math.sin(v * 9) + (v > 0.5 ? 0.06 : 0), 40, 20);
-    for (let i = 0; i < 620; i++) {
-      // Loose straw hanging down the sides like thatch.
-      const a = r(0, 6.28);
-      const up = r(0.02, 0.97);
-      const out = Math.sqrt(1 - up * up) * 1.6;
-      shape.blade({ at: V(x + Math.sin(a) * out, y + 0.9 + up * 1.72, z + Math.cos(a) * out), yaw: a + r(-0.5, 0.5), pitch: r(-1.45, -0.75), length: r(0.35, 0.75), width: 0.035, segments: 1, color: hex('#a98a48'), tip: hex('#d6bd78') });
-    }
-    shape.tube([V(x, y, z), V(x + 0.05, y + 3.3, z)], () => 0.045, () => hex('#7d6a48'), 6);
-    this.add(shape.build(), this.plain);
-  }
-
   private buildFences(): void {
     const shape = new Shape();
     const r = random(44);
@@ -239,19 +225,6 @@ export class Village {
     this.add(shape.build(), this.plain);
   }
 
-  private buildCoop(): void {
-    const shape = new Shape();
-    const y = groundHeight(COOP);
-    const { x, z } = COOP;
-    const post = hex('#8b7350');
-    for (const dx of [-0.8, 0.8]) for (const dz of [-0.55, 0.55]) shape.block(V(0.07, 1.25, 0.07), at(x + dx, y + 0.6, z + dz), post);
-    shape.block(V(1.7, 0.05, 1.2), at(x, y + 0.42, z), post);
-    for (let i = 0; i <= 12; i++) for (const dz of [-0.55, 0.55]) shape.block(V(0.028, 0.7, 0.028), at(x - 0.8 + i * 0.133, y + 0.78, z + dz), hex('#b49a6a'));
-    for (let i = 0; i <= 8; i++) for (const dx of [-0.8, 0.8]) shape.block(V(0.028, 0.7, 0.028), at(x + dx, y + 0.78, z - 0.55 + i * 0.137), hex('#b49a6a'));
-    for (const side of [-1, 1]) shape.block(V(2, 0.05, 0.86), new Matrix4().makeRotationX(side * 0.42).setPosition(x, y + 1.3, z + side * 0.36), hex('#9a8a63'));
-    shape.block(V(0.24, 0.03, 1), new Matrix4().makeRotationX(0.42).setPosition(x + 0.4, y + 0.22, z - 0.98), post);
-    this.add(shape.build(), this.wood);
-  }
 }
 
 /** Old poured concrete: the relief of the yard scan, stained by rain and moss, without its colour. */
@@ -262,7 +235,14 @@ function concrete(textures: Textures): MeshStandardMaterial {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
       float grain = dot(texture2D(map, vMapUv * 0.9).rgb, vec3(0.5, 0.4, 0.1));
       float stain = dot(texture2D(map, vMapUv * 0.13).rgb, vec3(0.5, 0.4, 0.1));
-      diffuseColor.rgb *= (0.72 + 0.75 * grain) * mix(vec3(1.0), vec3(0.72, 0.78, 0.62), smoothstep(0.28, 0.5, stain));`);
+      diffuseColor.rgb *= (0.72 + 0.75 * grain) * mix(vec3(1.0), vec3(0.72, 0.78, 0.62), smoothstep(0.28, 0.5, stain));
+      // Years of bicycles and rain: the edges have crumbled, soil and moss creep in from both sides.
+      float rim = ${((LANE.z1 - LANE.z0) / 2).toFixed(2)} - abs(vFogPlace.z - ${((LANE.z0 + LANE.z1) / 2).toFixed(2)});
+      float gnaw = 0.5 * sin(vFogPlace.x * 2.3 + 1.7 * sin(vFogPlace.x * 0.9)) + 0.5 * sin(vFogPlace.x * 7.1 + vFogPlace.z) + 1.4 * grain;
+      if (rim < 0.055 * gnaw) discard;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.075) * (0.6 + 1.2 * grain), (1.0 - smoothstep(0.02, 0.34, rim + 0.09 * gnaw - 0.05)) * 0.8);
+      // A dull track down the middle where everybody walks.
+      diffuseColor.rgb *= 0.9 + 0.14 * smoothstep(0.1, 0.5, abs(rim - 0.45));`);
   };
   return material;
 }
