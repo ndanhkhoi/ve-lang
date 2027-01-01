@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { FORAGE_SPOTS, PLOT_COUNT } from '../src/farm-state';
-import { canStand, FORAGE_PLACES, groundHeight, PLOTS, SPOTS, START, walk, WATER_LEVEL } from '../src/layout';
+import { canStand, FORAGE_PLACES, groundHeight, PLOTS, SPOTS, START, wading, walk, WATER_LEVEL } from '../src/layout';
 
 /** Every half-metre cell that can be walked to from the start. */
 function reachable(): { x: number; z: number }[] {
@@ -31,7 +31,15 @@ it('lets the player reach every plot, person, find and the door', () => {
   for (const spot of Object.values(SPOTS)) expect(gap(spot)).toBeLessThan(0.8);
 });
 
-it('keeps the player out of the canals', () => {
-  expect(canStand({ x: 0, z: 2.2 })).toBe(false);
-  expect(walk({ x: 0, z: 3.5 }, 0, -0.5)).toEqual({ x: 0, z: 3.5 });
+it('lets the player wade the garden ditches but not the river', () => {
+  expect(canStand({ x: 0, z: 2.2 })).toBe(true);
+  expect(wading({ x: 0, z: 2.2 })).toBeGreaterThan(0.3);
+  expect(canStand({ x: 12, z: 2.2 })).toBe(false);
+  expect(canStand({ x: 0, z: -18 })).toBe(false);
+});
+
+it('does not let a wader climb straight onto a bridge', () => {
+  const at = { x: -5.5, z: 2.2 };
+  expect(canStand(at)).toBe(true);
+  expect(walk(at, -0.4, 0)).toEqual(at);
 });

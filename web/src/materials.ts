@@ -1,30 +1,46 @@
 import {
-  DoubleSide, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type LoadingManager,
-  type MeshStandardMaterialParameters, type Object3D, Texture,
+  DoubleSide, type Material, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type LoadingManager,
+  type MeshStandardMaterialParameters, type Object3D, Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
+import { share } from './look';
+import { PUSH, touch, WAVES } from './touch';
 
-/** Seconds since the start, shared by everything that sways or flows. */
-export const clock = { value: 0 };
 
 const WIND = /* glsl */ `
 #include <begin_vertex>
 #ifdef USE_INSTANCING
-  vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  mat4 stand = modelMatrix * instanceMatrix;
 #else
-  vec3 root = modelMatrix[3].xyz;
+  mat4 stand = modelMatrix;
 #endif
+vec3 root = stand[3].xyz;
 float bend = swing * pow(max(position.y, 0.0) / swingHeight, 1.6);
-float gust = 0.6 + 0.4 * sin(time * 0.37 + root.x * 0.11);
-transformed.x += bend * gust * sin(time * 1.3 + root.x * 0.6 + root.z * 0.4 + position.x * 0.7);
-transformed.z += bend * gust * 0.7 * cos(time * 1.05 + root.z * 0.7 + position.z * 0.9);
-`;
+float gust = gustAt(root.xz);
+// Leaning with the gust, and trembling the faster the harder it blows.
+vec2 blown = vec2(0.86, 0.5) * gust * gust * 0.75 + gust * vec2(
+  sin(worldTime * (1.3 + wind * 0.5) + root.x * 0.6 + root.z * 0.4 + position.x * 0.7),
+  0.7 * cos(worldTime * (1.05 + wind * 0.5) + root.z * 0.7 + position.z * 0.9)) * 0.75;
+transformed.xz += bend * (blown * mat2(stand[0].xz, stand[2].xz)) / dot(stand[0].xyz, stand[0].xyz);
+${PUSH}`;
+
+/** Makes a plant's surface bend in the wind and give way to whoever walks through it. */
+function sway(shader: WebGLProgramParametersWithUniforms, swing: number, height: number): void {
+  share(shader);
+  Object.assign(shader.uniforms, { swing: { value: swing }, swingHeight: { value: height }, walkers: touch.walkers });
+  shader.vertexShader = `uniform float swing, swingHeight;\nuniform vec2 walkers[2];\n${shader.vertexShader}`.replace('#include <begin_vertex>', WIND);
+}
+
+/** The same for a scanned plant, whose shape has to be in metres and stand at the origin. */
+export function giveSway(material: Material, swing: number, height: number): void {
+  material.onBeforeCompile = (shader) => sway(shader, swing, height);
+  material.customProgramCacheKey = () => 'scanned plant';
+}
 
 /** Painted leaves that sway: `swing` metres at `height` metres above the ground. */
 export function leaves(swing: number, height: number, options: MeshStandardMaterialParameters = {}): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.62, ...options });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { time: clock, swing: { value: swing }, swingHeight: { value: height } });
-    shader.vertexShader = `uniform float time, swing, swingHeight;\n${shader.vertexShader}`.replace('#include <begin_vertex>', WIND);
+    sway(shader, swing, height);
     // Sunlight passes through a leaf: its shaded side glows a little.
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
@@ -117,6 +133,7 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
     mudMap: { value: textures.load('mud_color', true) }, mudNormal: { value: textures.load('mud_normal') },
   };
   material.onBeforeCompile = (shader) => {
+    share(shader);
     Object.assign(shader.uniforms, extra);
     shader.vertexShader = `attribute vec2 ground;\nvarying vec2 vGround;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = ground;');
@@ -148,16 +165,22 @@ export function waterMaterial(ripples: Texture): MeshStandardMaterial {
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.time = clock;
+    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining });
+    share(shader);
     // Near the horizon the canal mirrors the trees on the far bank, which the sky picture knows nothing about.
     const mirror = /* glsl */ `#include <lights_fragment_end>
       vec3 bounced = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
       reflectedLight.indirectSpecular *= mix(vec3(0.16, 0.21, 0.1), vec3(0.92, 0.96, 0.98), smoothstep(0.1, 0.42, bounced.y));`;
     // Three readings at sizes that never line up hide the repeats; far away the ripples flatten out.
-    shader.fragmentShader = `uniform float time;\n${shader.fragmentShader}`.replace('#include <normal_fragment_maps>',
+    shader.fragmentShader = `uniform float raining;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}\nvoid main() {`).replace('#include <normal_fragment_maps>',
       ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz',
-        `mix((texture2D(normalMap, vNormalMapUv + time * vec2(0.008, 0.013)).xyz + texture2D(normalMap, vNormalMapUv.yx * 0.43 - time * vec2(0.006, -0.009)).xyz
-          + texture2D(normalMap, mat2(0.8, 0.6, -0.6, 0.8) * vNormalMapUv * 0.19 + time * 0.003).xyz) / 3.0, vec3(0.5, 0.5, 1.0), smoothstep(8.0, 45.0, length(vViewPosition)) * 0.75)`)).replace('#include <lights_fragment_end>', mirror);
+        `mix((texture2D(normalMap, vNormalMapUv + worldTime * vec2(0.008, 0.013)).xyz + texture2D(normalMap, vNormalMapUv.yx * 0.43 - worldTime * vec2(0.006, -0.009)).xyz
+          + texture2D(normalMap, mat2(0.8, 0.6, -0.6, 0.8) * vNormalMapUv * 0.19 + worldTime * 0.003).xyz) / 3.0, vec3(0.5, 0.5, 1.0), smoothstep(8.0, 45.0, length(vViewPosition)) * 0.75)`) + /* glsl */ `
+      vec2 slope = ringSlope(vFogPlace.xz) * 0.9;
+      if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 1.1 * (1.0 - vFogDepth / 24.0);
+      // Gusts ruffle the canal in moving patches; between them it lies smooth and mirrors the bank.
+      normal = normalize(mix(nonPerturbedNormal, normal, 0.45 + 0.9 * gustAt(vFogPlace.xz)));
+      normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));`).replace('#include <lights_fragment_end>', mirror);
   };
   return material;
 }

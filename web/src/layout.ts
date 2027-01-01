@@ -5,6 +5,8 @@ type Box = { x0: number; x1: number; z0: number; z1: number };
 
 export const WATER_LEVEL = -0.42;
 export const HALF_WIDTH = 9.6;
+/** How far from the bank a person can still wade: the garden ditches, not the river. */
+const DEEP = 0.85;
 export const VILLAGE: Box = { x0: -HALF_WIDTH, x1: HALF_WIDTH, z0: 3, z1: 60 };
 const BED_DEPTH = 4.4;
 const CANAL = 1.6;
@@ -97,14 +99,19 @@ export function canStand(p: Point): boolean {
   if (ROUND.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r)) return false;
   if (edge(HOUSE, p) < 0.3) return false;
   if (onBridge(p, 0.15) || inside(DOCK, p, 0.2)) return true;
-  if (p.z > 14) return false;
-  return [VILLAGE, ...BEDS].some((b) => inside(b, p, 0.4));
+  if (p.z > 14 || Math.abs(p.x) > HALF_WIDTH + 0.5 || p.z < BEDS[2].z0 - 0.5) return false;
+  return shore(p) < DEEP;
 }
+
+/** How deep the water is for somebody standing here; 0 on dry ground. */
+export const wading = (p: Point, level = WATER_LEVEL) => Math.max(0, level - floorHeight(p));
 
 /** Moves as far as the ground allows, sliding along whatever is in the way. */
 export function walk(from: Point, dx: number, dz: number): Point {
   const tries = [{ x: from.x + dx, z: from.z + dz }, { x: from.x + dx, z: from.z }, { x: from.x, z: from.z + dz }];
-  return tries.find(canStand) ?? from;
+  const height = floorHeight(from);
+  // Nobody climbs straight out of the canal onto a bridge.
+  return tries.find((p) => canStand(p) && Math.abs(floorHeight(p) - height) < 0.4) ?? from;
 }
 
 /** True where the walls of the house would fill the camera's view. */

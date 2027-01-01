@@ -1,13 +1,43 @@
-import { CustomToneMapping, ShaderChunk, type Vector3, type WebGLRenderer } from 'three';
+import { Color, CustomToneMapping, Material, ShaderChunk, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { clock } from './clock';
+
+/** What every surface knows about the day: the same wind, sun, haze and passing clouds reach everything at once. */
+export const nature = {
+  worldTime: clock,
+  /** 0 is dead calm, 1 a fresh breeze, 2 a storm. */
+  wind: { value: 0.7 },
+  /** How dark the shadows of passing clouds are. */
+  clouds: { value: 0.5 },
+  sunWay: { value: new Vector3(0.7, 0.5, 0.4).normalize() },
+  /** Colour the haze takes on towards the sun. */
+  glow: { value: new Color(1.16, 1.06, 0.86) },
+};
+/** Every material with its own `onBeforeCompile` has to call this too. */
+export const share = (shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms'>) => void Object.assign(shader.uniforms, nature);
+
+const COMMON = /* glsl */ `
+uniform float worldTime, wind, clouds;
+uniform vec3 sunWay, glow;
+/** Gusts cross the land as moving fronts, so a field bends in waves. */
+float gustAt(vec2 p) {
+  float front = dot(p, vec2(0.86, 0.5)) * 0.24 - worldTime * 1.05;
+  float g = sin(front) * 0.5 + sin(front * 0.47 + p.y * 0.13 + 1.7) * 0.5;
+  return wind * (0.35 + 0.65 * smoothstep(-0.35, 0.9, g));
+}
+`;
 
 /**
- * The look of every surface: filmic contrast with warm lights and rich greens, and morning haze that glows towards
- * the sun and lies low over the water. Both live in code every surface runs anyway, so they cost almost nothing.
- * Must run before the first material is built.
+ * Filmic contrast with warm lights, haze that glows towards the sun and lies low over the water, and cloud shadows.
+ * All of it sits in code every surface runs anyway. Must run before the first material is built.
  */
-export function setLook(renderer: WebGLRenderer, sun: Vector3): void {
+export function setLook(renderer: WebGLRenderer): void {
   renderer.toneMapping = CustomToneMapping;
-  ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', /* glsl */ `
+  Material.prototype.onBeforeCompile = share;
+  const edit = (chunk: keyof typeof ShaderChunk, from: string, to: string) => {
+    if (!ShaderChunk[chunk].includes(from)) throw new Error(`${chunk} changed`);
+    (ShaderChunk as Record<string, string>)[chunk] = ShaderChunk[chunk].replace(from, to);
+  };
+  edit('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', /* glsl */ `
     vec3 CustomToneMapping( vec3 color ) {
       vec3 c = ACESFilmicToneMapping( color );
       float light = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
@@ -15,12 +45,19 @@ export function setLook(renderer: WebGLRenderer, sun: Vector3): void {
       c *= mix( vec3( 0.97, 0.98, 0.96 ), vec3( 1.04, 1.005, 0.92 ), smoothstep( 0.05, 0.7, light ) );
       return saturate( c );
     }`);
-  ShaderChunk.fog_pars_vertex = ShaderChunk.fog_pars_vertex.replace('varying float vFogDepth;', 'varying float vFogDepth;\nvarying vec3 vFogPlace;');
-  ShaderChunk.fog_vertex = ShaderChunk.fog_vertex.replace('vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z;\nvFogPlace = transpose( mat3( viewMatrix ) ) * ( mvPosition.xyz - viewMatrix[ 3 ].xyz );');
-  ShaderChunk.fog_pars_fragment = ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth;\nvarying vec3 vFogPlace;');
-  ShaderChunk.fog_fragment = ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', /* glsl */ `
-    vec3 fogWay = normalize( vFogPlace - cameraPosition );
-    float towards = pow( saturate( dot( fogWay, vec3( ${sun.toArray().map((v) => v.toFixed(4)).join(', ')} ) ) ), 3.0 );
+  edit('fog_pars_vertex', 'varying float vFogDepth;', `varying float vFogDepth;\nvarying vec3 vFogPlace;\n${COMMON}`);
+  edit('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z;\nvFogPlace = transpose( mat3( viewMatrix ) ) * ( mvPosition.xyz - viewMatrix[ 3 ].xyz );');
+  edit('fog_pars_fragment', 'varying float vFogDepth;', `varying float vFogDepth;\nvarying vec3 vFogPlace;\n${COMMON}`);
+  edit('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', /* glsl */ `
+    float towards = pow( saturate( dot( normalize( vFogPlace - cameraPosition ), sunWay ) ), 3.0 );
     float low = saturate( 1.0 - vFogPlace.y / 4.0 ) * smoothstep( 14.0, 42.0, vFogDepth ) * 0.3;
-    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), vec3( 1.16, 1.06, 0.86 ), towards ), saturate( fogFactor + low ) );`);
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), glow, towards ), saturate( fogFactor + low ) );`);
+  edit('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', /* glsl */ `getDirectionalLightInfo( directionalLight, directLight );
+    #ifdef USE_FOG
+    {
+      vec2 under = vFogPlace.xz + vec2( worldTime * 0.9, worldTime * 0.5 );
+      float cloud = sin( under.x * 0.055 ) * sin( under.y * 0.047 ) + 0.5 * sin( under.x * 0.11 - under.y * 0.083 );
+      directLight.color *= 1.0 - clouds * smoothstep( 0.25, 0.85, cloud );
+    }
+    #endif`);
 }

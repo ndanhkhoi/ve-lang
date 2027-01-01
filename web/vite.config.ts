@@ -4,12 +4,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig, type Plugin } from 'vite';
 
-const ART_FOLDERS = ['characters', 'items', 'models', 'portraits', 'sky', 'textures', 'ui'];
+const ART_FOLDERS = ['characters', 'items', 'models', 'portraits', 'sky', 'sound', 'textures', 'ui'];
 
 /** `virtual:art-manifest`: every picture and model with its size and a revision of its content, for src/art.ts. */
 function artManifest(): Plugin {
   const id = 'virtual:art-manifest';
-  const files = () => ART_FOLDERS.flatMap((folder) => readdirSync(`public/${folder}`).filter((name) => /\.(webp|glb|hdr)$/.test(name)).sort().map((name) => {
+  const files = () => ART_FOLDERS.flatMap((folder) => readdirSync(`public/${folder}`).filter((name) => /\.(webp|glb|hdr|mp3)$/.test(name)).sort().map((name) => {
     const content = readFileSync(`public/${folder}/${name}`);
     return [`${folder}/${name}`, content.length, createHash('sha1').update(content).digest('hex').slice(0, 10)];
   }));
@@ -57,7 +57,7 @@ export default defineConfig({
       // the worker only serves it, and lets the loader's own requests (?rev=) through to the network.
       globPatterns: ['*.{html,png,svg}', 'assets/*.{js,css,woff2}'],
       runtimeCaching: [{
-        urlPattern: new RegExp(`/(${ART_FOLDERS.join('|')})/[^/?]+\\.(webp|glb|hdr)$`),
+        urlPattern: new RegExp(`/(${ART_FOLDERS.join('|')})/[^/?]+\\.(webp|glb|hdr|mp3)$`),
         handler: 'CacheFirst',
         options: { cacheName: 'art' },
       }],

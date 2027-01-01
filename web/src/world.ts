@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, type Group, InstancedMesh, LatheGeometry, type LoadingManager, type Material,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, LatheGeometry, type LoadingManager, type Material,
   Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, SRGBColorSpace, Vector2, Vector3,
 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -8,7 +8,8 @@ import { type FarmState, forageOn, type GoodId } from './farm-state';
 import {
   FORAGE_PLACES, BRIDGE, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, WATER_LEVEL,
 } from './layout';
-import { halvePictures, landMaterial, leaves, Textures, waterMaterial } from './materials';
+import { clock } from './clock';
+import { giveSway, halvePictures, landMaterial, leaves, Textures, waterMaterial } from './materials';
 import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, foliagePicture, fruitTree, grassTuft, nipaPalm, waterHyacinth } from './plants';
 import { random, Shape } from './shapes';
 
@@ -27,16 +28,35 @@ function nearPath(p: Point): number {
 }
 const plotGap = (p: Point) => Math.min(...PLOTS.map((q) => Math.max(Math.abs(q.x - p.x), Math.abs(q.z - p.z))));
 
+/** A packed model's shape, unpacked to metres so its own height can be read while drawing. */
+function inMetres(node: Mesh): BufferGeometry {
+  const geometry = node.geometry.clone() as BufferGeometry;
+  for (const name of ['position', 'normal', 'tangent']) {
+    const packed = geometry.attributes[name];
+    if (!packed) continue;
+    const plain = new Float32Array(packed.count * packed.itemSize);
+    for (let i = 0; i < packed.count; i++) for (let k = 0; k < packed.itemSize; k++) plain[i * packed.itemSize + k] = packed.getComponent(i, k);
+    geometry.setAttribute(name, new BufferAttribute(plain, packed.itemSize));
+  }
+  geometry.applyMatrix4(node.matrixWorld);
+  geometry.computeBoundingBox();
+  return geometry;
+}
+
 export class World {
   private textures: Textures;
   private soil: Mesh[] = [];
   private crops: Mesh[] = [];
+  private tall: boolean[] = [];
   private pests: Mesh[] = [];
   private finds: Partial<Record<GoodId, Mesh | InstancedMesh>>[] = [];
   private fedMarks: Mesh[] = [];
   private dry: MeshStandardMaterial;
   private wet: MeshStandardMaterial;
   private marker: Mesh;
+  private boats: Group[] = [];
+  /** Bushes and ferns somebody can push through. */
+  private brush: Point[] = [];
   private crop = leaves(0.035, 0.8);
 
   constructor(private scene: Scene, manager: LoadingManager, private models: GLTFLoader, private light: boolean) {
@@ -68,6 +88,7 @@ export class World {
       this.soil[i].visible = plot.tilled;
       this.soil[i].material = plot.watered ? this.wet : this.dry;
       this.crops[i].visible = plot.crop !== null;
+      this.tall[i] = plot.growth > 1;
       if (plot.crop) this.crops[i].geometry = cropGeometry(plot.crop, plot.growth);
       this.pests[i].visible = plot.pest !== null;
       if (plot.pest) this.pests[i].geometry = pestGeometry(plot.pest);
@@ -76,6 +97,22 @@ export class World {
     const today = forageOn(state.day);
     this.finds.forEach((kinds, i) => {
       for (const [id, mesh] of Object.entries(kinds)) mesh.visible = today[i] === id && !state.foraged.includes(i);
+    });
+  }
+
+  /** True where leaves brush against a person: in a bush, or between grown crops. */
+  rustles(p: Point): boolean {
+    return this.brush.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 0.55)
+      || PLOTS.some((q, i) => this.crops[i].visible && this.tall[i] && Math.abs(q.x - p.x) < 0.85 && Math.abs(q.z - p.z) < 0.85);
+  }
+
+  /** Moves what floats. */
+  update(): void {
+    const t = clock.value;
+    this.boats.forEach((boat, i) => {
+      boat.position.y = WATER_LEVEL - 0.1 + 0.018 * Math.sin(t * 1.1 + i * 2) + 0.009 * Math.sin(t * 1.9 + i);
+      boat.rotation.x = 0.012 * Math.sin(t * 0.9 + i * 1.3);
+      boat.rotation.z = 0.03 * Math.sin(t * 1.3 + i * 2.1);
     });
   }
 
@@ -360,20 +397,24 @@ export class World {
     for (const z of [-1.3, 0.1, 1.5]) inner.block(V(1.02, 0.035, 0.26), place(0, 0.27, z), new Color(0.9, 0.85, 0.8));
     const wood = this.textures.surface('planks', 1.4, { vertexColors: true, side: DoubleSide, color: '#a98667' });
     const geometry = mergeGeometries([hull.build(), inner.build()]);
-    for (const [x, z, turn] of [[-11.5, 6.1, 0.12], [13.2, -3.5, -0.25], [-13.6, -9, 0.05]]) {
-      const boat = this.add(geometry, wood);
+    this.boats = [[-11.5, 6.1, 0.12], [13.2, -3.5, -0.25], [-13.6, -9, 0.05]].map(([x, z, turn]) => {
+      const boat = new Group();
+      boat.add(this.add(geometry, wood));
       boat.position.set(x, WATER_LEVEL - 0.1, z);
+      boat.rotation.order = 'YXZ';
       boat.rotation.y = turn;
-    }
+      this.scene.add(boat);
+      return boat;
+    });
     // Bác Ba's melons, loaded and waiting.
     const load = new Mesh(cropGeometry('dua', 3), this.crop);
     load.castShadow = true;
     for (const dz of [-0.75, -0.2, 0.8]) {
       const melons = load.clone();
-      melons.position.set(-11.5 + dz * 0.12, WATER_LEVEL - 0.08, 6.1 + dz);
+      melons.position.set(0, 0.02, dz);
       melons.rotation.y = dz * 5;
       melons.scale.setScalar(0.95);
-      this.scene.add(melons);
+      this.boats[0].add(melons);
     }
   }
 
@@ -499,11 +540,12 @@ export class World {
     }
     this.add(net.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }));
 
-    const put = (file: string, spots: Spot[], prepare?: (o: Object3D) => void) => {
+    const put = (file: string, spots: Spot[], prepare?: (o: Object3D) => void, plant = false) => {
+      if (plant) this.brush.push(...spots);
       this.models.load(`models/${file}.glb`, (gltf) => {
         prepare?.(gltf.scene);
         if (this.light) halvePictures(gltf.scene);
-        this.instances(gltf.scene, spots);
+        this.instances(gltf.scene, spots, plant);
       });
     };
     const shade = random(13);
@@ -516,23 +558,24 @@ export class World {
       }
       return spots;
     };
-    put('fern_02', edge(this.light ? 4 : 10));
-    put('weed_plant_02', edge(this.light ? 8 : 26), (o) => o.children.slice(1).forEach((extra) => extra.removeFromParent()));
-    put('shrub_03', [...edge(8), { x: 1.1, z: 5.2 }, { x: 8.5, z: 9.9 }]);
-    put('calathea_orbifolia_01', [{ x: 1.25, z: 8.8, scale: 1.2 }, { x: 1.2, z: 9.7, scale: 1 }, { x: 8.35, z: 9.2, scale: 1.2 }]);
+    put('fern_02', edge(this.light ? 4 : 10), undefined, true);
+    put('weed_plant_02', edge(this.light ? 8 : 26), (o) => o.children.slice(1).forEach((extra) => extra.removeFromParent()), true);
+    put('shrub_03', [...edge(8), { x: 1.1, z: 5.2 }, { x: 8.5, z: 9.9 }], undefined, true);
+    put('calathea_orbifolia_01', [{ x: 1.25, z: 8.8, scale: 1.2 }, { x: 1.2, z: 9.7, scale: 1 }, { x: 8.35, z: 9.2, scale: 1.2 }], undefined, true);
     if (!this.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: SPOTS['bac-ba'].x + 0.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
     put('wooden_bucket_02', [{ x: 1.5, z: 7.3, scale: 1 }, { x: -9.9, z: 8.5, y: 0.1, scale: 1 }]);
     put('bananas', [{ x: 7.2, z: 9, y: 0.22, scale: 1 }]);
   }
 
   /** Puts copies of a loaded model on the ground, one draw call per surface. */
-  private instances(model: Group | Object3D, spots: Spot[]): void {
+  private instances(model: Group | Object3D, spots: Spot[], plant = false): void {
     model.updateMatrixWorld(true);
     model.traverse((node) => {
       if (!(node instanceof Mesh)) return;
-      const mesh = new InstancedMesh(node.geometry, node.material, spots.length);
       // Packed models carry their real size in the node, so keep it under each copy's own place.
-      const own = node.matrixWorld;
+      const own = plant ? new Matrix4() : node.matrixWorld;
+      const mesh = new InstancedMesh(plant ? inMetres(node) : node.geometry, node.material, spots.length);
+      if (plant) giveSway(node.material as Material, 0.05, mesh.geometry.boundingBox!.max.y);
       spots.forEach((p, i) => {
         const turn = new Quaternion().setFromAxisAngle(UP, p.turn ?? i * 2.4);
         mesh.setMatrixAt(i, new Matrix4().compose(V(p.x, p.y ?? groundHeight(p), p.z), turn, V(1, 1, 1).multiplyScalar(p.scale ?? 1)).multiply(own));

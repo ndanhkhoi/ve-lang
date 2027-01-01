@@ -1,4 +1,5 @@
-import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2 } from 'three';
+import { share } from './look';
 import { FarmPoser } from './farm-moves';
 import type { Action } from './farm-state';
 import { TOOLS } from './tools';
@@ -13,6 +14,9 @@ export class Actor {
   private gait: AnimationAction;
   private move: AnimationAction | null = null;
   private poser: FarmPoser;
+  /** How high this person is wet (in the world), and how wet, from 1 down to 0. */
+  private soaked = { value: new Vector2(0, 0) };
+  private wetTo = 0;
   private job: { action: Action; t: number } | null = null;
 
   constructor(model: Object3D, private clips: Map<string, AnimationClip>, idle: Gait = 'breathing_idle') {
@@ -24,6 +28,15 @@ export class Actor {
       node.frustumCulled = false;
       if (node.material instanceof MeshStandardMaterial) {
         node.material.envMapIntensity = 1.1;
+        node.material.onBeforeCompile = (shader) => {
+          share(shader);
+          shader.uniforms.soaked = this.soaked;
+          // Cloth and hair that were under water are darker and shine, up to an uneven line.
+          shader.fragmentShader = `uniform vec2 soaked;\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+            float soak = soaked.y * (1.0 - smoothstep(-0.05, 0.05, vFogPlace.y - soaked.x + 0.03 * sin(vFogPlace.x * 31.0 + vFogPlace.z * 27.0)));
+            diffuseColor.rgb *= 1.0 - 0.42 * soak;
+            roughnessFactor = mix(roughnessFactor, 0.34, soak * 0.8);`);
+        };
       }
     });
     this.poser = new FarmPoser(this.root);
@@ -75,6 +88,18 @@ export class Actor {
     const next = action && TOOLS[action];
     if (next && next.parent !== this.root) this.root.add(next);
   }
+
+  /** `depth` is how deep this person stands in water; out of it, clothes dry in about a minute. */
+  soak(depth: number, delta: number): void {
+    const wet = this.soaked.value;
+    if (depth > 0.04) {
+      this.wetTo = Math.max(wet.y > 0.05 ? this.wetTo : 0, depth + 0.06);
+      wet.y = 1;
+    } else wet.y = Math.max(0, wet.y - delta / 60);
+    wet.x = this.root.position.y + this.wetTo;
+  }
+  /** True while drops still fall from wet clothes. */
+  get dripping(): boolean { return this.soaked.value.y > 0.75; }
 
   turnTo(angle: number, amount = 1): void {
     const gap = Math.atan2(Math.sin(angle - this.root.rotation.y), Math.cos(angle - this.root.rotation.y));

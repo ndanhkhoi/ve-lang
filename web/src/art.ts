@@ -8,7 +8,7 @@ type File = [path: string, bytes: number, revision: string];
 
 const CACHE = 'art';
 const REVISION = 'x-art-rev';
-const TYPES: Record<string, string> = { webp: 'image/webp', glb: 'model/gltf-binary', hdr: 'application/octet-stream' };
+const TYPES: Record<string, string> = { webp: 'image/webp', glb: 'model/gltf-binary', hdr: 'application/octet-stream', mp3: 'audio/mpeg' };
 const address = (path: string) => new URL(path, document.baseURI).href;
 
 async function openCache(): Promise<Cache | null> {
@@ -35,10 +35,10 @@ function workerInCharge(): Promise<void> {
  * Brings the files this device needs up to date. `onProgress` counts only what is still to download.
  * A file that fails is not fatal here: the game asks for it again when it needs it.
  */
-export async function fetchArt(skip: string[], onProgress: (got: number, total: number) => void): Promise<void> {
+export async function fetchArt(wanted: (path: string) => boolean, onProgress?: (got: number, total: number) => void): Promise<void> {
   const cache = await openCache();
   if (!cache) return;
-  const missing = await outdated(cache, ART.filter(([path]) => !skip.includes(path)));
+  const missing = await outdated(cache, ART.filter(([path]) => wanted(path)));
   const total = missing.reduce((sum, [, bytes]) => sum + bytes, 0);
   let got = 0, next = 0, complete = true;
   const worker = async () => {
@@ -53,7 +53,7 @@ export async function fetchArt(skip: string[], onProgress: (got: number, total: 
         complete = false;
       }
       got += bytes;
-      onProgress(got, total);
+      onProgress?.(got, total);
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));

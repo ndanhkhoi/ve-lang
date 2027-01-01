@@ -58,8 +58,16 @@ export class Hud {
   /** True while a talk or a board covers the game. */
   get busy(): boolean { return !$('#talk').hidden || !$('#board').hidden; }
 
+  /** The clock, in steps of ten minutes. */
+  time(hour: number): void {
+    const h = Math.floor(hour);
+    const text = `${h}:${String(Math.floor((hour - h) * 6) * 10).padStart(2, '0')}`;
+    if ($('#hour').textContent !== text) $('#hour').textContent = text;
+  }
+
   refresh(state: FarmState, held: Held): void {
     $('#day').textContent = `Ngày ${state.day}`;
+    this.time(state.hour);
     for (const [id, day] of [['#weather', state.day], ['#tomorrow', state.day + 1]] as const) {
       const image = $<HTMLImageElement>(id);
       const weather = weatherOn(day);

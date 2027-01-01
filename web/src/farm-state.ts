@@ -143,6 +143,8 @@ export function forageOn(day: number): (GoodId | null)[] {
   return spots;
 }
 
+/** The day starts at a quarter past six and the clock stops at half past ten in the evening. */
+const [WAKE, LATEST] = [6 * 60 + 15, 22 * 60 + 30];
 const EMPTY = { crop: null, growth: 0, watered: false, fed: null, pest: null, pestNights: 0 };
 const isFeed = (held: Held): held is FeedId => (FEEDS as readonly string[]).includes(held);
 
@@ -162,6 +164,8 @@ export class FarmState {
   tools = { hoe: false, can: false, sickle: false };
   /** Forage places already emptied today. */
   foraged: number[] = [];
+  /** Minutes since midnight. */
+  minute = WAKE;
   plots: Plot[] = Array.from({ length: PLOT_COUNT }, () => ({ tilled: false, crop: null, growth: 0, watered: false, fed: null, pest: null, pestNights: 0 }));
 
   constructor(public playerName: string) {}
@@ -264,6 +268,7 @@ export class FarmState {
       }
     }
     this.day += 1;
+    this.minute = WAKE;
     this.energy = this.maxEnergy;
     this.foraged = [];
     const wet = isWet(this.weather);
@@ -394,9 +399,13 @@ export class FarmState {
     return ![...CROP_IDS, ...GOOD_IDS].some((id) => this.sellable(id) > 0);
   }
 
+  /** Lets the clock run; it waits late in the evening until the player goes to bed. */
+  pass(minutes: number): void { this.minute = Math.min(this.minute + minutes, LATEST); }
+  get hour(): number { return this.minute / 60; }
+
   toJSON() {
     const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots } = this;
-    return { version: SAVE_VERSION, playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots };
+    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots };
   }
 
   /** Returns null when the data is not a usable save. */
@@ -430,6 +439,8 @@ export class FarmState {
     }
     for (const id of GOOD_IDS) state.goods[id] = data.goods[id];
     for (const id of TOOL_IDS) state.tools[id] = data.tools[id];
+    // Saves from before the clock start in the morning.
+    if (count(data.minute, LATEST) && data.minute >= WAKE) state.minute = data.minute;
     state.foraged = [...data.foraged];
     state.plots = data.plots.map(({ tilled, crop, growth, watered, fed, pest, pestNights }: Plot) => ({ tilled, crop, growth, watered, fed, pest, pestNights }));
     return state;

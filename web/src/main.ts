@@ -1,6 +1,6 @@
 import './style.css';
 import {
-  type AnimationClip, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HemisphereLight, LinearFilter, LoadingManager, PCFShadowMap, PerspectiveCamera,
+  type AnimationClip, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HemisphereLight, LinearFilter, LoadingManager, PCFShadowMap, RepeatWrapping, type Texture, PerspectiveCamera,
   PMREMGenerator, Scene, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -13,9 +13,11 @@ import { type Action, cleanName, CROP_IDS, FarmState, forageOn, type GoodId, typ
 import { actionPicture, Hud } from './hud';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
-import { floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, walk } from './layout';
+import { floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, wading, walk, WATER_LEVEL } from './layout';
 import { setLook } from './look';
-import { clock, halvePictures } from './materials';
+import { clock } from './clock';
+import { halvePictures } from './materials';
+import { ring, touch, walkThrough } from './touch';
 import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
@@ -76,9 +78,9 @@ class Game {
   private input: Input;
   private sound = new Sound(store.get(MUTE_KEY) === '1');
 
-  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, private world: World,
+  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, private world: World,
     private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0], muted: boolean) => Hud) {
-    this.sky = new Sky(scene, sun, fill, (delay) => this.sound.thunder(delay));
+    this.sky = new Sky(scene, sun, fill, picture, (delay) => this.sound.thunder(delay));
     this.hud = hud({
       act: () => this.act(),
       choose: (id) => this.choose(id),
@@ -129,6 +131,8 @@ class Game {
   async start(): Promise<void> {
     const saved = loadGame();
     if (saved) this.world.refresh(saved);
+    // The title shows the hour the player left at.
+    if (saved) this.state.minute = saved.minute;
     this.sky.set((saved ?? this.state).weather);
     const choice = await this.hud.title(saved, cleanName);
     void enterFullscreen();
@@ -155,7 +159,7 @@ class Game {
     this.world.refresh(this.state);
     this.hud.refresh(this.state, this.held);
     this.sky.set(this.state.weather);
-    this.sound.setRain(isWet(this.state.weather));
+    touch.raining.value = isWet(this.state.weather) ? 1 : 0;
     if (!store.set(SAVE_KEY, JSON.stringify(this.state)) && !this.saveFailed) {
       this.saveFailed = true;
       this.hud.notice('Trình duyệt này không cho lưu, tắt trang là mất vườn');
@@ -375,18 +379,28 @@ class Game {
       const { yaw } = this.orbit;
       const dx = Math.cos(yaw) * x - Math.sin(yaw) * y;
       const dz = -Math.sin(yaw) * x - Math.cos(yaw) * y;
-      const pace = ((this.input.running ? 4.3 : 2.1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
+      const wet = wading(this.at);
+      const pace = ((this.input.running ? 4.3 : 2.1) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
       const before = this.at;
       this.at = walk(this.at, dx * pace, dz * pace);
       this.facing = Math.atan2(dx, dz);
       const moved = Math.hypot(this.at.x - before.x, this.at.z - before.z);
       player.walk(this.input.running ? 'slow_run' : 'standard_walk', this.input.running ? 1.15 : 1.35 * Math.max(size, 0.5));
       this.stride += moved;
-      if (this.stride > (this.input.running ? 1.25 : 0.75)) { this.stride = 0; this.sound.step(); }
+      if (this.stride > (this.input.running ? 1.25 : 0.75)) { this.stride = 0;
+        if (wet > 0.05) this.splashes.throw('water', Math.round(5 + pace * 90), new Vector3(this.at.x, WATER_LEVEL, this.at.z), new Vector3(dx, 1.3, dz), 0.7, WATER_LEVEL);
+        if (this.world.rustles(this.at)) this.sound.rustle();
+        if (wet > 0.05) ring(this.at.x + Math.random() * 0.2 - 0.1, this.at.z + Math.random() * 0.2 - 0.1, 0.5 + Math.min(wet, 0.5));
+        const plank = floorHeight(this.at) > 0.08;
+        this.sound.step(wet > 0.05 ? 'water' : plank ? 'wood' : isWet(this.state.weather) ? 'mud' : 'grass');
+      }
     } else player.walk('breathing_idle');
     player.turnTo(this.facing, 1 - Math.exp(-13 * delta));
     const ground = floorHeight(this.at);
     const { position } = player.root;
+    player.soak(wading(this.at), delta);
+    if (player.dripping && Math.random() < delta * 9) this.splashes.throw('water', 1, new Vector3(this.at.x + Math.random() * 0.3 - 0.15, position.y + 0.3 + Math.random() * 0.3, this.at.z + Math.random() * 0.3 - 0.15), new Vector3(), 0.1, position.y);
+    walkThrough(this.at.x, this.at.z, delta);
     position.set(this.at.x, position.y + (ground - position.y) * (1 - Math.exp(-16 * delta)), this.at.z);
   }
 
@@ -409,7 +423,7 @@ class Game {
     if (!title && underRoof(this.eye) && this.eye.y < 5.2) this.eye.y = Math.min(this.eye.y, 2.05);
     this.camera.position.copy(this.eye);
     this.camera.lookAt(this.focus);
-    this.sun.position.copy(this.focus).addScaledVector(SUN, 40);
+    this.sun.position.copy(this.focus).addScaledVector(this.sky.way, 40);
     this.sun.target.position.copy(this.focus);
   }
 
@@ -443,6 +457,10 @@ class Game {
         this.picking = Math.max(0, this.picking - delta / 1.05);
         this.people.player.work(this.picking ? 'catch' : null, 1 - this.picking);
       }
+      if (!this.hud.busy && !this.busy) {
+        this.state.pass(delta);
+        this.hud.time(this.state.hour);
+      }
       this.updatePlayer(delta);
       if (!this.work && !this.picking && !this.busy) this.findTarget();
       this.ease(raw);
@@ -452,7 +470,9 @@ class Game {
       person.update(delta);
     }
     this.splashes.update(delta);
-    this.sky.update(delta, this.camera.position);
+    this.world.update();
+    this.sky.update(delta, this.camera.position, this.state.hour);
+    this.sound.around(this.state.weather, this.sky.dark, underRoof(this.camera.position));
     this.sound.update(delta);
     this.aim(1 - Math.exp(-9 * delta));
     // On a phone the shadows are redrawn every third frame: nobody can tell, and it halves the work.
@@ -460,8 +480,6 @@ class Game {
     this.renderer.render(this.scene, this.camera);
   }
 }
-
-const SUN = new Vector3(-0.7, 0.52, 0.5).normalize();
 
 async function boot(): Promise<void> {
   feelNative();
@@ -487,7 +505,7 @@ async function boot(): Promise<void> {
     return fail('Máy này không mở được đồ họa 3D. Bạn thử trình duyệt khác, hoặc bật tăng tốc phần cứng giúp nghen.');
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio, light ? [1.3, 1, 0.75][ease] : 2));
-  setLook(renderer, SUN);
+  setLook(renderer);
   renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = ease < 2;
   renderer.shadowMap.type = PCFShadowMap;
@@ -497,7 +515,7 @@ async function boot(): Promise<void> {
   const note = document.querySelector<HTMLElement>('#progress span')!;
   bar.style.transform = 'scaleX(0)';
   const megabytes = (bytes: number) => (bytes / 1048576).toFixed(1).replace('.', ',');
-  await fetchArt(['ui/banner.webp', light ? 'sky/sky.webp' : 'sky/sky-small.webp'], (got, total) => {
+  await fetchArt((path) => !path.startsWith('sound/') && path !== 'ui/banner.webp' && path !== (light ? 'sky/sky.webp' : 'sky/sky-small.webp'), (got, total) => {
     bar.style.transform = `scaleX(${got / total})`;
     note.textContent = `Đang tải ${megabytes(got)}/${megabytes(total)} MB`;
   });
@@ -513,11 +531,10 @@ async function boot(): Promise<void> {
   const scene = new Scene();
   scene.fog = new FogExp2('#c9d6d6', 0.014);
   const sky = new TextureLoader(manager).load(light ? 'sky/sky-small.webp' : 'sky/sky.webp');
-  sky.mapping = EquirectangularReflectionMapping;
+  sky.wrapS = RepeatWrapping;
   sky.colorSpace = SRGBColorSpace;
   sky.generateMipmaps = false;
   sky.minFilter = LinearFilter;
-  scene.background = sky;
   new HDRLoader(manager).load('sky/sky.hdr', (texture) => {
     texture.mapping = EquirectangularReflectionMapping;
     const maker = new PMREMGenerator(renderer);
@@ -546,7 +563,7 @@ async function boot(): Promise<void> {
     if (light) for (const person of cast) halvePictures(person.scene);
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
     const [player, ma, ba, ti, bacBa] = cast.map((model, i) => new Actor(model.scene, clips, i % 2 ? 'neutral_idle' : 'breathing_idle'));
-    const playing = (game = new Game(renderer, scene, sun, fill, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
+    const playing = (game = new Game(renderer, scene, sun, fill, sky, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
     if (import.meta.env.DEV) Object.assign(window, { game: playing });
     renderer.setAnimationLoop((now) => playing.frame(now));
     renderer.domElement.addEventListener('webglcontextlost', () => {
@@ -558,6 +575,8 @@ async function boot(): Promise<void> {
       store.set(EASE_KEY, String(ease + 1));
       location.reload();
     });
+    // Sounds follow once the village is up; until one arrives it is only silent.
+    void fetchArt((path) => path.startsWith('sound/'));
     await playing.start();
   } catch (error) {
     console.error(error);
