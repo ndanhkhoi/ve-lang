@@ -74,6 +74,25 @@ def interface():
     if os.path.exists(source("slots")):
         for name, piece in zip(("slot", "slot-on", "round", "plate"), parts(cut(source("slots")), 4, False)):
             trim(piece, 480 if name == "plate" else 220).save(os.path.join(target, name + ".webp"), quality=84)
+    brand = lambda name: os.path.join(ROOT, "art/brand", name + ".png")
+    if os.path.exists(brand("logo")):
+        trim(cut(brand("logo")), 900).save(os.path.join(target, "logo.webp"), quality=88)
+    # Until the banner drawn from the game is ready, the game scene it is drawn from stands in.
+    picture = next((brand(name) for name in ("banner", "scene") if os.path.exists(brand(name))), None)
+    if picture:
+        wide = Image.open(picture).convert("RGB").resize((1600, 900), Image.LANCZOS)
+        wide.save(os.path.join(target, "banner.webp"), quality=80)
+        # What people see when the link is shared: the picture with the logo in its quiet corner.
+        card = wide.resize((1200, 675), Image.LANCZOS).crop((0, 22, 1200, 652))
+        if os.path.exists(brand("logo")):
+            logo = trim(cut(brand("logo")), 520)
+            card.paste(logo, (40, 46), logo)
+        card.save(os.path.join(ROOT, "web/public/share.jpg"), quality=86)
+    if os.path.exists(brand("icon")):
+        icon = Image.open(brand("icon")).convert("RGB")
+        for size in (180, 192, 512):
+            icon.resize((size, size), Image.LANCZOS).save(os.path.join(ROOT, "web/public", f"icon-{size}.png"))
+        icon.resize((512, 512), Image.LANCZOS).save(os.path.join(ROOT, "web/public/icon-maskable.png"))
     people = os.path.join(ROOT, "web/public/portraits")
     os.makedirs(people, exist_ok=True)
     for file in sorted(os.listdir(source("portraits")[:-4])) if os.path.isdir(source("portraits")[:-4]) else []:

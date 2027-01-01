@@ -8,7 +8,7 @@ import { type FarmState, forageOn, type GoodId } from './farm-state';
 import {
   FORAGE_PLACES, BRIDGE, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, WATER_LEVEL,
 } from './layout';
-import { landMaterial, leaves, Textures, waterMaterial } from './materials';
+import { halvePictures, landMaterial, leaves, Textures, waterMaterial } from './materials';
 import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, foliagePicture, fruitTree, grassTuft, nipaPalm, waterHyacinth } from './plants';
 import { random, Shape } from './shapes';
 
@@ -40,7 +40,7 @@ export class World {
   private crop = leaves(0.035, 0.8);
 
   constructor(private scene: Scene, manager: LoadingManager, private models: GLTFLoader, private light: boolean) {
-    this.textures = new Textures(manager);
+    this.textures = new Textures(manager, light);
     this.dry = this.textures.surface('soil', 1.5, { color: '#d9b795' });
     this.wet = this.textures.surface('soil', 1.5, { color: '#77583f', roughness: 0.62 });
     this.marker = this.buildMarker();
@@ -124,7 +124,7 @@ export class World {
     const lines = (lo: number, hi: number, end0: number, end1: number) => {
       const out: number[] = [];
       for (let v = end0; v < lo; v += 1.1) out.push(v);
-      for (let v = lo; v < hi; v += 0.27) out.push(v);
+      for (let v = lo; v < hi; v += this.light ? 0.4 : 0.27) out.push(v);
       for (let v = hi; v <= end1; v += 1.1) out.push(v);
       return out;
     };
@@ -157,7 +157,7 @@ export class World {
   }
 
   private buildWater(): void {
-    const size = 512;
+    const size = this.light ? 256 : 512;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const context = canvas.getContext('2d')!;
@@ -209,7 +209,7 @@ export class World {
       const y = groundHeight(p);
       const soil = this.add(heap, this.dry, { cast: false });
       soil.position.set(p.x, y + 0.01, p.z);
-      const plant = this.add(heap, this.crop);
+      const plant = this.add(heap, this.crop, { cast: !this.light });
       plant.position.set(p.x, y + 0.07, p.z);
       plant.rotation.y = (i % 4) * (Math.PI / 2);
       this.soil.push(soil);
@@ -295,7 +295,7 @@ export class World {
     walls.block(V(x1 - x0, top - floor, 0.07), place(middle, (top + floor) / 2, z0));
     for (const x of [x0, x1]) walls.block(V(0.07, top - floor, z1 - z0), place(x, (top + floor) / 2, (z0 + z1) / 2));
     // What can be seen of the dark room through the door.
-    this.add(new BoxGeometry(x1 - x0 - 0.3, top - floor, z1 - z0 - 0.5), new MeshStandardMaterial({ color: '#17110c', roughness: 1 })).position.set(middle, (top + floor) / 2, (z0 + z1) / 2 - 0.3);
+    this.add(new BoxGeometry(x1 - x0 - 0.3, top - floor, z1 - z0 - 0.6), new MeshStandardMaterial({ color: '#17110c', roughness: 1 })).position.set(middle, (top + floor) / 2, (z0 + z1) / 2 - 0.2);
 
     // Hipped thatch roof, in overlapping courses; the front slope runs on over the porch.
     const ridge = 5;
@@ -382,7 +382,7 @@ export class World {
     const wood = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     const palmLeaf = leaves(0.16, 6);
     const lowLeaf = leaves(0.12, 3.4);
-    const picture = new CanvasTexture(foliagePicture());
+    const picture = new CanvasTexture(foliagePicture(this.light ? 256 : 512));
     picture.colorSpace = SRGBColorSpace;
     const cards = leaves(0.05, 4, { map: picture, alphaTest: 0.5 });
     const r = random(77);
@@ -394,7 +394,8 @@ export class World {
       this.scatter(palm.crown, palmLeaf, spots);
     }
     // The far banks: nipa at the waterline, bananas and coconuts behind, leafy trees to close the view.
-    const bank = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: count }, (_, i) => {
+    const few = (count: number) => Math.round(count * (this.light ? 0.5 : 1));
+    const bank = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
       const deep = r(from, to);
       const p = i % 3 === 0 ? { x: -17 - deep, z: r(-22, 30) } : i % 3 === 1 ? { x: 17 + deep, z: r(-22, 30) } : { x: r(-30, 30), z: -23 - deep };
       return { ...p, scale: r(...scale) };
@@ -421,7 +422,7 @@ export class World {
     ]);
 
     const floating: Spot[] = [];
-    for (let tries = 0; tries < 6000 && floating.length < 170; tries++) {
+    for (let tries = 0; tries < 6000 && floating.length < few(170); tries++) {
       // Drifts of hyacinth gather in clumps near the banks.
       const center = random(Math.floor(tries / 24) + 500);
       const p = { x: center(-15, 15) + r(-0.9, 0.9), z: center(-20, 14) + r(-0.45, 0.45) };
@@ -442,8 +443,8 @@ export class World {
       if (gap > 0.12 || r() < nearPath(p) * 1.4) continue;
       if (p.z < 2 && plotGap(p) < 0.84) continue;
       if (p.x > HOUSE.x0 - 0.1 && p.x < HOUSE.x1 + 0.1 && p.z > HOUSE.z0 - 0.1 && p.z < PORCH.z1 + 0.1) continue;
-      if (gap > -0.45 && r() < (this.light ? 0.3 : 0.5)) tall.push({ ...p, scale: r(0.7, 1.3) });
-      else if (near.length < (this.light ? 4000 : 9500)) near.push({ ...p, scale: r(0.6, 1.3) });
+      if (gap > -0.45 && r() < (this.light ? 0.16 : 0.5)) tall.push({ ...p, scale: r(0.7, 1.3) });
+      else if (near.length < (this.light ? 2600 : 9500)) near.push({ ...p, scale: r(0.6, 1.3) });
     }
     const blades = leaves(0.05, 0.3, { roughness: 0.8 });
     this.scatter(grassTuft(1, 0.19), blades, near, false, 0.15);
@@ -500,6 +501,7 @@ export class World {
     const put = (file: string, spots: Spot[], prepare?: (o: Object3D) => void) => {
       this.models.load(`models/${file}.glb`, (gltf) => {
         prepare?.(gltf.scene);
+        if (this.light) halvePictures(gltf.scene);
         this.instances(gltf.scene, spots);
       });
     };
@@ -513,11 +515,11 @@ export class World {
       }
       return spots;
     };
-    put('fern_02', edge(10));
-    put('weed_plant_02', edge(26), (o) => o.children.slice(1).forEach((extra) => extra.removeFromParent()));
+    put('fern_02', edge(this.light ? 4 : 10));
+    put('weed_plant_02', edge(this.light ? 8 : 26), (o) => o.children.slice(1).forEach((extra) => extra.removeFromParent()));
     put('shrub_03', [...edge(8), { x: 1.1, z: 5.2 }, { x: 8.5, z: 9.9 }]);
     put('calathea_orbifolia_01', [{ x: 1.25, z: 8.8, scale: 1.2 }, { x: 1.2, z: 9.7, scale: 1 }, { x: 8.35, z: 9.2, scale: 1.2 }]);
-    put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: SPOTS['bac-ba'].x + 0.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
+    if (!this.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: SPOTS['bac-ba'].x + 0.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
     put('wooden_bucket_02', [{ x: 1.5, z: 7.3, scale: 1 }, { x: -9.9, z: 8.5, y: 0.1, scale: 1 }]);
     put('bananas', [{ x: 7.2, z: 9, y: 0.22, scale: 1 }]);
   }

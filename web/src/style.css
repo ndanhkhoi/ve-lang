@@ -126,7 +126,7 @@ kbd { font: inherit; }
 
 #title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 14px 48px; text-shadow: 0 2px 8px rgb(20 12 2 / .6); }
 #title::before { content: ''; position: fixed; inset: -100vmax; z-index: -1; background: linear-gradient(90deg, rgb(24 21 12 / .8) 32%, rgb(24 21 12 / .45) 48%, transparent 60%); }
-h1 { font-size: 76px; line-height: 1.1; letter-spacing: -.02em; }
+h1 img { width: 400px; margin: -10px 0 -6px -10px; filter: drop-shadow(0 4px 8px rgb(20 12 2 / .5)); }
 .lead { font-size: 19px; max-width: 22em; margin-bottom: 8px; text-wrap: balance; }
 #progress { display: flex; align-items: center; gap: 12px; width: 280px; }
 #menu { display: grid; gap: 14px; width: 390px; }
@@ -147,6 +147,27 @@ h1 { font-size: 76px; line-height: 1.1; letter-spacing: -.02em; }
 .sheet rect { transform-origin: 60px 51px; animation: turn 2.4s ease-in-out infinite; }
 @keyframes turn { 0%, 25% { rotate: 0deg; } 60%, 100% { rotate: -90deg; } }
 body[data-blocked=rotate] #rotate, body[data-blocked=resize] #resize, #update:not([hidden]) { display: flex; }
+
+/* The install page is read upright or sideways, at its real size. */
+#install { position: fixed; inset: 0; z-index: 10; overflow: auto; display: grid; place-items: center; padding: max(20px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom)); background: linear-gradient(rgb(44 42 26 / .55), rgb(44 42 26 / .9)), url('/ui/banner.webp') center / cover #2c2a1a; }
+.install-card { width: min(460px, 100%); padding: 30px 28px 26px; display: grid; justify-items: center; gap: 12px; text-align: center; color: var(--ink); border: 0 solid transparent; border-image: url('/ui/panel.webp') 44 48 44 48 fill / 22px 24px stretch; font-size: 16px; }
+.install-card > img { border-radius: 20px; box-shadow: 0 3px 8px rgb(50 28 6 / .4); }
+.install-card h2 { font-size: 23px; line-height: 1.2; }
+#install-tabs { display: flex; gap: 4px; }
+#install-steps { width: 100%; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 11px; text-align: left; }
+#install-steps li { counter-increment: step; display: flex; gap: 11px; }
+#install-steps li::before { content: counter(step); flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--leaf); color: var(--cream); font-weight: 700; }
+@media (orientation: landscape) and (max-height: 620px) {
+  .install-card { width: min(720px, 100%); grid-template-columns: 230px 1fr; column-gap: 26px; align-items: center; padding: 22px 26px; }
+  .install-card > img { grid-row: 1 / 3; align-self: end; }
+  .install-card h2 { grid-column: 1; grid-row: 3; }
+  #install-lead { grid-column: 1; grid-row: 4 / 6; align-self: start; }
+  #install-now { grid-column: 2; grid-row: 1; }
+  #install-tabs { grid-column: 2; grid-row: 2; }
+  #install-steps { grid-column: 2; grid-row: 3 / 5; }
+  .install-note { grid-column: 2; grid-row: 5; }
+}
+.install-note { font-size: 14px; color: var(--soft); }
 
 @media (pointer: coarse) {
   kbd { display: none !important; }

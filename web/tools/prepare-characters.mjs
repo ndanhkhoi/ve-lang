@@ -31,7 +31,10 @@ await Promise.all(CAST.map(async (role) => {
   await document.transform(
     dedup(), weld(),
     simplify({ simplifier: MeshoptSimplifier, ratio: 24000 / before, error: 0.0015 }),
-    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1536, 1536], quality: 80 }),
+    // A phone pays for the decoded size of every picture. The old bump map hardly shows under the painted face.
+    (doc) => doc.getRoot().listMaterials().forEach((m) => m.setNormalTexture(null)),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 84 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [256, 256], pattern: /hair|ponytail|khan|ribbon/ }),
     prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
   );
   await io.write(`${TARGET}${role}.glb`, document);

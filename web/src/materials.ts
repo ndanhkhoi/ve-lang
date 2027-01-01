@@ -1,6 +1,6 @@
 import {
-  DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type LoadingManager,
-  type MeshStandardMaterialParameters, type Texture,
+  DoubleSide, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type LoadingManager,
+  type MeshStandardMaterialParameters, type Object3D, Texture,
 } from 'three';
 
 /** Seconds since the start, shared by everything that sways or flows. */
@@ -39,19 +39,60 @@ export function leaves(swing: number, height: number, options: MeshStandardMater
   return material;
 }
 
+/** Replaces a picture by one of half the width and height, which takes a quarter of the graphics memory. */
+function halve(texture: Texture): void {
+  const image = texture.image as HTMLImageElement | ImageBitmap;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width / 2;
+  canvas.height = image.height / 2;
+  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  if ('close' in image) image.close();
+  texture.source.data = canvas as unknown as HTMLImageElement;
+  texture.needsUpdate = true;
+}
+
+/** Halves every large picture on a loaded model. */
+export function halvePictures(model: Object3D): void {
+  const done = new Set<string>();
+  model.traverse((node) => {
+    if (!(node instanceof Mesh)) return;
+    for (const material of [node.material].flat()) {
+      for (const value of Object.values(material)) {
+        if (!(value instanceof Texture) || done.has(value.source.uuid) || (value.image as { width?: number })?.width! < 512) continue;
+        done.add(value.source.uuid);
+        halve(value);
+      }
+    }
+  });
+}
+
 export class Textures {
   private loader: TextureLoader;
+  private sources = new Map<string, Texture>();
 
-  constructor(manager: LoadingManager) {
+  /** `small` halves every picture: a phone has room for about a quarter of the graphics memory. */
+  constructor(manager: LoadingManager, private small: boolean) {
     this.loader = new TextureLoader(manager);
   }
 
+  /** One picture is decoded and uploaded once, however many surfaces show it at different sizes. */
   load(file: string, color = false): Texture {
-    const texture = this.loader.load(`textures/${file}.webp`);
-    texture.wrapS = texture.wrapT = RepeatWrapping;
-    texture.anisotropy = 8;
-    if (color) texture.colorSpace = SRGBColorSpace;
-    return texture;
+    let first = this.sources.get(file);
+    if (!first) {
+      first = this.loader.load(`textures/${file}.webp`, (texture) => {
+        if (!this.small) return;
+        halve(texture);
+      });
+      first.wrapS = first.wrapT = RepeatWrapping;
+      first.anisotropy = this.small ? 2 : 8;
+      if (color) first.colorSpace = SRGBColorSpace;
+      this.sources.set(file, first);
+      return first;
+    }
+    const copy = first.clone();
+    // The picture may still be on its way; the source is shared, so it arrives for every copy.
+    copy.source = first.source;
+    return copy;
   }
 
   /** A scanned surface; `metres` is the size of one repeat when uvs are in metres. */

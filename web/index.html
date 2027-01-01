@@ -6,6 +6,8 @@
   <title>Về Làng</title>
   <meta name="description" content="Bỏ phố về miệt vườn miền Tây: cuốc đất, gieo lúa, chèo lái mảnh vườn cho ba má nghỉ ngơi. Chơi ngay trên trình duyệt.">
   <meta name="theme-color" content="#2c2a1a">
+  <meta property="og:image" content="https://ndanhkhoi.github.io/ve-lang/share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
   <meta property="og:title" content="Về Làng">
   <meta property="og:description" content="Game nông trại miền Tây, chơi ngay trên trình duyệt.">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,7 +15,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Về Làng">
   <link rel="apple-touch-icon" href="icon-180.png">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icon-192.png" type="image/png">
 </head>
 <body>
   <canvas id="view" aria-label="Khung cảnh game"></canvas>
@@ -49,7 +51,7 @@
   </section>
 
   <section id="title">
-    <h1>Về Làng</h1>
+    <h1><img src="ui/logo.webp" alt="Về Làng" draggable="false"></h1>
     <p class="lead">Bỏ phố về miệt vườn, lo mảnh vườn cho ba má nghỉ ngơi.</p>
     <p id="progress"><span>Đang tải</span><span class="bar"><i></i></span></p>
     <div id="menu" hidden>
@@ -68,6 +70,17 @@
   </section>
   </div>
 
+  <section id="install" hidden>
+    <div class="install-card">
+      <img src="icon-192.png" alt="" width="84" height="84">
+      <h2>Cài game để chơi</h2>
+      <p id="install-lead"></p>
+      <button id="install-now" class="wood green" hidden>Cài đặt ngay</button>
+      <nav id="install-tabs"></nav>
+      <ol id="install-steps"></ol>
+      <p class="install-note">Đã cài rồi? Bạn mở game từ biểu tượng trên màn hình chính nghen.</p>
+    </div>
+  </section>
   <div class="sheet" id="rotate" role="alert"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="42" y="18" width="36" height="66" rx="7"/><path d="M20 78a46 46 0 0 0 46 26m0 0-9-8m9 8-10 7"/></svg><b>Xoay ngang để chơi</b><span>Nếu máy không tự xoay, bạn tắt khóa xoay màn hình giúp nghen.</span></div>
   <div class="sheet" id="resize" role="alert"><b>Cửa sổ hơi nhỏ</b><span>Bạn kéo cửa sổ rộng ra, ít nhất 640×360, rồi chơi tiếp.</span></div>
   <div class="sheet" id="update" role="alert" hidden><b>Đang cập nhật bản mới</b><span>Vườn đã lưu rồi, chờ chút xíu là chơi tiếp được.</span></div>

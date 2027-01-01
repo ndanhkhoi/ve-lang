@@ -1,18 +1,20 @@
 import './style.css';
 import {
-  ACESFilmicToneMapping, type AnimationClip, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HemisphereLight, LoadingManager, PCFShadowMap, PerspectiveCamera,
+  ACESFilmicToneMapping, type AnimationClip, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HemisphereLight, LinearFilter, LoadingManager, PCFShadowMap, PerspectiveCamera,
   PMREMGenerator, Scene, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Actor } from './actor';
+import { fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, guardViewport, scaleInterface } from './device';
 import { type Action, cleanName, CROP_IDS, FarmState, forageOn, type GoodId, type Held, isCrop, isWet, itemName, type Person, QUESTS } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Input } from './input';
+import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
 import { floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, walk } from './layout';
-import { clock } from './materials';
+import { clock, halvePictures } from './materials';
 import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
@@ -23,6 +25,8 @@ import { World } from './world';
 
 const SAVE_KEY = 've-lang/save';
 const MUTE_KEY = 've-lang/muted';
+/** How far the picture was turned down after the device ran out of graphics memory: 0, 1 or 2. */
+const EASE_KEY = 've-lang/ease';
 /** How long each job takes, and the moment in it (0 to 1) when the work is done. */
 const WORK: Record<Action, { seconds: number; hit: number }> = {
   till: { seconds: 1.3, hit: 0.52 }, plant: { seconds: 1.3, hit: 0.55 }, water: { seconds: 1.5, hit: 0.5 }, harvest: { seconds: 1.15, hit: 0.5 },
@@ -64,6 +68,7 @@ class Game {
   private sky: Sky;
   private picking = 0;
   private slow = 0;
+  private frames = 0;
   private last = 0;
   private hud: Hud;
   private splashes: Splashes;
@@ -449,6 +454,8 @@ class Game {
     this.sky.update(delta, this.camera.position);
     this.sound.update(delta);
     this.aim(1 - Math.exp(-9 * delta));
+    // On a phone the shadows are redrawn every third frame: nobody can tell, and it halves the work.
+    if (!this.renderer.shadowMap.autoUpdate) this.renderer.shadowMap.needsUpdate = this.frames++ % 3 === 0;
     this.renderer.render(this.scene, this.camera);
   }
 }
@@ -457,6 +464,7 @@ const SUN = new Vector3(0.62, 0.72, 0.42).normalize();
 
 async function boot(): Promise<void> {
   feelNative();
+  if (mustInstall()) return showInstallGate();
   scaleInterface();
   let game: Game | undefined;
   guardViewport(() => game?.pause());
@@ -469,21 +477,30 @@ async function boot(): Promise<void> {
     box.hidden = false;
     box.textContent = message;
   };
+  const ease = Math.min(2, Number(store.get(EASE_KEY)) || 0);
+  const light = matchMedia('(pointer: coarse)').matches || ease > 0;
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#view')!, antialias: true, powerPreference: 'high-performance' });
+    renderer = new WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#view')!, antialias: ease === 0, powerPreference: 'high-performance' });
   } catch {
     return fail('Máy này không mở được đồ họa 3D. Bạn thử trình duyệt khác, hoặc bật tăng tốc phần cứng giúp nghen.');
   }
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.6 : 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, light ? [1.3, 1, 0.75][ease] : 2));
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = ease < 2;
   renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.autoUpdate = !light;
 
   const bar = document.querySelector<HTMLElement>('#progress i')!;
+  const note = document.querySelector<HTMLElement>('#progress span')!;
   bar.style.transform = 'scaleX(0)';
+  const megabytes = (bytes: number) => (bytes / 1048576).toFixed(1).replace('.', ',');
+  await fetchArt(['ui/banner.webp', light ? 'sky/sky.webp' : 'sky/sky-small.webp'], (got, total) => {
+    bar.style.transform = `scaleX(${got / total})`;
+    note.textContent = `Đang tải ${megabytes(got)}/${megabytes(total)} MB`;
+  });
+  note.textContent = 'Đang dựng vườn';
   const manager = new LoadingManager();
   const ready = new Promise<void>((done, stop) => {
     manager.onLoad = done;
@@ -494,9 +511,11 @@ async function boot(): Promise<void> {
 
   const scene = new Scene();
   scene.fog = new FogExp2('#c9d6d6', 0.014);
-  const sky = new TextureLoader(manager).load('sky/sky.webp');
+  const sky = new TextureLoader(manager).load(light ? 'sky/sky-small.webp' : 'sky/sky.webp');
   sky.mapping = EquirectangularReflectionMapping;
   sky.colorSpace = SRGBColorSpace;
+  sky.generateMipmaps = false;
+  sky.minFilter = LinearFilter;
   scene.background = sky;
   new HDRLoader(manager).load('sky/sky.hdr', (texture) => {
     texture.mapping = EquirectangularReflectionMapping;
@@ -508,7 +527,7 @@ async function boot(): Promise<void> {
   scene.environmentIntensity = 1.05;
   const sun = new DirectionalLight('#ffe9c4', 3.3);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(coarse ? 1536 : 2560);
+  sun.shadow.mapSize.setScalar(light ? 1024 : 2560);
   Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 80 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
@@ -520,9 +539,10 @@ async function boot(): Promise<void> {
   scene.add(fill);
 
   try {
-    const world = new World(scene, manager, models, coarse);
+    const world = new World(scene, manager, models, light);
     const [moves, ...cast] = await Promise.all(['moves', 'player', 'ma', 'ba', 'ti', 'bac-ba'].map((file) => models.loadAsync(`characters/${file}.glb`)));
     await ready;
+    if (light) for (const person of cast) halvePictures(person.scene);
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
     const [player, ma, ba, ti, bacBa] = cast.map((model, i) => new Actor(model.scene, clips, i % 2 ? 'neutral_idle' : 'breathing_idle'));
     const playing = (game = new Game(renderer, scene, sun, fill, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
@@ -530,7 +550,12 @@ async function boot(): Promise<void> {
     renderer.setAnimationLoop((now) => playing.frame(now));
     renderer.domElement.addEventListener('webglcontextlost', () => {
       renderer.setAnimationLoop(null);
-      hud!.failed('Máy vừa ngắt đồ họa 3D. Vườn đã lưu rồi, bạn tải lại trang là chơi tiếp được.');
+      // A page in the background loses its graphics without being at fault.
+      if (document.hidden) return void document.addEventListener('visibilitychange', () => location.reload(), { once: true });
+      if (ease === 2) return hud!.failed('Máy này hết bộ nhớ đồ họa. Vườn đã lưu rồi, bạn đóng bớt ứng dụng khác rồi mở lại game nghen.');
+      // Come back by itself with a lighter picture; the farm was saved after the last change.
+      store.set(EASE_KEY, String(ease + 1));
+      location.reload();
     });
     await playing.start();
   } catch (error) {
@@ -539,4 +564,5 @@ async function boot(): Promise<void> {
   }
 }
 
+captureInstallPrompt();
 void boot();

@@ -100,11 +100,12 @@ export function bananaPlant(seed: number): BufferGeometry {
 }
 
 /** Twigs full of leaves, painted once; tree crowns and bushes are made of cards that show it. */
-export function foliagePicture(): HTMLCanvasElement {
+export function foliagePicture(pixels: number): HTMLCanvasElement {
   const size = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
+  canvas.width = canvas.height = pixels;
   const pen = canvas.getContext('2d')!;
+  pen.scale(pixels / size, pixels / size);
   const r = random(41);
   for (let i = 0; i < 230; i++) {
     const a = r(0, TAU);

@@ -1,6 +1,24 @@
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { VitePWA } from 'vite-plugin-pwa';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+const ART_FOLDERS = ['characters', 'items', 'models', 'portraits', 'sky', 'textures', 'ui'];
+
+/** `virtual:art-manifest`: every picture and model with its size and a revision of its content, for src/art.ts. */
+function artManifest(): Plugin {
+  const id = 'virtual:art-manifest';
+  const files = () => ART_FOLDERS.flatMap((folder) => readdirSync(`public/${folder}`).filter((name) => /\.(webp|glb|hdr)$/.test(name)).sort().map((name) => {
+    const content = readFileSync(`public/${folder}/${name}`);
+    return [`${folder}/${name}`, content.length, createHash('sha1').update(content).digest('hex').slice(0, 10)];
+  }));
+  return {
+    name: 'art-manifest',
+    resolveId: (source) => (source === id ? `\0${id}` : null),
+    load: (source) => (source === `\0${id}` ? `export default ${JSON.stringify(files())};` : null),
+  };
+}
 
 /** `YYYY.MM.DD-<commit>`, Vietnam time; anything not built by the deploy workflow says so. */
 function version(): string {
@@ -19,7 +37,7 @@ export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version()) },
   build: { chunkSizeWarningLimit: 900 },
-  plugins: [VitePWA({
+  plugins: [artManifest(), VitePWA({
     registerType: 'prompt',
     injectRegister: null,
     manifest: {
@@ -35,9 +53,14 @@ export default defineConfig({
     workbox: {
       cleanupOutdatedCaches: true,
       clientsClaim: true,
-      // The whole game, about 14 MB, is kept: it plays offline, and an update only fetches the files that changed.
-      globPatterns: ['**/*.{js,css,html,svg,png,webp,hdr,glb,woff2}'],
-      maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+      // The code is kept per version. Art stays in one lasting cache that src/art.ts fills and keeps current;
+      // the worker only serves it, and lets the loader's own requests (?rev=) through to the network.
+      globPatterns: ['*.{html,png,svg}', 'assets/*.{js,css,woff2}'],
+      runtimeCaching: [{
+        urlPattern: new RegExp(`/(${ART_FOLDERS.join('|')})/[^/?]+\\.(webp|glb|hdr)$`),
+        handler: 'CacheFirst',
+        options: { cacheName: 'art' },
+      }],
     },
   })],
 });
