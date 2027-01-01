@@ -75,7 +75,7 @@ export const whyNot = (p: Point): 'deep' | 'edge' | null => (canStand(p) ? null 
 /** Bàn thông thiên: the small altar to heaven in front of each house. */
 export const ALTARS: Point[] = [{ x: -4.6, z: 13.2 }, { x: -16.6, z: 20.6 }, { x: 19.2, z: 20.4 }, { x: -18.6, z: 5.2 }];
 /** The morning market on the lane, across from where the goods boats lie in the big river. */
-export const STALLS: Point[] = [{ x: -41, z: 21.4 }, { x: -46.5, z: 21.7 }, { x: -52.5, z: 21.4 }];
+export const STALLS: Point[] = [{ x: -43.9, z: 21.4 }, { x: -48.9, z: 21.7 }, { x: -57.4, z: 21.4 }];
 /** Who sells at the market: where they stand and which way they look. */
 export const SELLERS: (Point & { file: string; turn: number; y?: number })[] = [
   { file: 'v-chi', x: STALLS[0].x + 0.1, z: STALLS[0].z + 0.1, turn: Math.PI, y: 0.26 }, { file: 'v-anh', x: -46.2, z: 16, turn: 0.2 },
