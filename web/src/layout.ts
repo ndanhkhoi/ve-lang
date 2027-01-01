@@ -3,11 +3,13 @@
 export type Point = { x: number; z: number };
 type Box = { x0: number; x1: number; z0: number; z1: number };
 
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+
 export const WATER_LEVEL = -0.42;
 export const HALF_WIDTH = 9.6;
 /** How far from the bank a person can still wade: the garden ditches, not the river. */
 const DEEP = 0.85;
-export const VILLAGE: Box = { x0: -HALF_WIDTH, x1: HALF_WIDTH, z0: 3, z1: 60 };
+export const VILLAGE: Box = { x0: -HALF_WIDTH, x1: HALF_WIDTH, z0: 3, z1: 16 };
 const BED_DEPTH = 4.4;
 const CANAL = 1.6;
 const box = (x0: number, x1: number, z0: number, z1: number): Box => ({ x0, x1, z0, z1 });
@@ -16,6 +18,10 @@ export const BEDS: Box[] = [0, 1, 2].map((i) => {
   const front = VILLAGE.z0 - CANAL - i * (BED_DEPTH + CANAL);
   return box(-HALF_WIDTH, HALF_WIDTH, front - BED_DEPTH, front);
 });
+/** The hamlet's land along the lane, south of our yard; both river arms end at it. */
+const HAMLET: Box = box(-200, 200, 15, 200);
+/** Lộ đan: the concrete lane every house in the hamlet opens onto. */
+export const LANE: Box = box(-60, 60, 17, 18.5);
 const FAR_BANKS: Box[] = [box(-200, -17, -200, 200), box(17, 200, -200, 200), box(-200, 200, -200, -23)];
 
 export const PLOTS: Point[] = BEDS.flatMap((bed) =>
@@ -26,13 +32,48 @@ export const BRIDGE = { x: -6.5, width: 1.5 };
 export const BRIDGE_SPANS = BEDS.map((bed) => ({ z0: bed.z1 - 0.45, z1: bed.z1 + CANAL + 0.45 }));
 export const HOUSE = box(1.6, 8, 4.8, 8.4);
 export const PORCH = box(1.6, 8, 8.4, 10);
+export const PORCH_FLOOR = 0.31;
+/** Brick steps up to the porch, the upper one first. */
+export const STEPS = [{ ...box(4, 5.6, 10, 10.34), y: 0.2 }, { ...box(3.85, 5.75, 10.34, 10.68), y: 0.1 }];
+/** Chái bếp: the lean-to kitchen on the west side. */
+export const KITCHEN = box(-0.5, 1.55, 4.8, 6.9);
+/** Where the hammock is tied to an areca palm. */
+export const HAMMOCK: Point = { x: 9, z: 12.3 };
+export const TEA: Point = { x: 6.55, z: 8.95 };
+/** Cầu khỉ: a single log over the eastern arm, with a handrail. Together with the lane it closes a loop. */
+export const LOG_BRIDGE = { z: 7.2, x0: 8.9, x1: 18.2, width: 0.66 };
+/** Neighbours' houses by the lane. `turn` is a half turn for a porch that faces north. */
+export const NEIGHBOURS = {
+  tin: { x: -22, z: 24, w: 7.6, d: 5.4 },
+  thatch: { x: 23.6, z: 24.2, w: 6.4, d: 5.2 },
+  river: { x: -22.5, z: 0.5, w: 5.4, d: 7.6 },
+};
+/** Everything with walls: nobody walks through, and the camera stays outside. */
+export const WALLS: Box[] = [HOUSE, KITCHEN, ...Object.values(NEIGHBOURS).map(({ x, z, w, d }) => box(x - w / 2, x + w / 2, z - d / 2, z + d / 2))];
+/** The plank bed and the tea table on the porch. */
+const FURNITURE: Box[] = [box(HOUSE.x0 + 0.35, HOUSE.x0 + 2, 8.6, 9.2), box(TEA.x - 0.85, TEA.x + 0.85, TEA.z - 0.3, TEA.z + 0.3)];
+/** Where a person can go, as far as the water allows. */
+const ROOM: Box[] = [box(-HALF_WIDTH - 0.5, HALF_WIDTH + 0.5, BEDS[2].z0 - 0.5, 15.5), box(-29, 29, 14.5, 26.5), box(16.5, 29, 3, 15.5)];
+export const LAND: Box = box(-29, 29, BEDS[2].z0 - 0.5, 26.5);
+/** Bamboo fences where the hamlet ends and other people's land begins. */
+export const FENCES: [Point, Point][] = [
+  [{ x: -29.4, z: 14.2 }, { x: -29.4, z: 27 }], [{ x: -29.4, z: 27 }, { x: 29.4, z: 27 }], [{ x: 29.4, z: 27 }, { x: 29.4, z: 2.6 }], [{ x: 29.4, z: 2.6 }, { x: 17.6, z: 2.6 }],
+];
+/** Why nobody goes further here: too deep, or the end of the hamlet. */
+export const whyNot = (p: Point): 'deep' | 'edge' | null => (canStand(p) ? null : !ROOM.some((b) => inside(b, p)) && shore(p) < 0 ? 'edge' : shore(p) >= DEEP ? 'deep' : null);
+export const ALTAR: Point = { x: -4.6, z: 13.2 };
+export const HAYSTACK: Point = { x: -14.6, z: 22.6 };
+export const COOP: Point = { x: 16.4, z: 22.4 };
+export const POLES: Point[] = [-27, -13.5, 0, 13.5, 27].map((x) => ({ x, z: 19.3 }));
+/** Trunks of the fruit garden between the houses. */
+export const ORCHARD: Point[] = [{ x: -8.5, z: 22.5 }, { x: -4, z: 24.5 }, { x: 1.2, z: 22.6 }, { x: 5.6, z: 24.6 }, { x: 10.2, z: 22.4 }, { x: 20, z: 12 }, { x: 25.5, z: 10.5 }, { x: 22, z: 6 }, { x: 27, z: 5 }];
 export const DOCK = box(-12.4, -8.8, 8.2, 9.8);
 export const START: Point = { x: -0.6, z: 11.6 };
 
 export const SPOTS = {
   home: { x: 4.8, z: 9 },
-  ma: { x: 2.2, z: 10.9 },
-  ba: { x: 7.6, z: 11 },
+  ma: { x: 2.95, z: 9.34 },
+  ba: { x: 7.23, z: 9.08 },
   ti: { x: -2.6, z: 7 },
   'bac-ba': { x: -9.2, z: 9 },
 } satisfies Record<string, Point>;
@@ -41,12 +82,13 @@ export type SpotId = keyof typeof SPOTS;
 /** Trees and jars nobody can walk through. */
 export const PALMS: Point[] = [
   { x: -8.6, z: 12.6 }, { x: -8.7, z: 5 }, { x: 8.9, z: 3.9 }, { x: 8.7, z: -1 }, { x: -8.8, z: -2.2 },
-  { x: 8.8, z: -7.5 }, { x: -8.8, z: -7.9 }, { x: 8.8, z: -13.6 }, { x: -8.6, z: -14.2 },
+  { x: 7.6, z: 15.9 }, { x: 9, z: 12.3 }, { x: -7.8, z: 15.8 }, { x: 18.6, z: 10.4 }, { x: 19.2, z: 15.2 }, { x: -18.6, z: 20.3 }, { x: 8.8, z: -7.5 }, { x: -8.8, z: -7.9 }, { x: 8.8, z: -13.6 }, { x: -8.6, z: -14.2 },
 ];
-export const JARS: Point[] = [{ x: 0.9, z: 7.9 }, { x: 0.8, z: 6.8 }];
+export const JARS: Point[] = [{ x: 0.95, z: 7.45 }, { x: 0.85, z: 8.4 }, { x: 0.05, z: 7.55 }];
 const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
-  ...JARS.map((p) => ({ ...p, r: 0.5 })),
+  ...JARS.map((p) => ({ ...p, r: 0.5 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
+  { ...ALTAR, r: 0.45 }, { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 },
   ...(['ma', 'ba', 'ti', 'bac-ba'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
 ];
 
@@ -55,7 +97,6 @@ export const FORAGE_PLACES: Point[] = [
   { x: -7.5, z: 12.9 }, { x: 6.2, z: 3.6 }, { x: -7.7, z: -2.2 }, { x: 7.6, z: -1.7 }, { x: 7.7, z: -8.2 }, { x: -7.7, z: -8.5 }, { x: 7.6, z: -13.9 }, { x: 2.9, z: 13.2 },
 ];
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 export const smoothstep = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
@@ -75,7 +116,7 @@ function edge(b: Box, p: Point): number {
 /** Distance to the nearest shore: negative on land. */
 export function shore(p: Point): number {
   const wobble = 0.12 * Math.sin(p.x * 1.7 + p.z * 0.6) + 0.1 * Math.sin(p.z * 2.1 - p.x * 0.8);
-  const near = Math.min(...[VILLAGE, ...BEDS].map((b) => edge(b, p)));
+  const near = Math.min(...[VILLAGE, HAMLET, ...BEDS].map((b) => edge(b, p)));
   const far = Math.min(...FAR_BANKS.map((b) => edge(b, p))) + 6 * wobble;
   return Math.min(near + wobble * 0.6, far);
 }
@@ -88,18 +129,26 @@ export function groundHeight(p: Point): number {
 const onBridge = (p: Point, margin = 0) =>
   Math.abs(p.x - BRIDGE.x) <= BRIDGE.width / 2 - margin && BRIDGE_SPANS.some((s) => p.z >= s.z0 && p.z <= s.z1);
 
+const onLog = (p: Point, margin = 0) => Math.abs(p.z - LOG_BRIDGE.z) <= LOG_BRIDGE.width / 2 - margin && p.x >= LOG_BRIDGE.x0 && p.x <= LOG_BRIDGE.x1;
+/** The log rises a little towards the middle of the river. */
+export const logHeight = (x: number) => 0.06 + 0.42 * Math.sin(Math.PI * clamp((x - LOG_BRIDGE.x0) / (LOG_BRIDGE.x1 - LOG_BRIDGE.x0), 0, 1));
+
 /** Height of whatever a person stands on here. */
 export function floorHeight(p: Point): number {
-  if (inside(PORCH, p)) return 0.22;
+  if (inside(PORCH, p, -0.12)) return PORCH_FLOOR;
+  const step = STEPS.find((s) => inside(s, p));
+  if (step) return step.y;
+  if (onLog(p)) return logHeight(p.x);
   if (onBridge(p) || inside(DOCK, p)) return 0.1;
   return groundHeight(p);
 }
 
 export function canStand(p: Point): boolean {
   if (ROUND.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r)) return false;
-  if (edge(HOUSE, p) < 0.3) return false;
+  if (WALLS.some((b) => edge(b, p) < 0.3) || FURNITURE.some((b) => edge(b, p) < 0.22)) return false;
+  if (onLog(p, 0.05)) return true;
   if (onBridge(p, 0.15) || inside(DOCK, p, 0.2)) return true;
-  if (p.z > 14 || Math.abs(p.x) > HALF_WIDTH + 0.5 || p.z < BEDS[2].z0 - 0.5) return false;
+  if (!ROOM.some((b) => inside(b, p))) return false;
   return shore(p) < DEEP;
 }
 
@@ -108,13 +157,17 @@ export const wading = (p: Point, level = WATER_LEVEL) => Math.max(0, level - flo
 
 /** Moves as far as the ground allows, sliding along whatever is in the way. */
 export function walk(from: Point, dx: number, dz: number): Point {
-  const tries = [{ x: from.x + dx, z: from.z + dz }, { x: from.x + dx, z: from.z }, { x: from.x, z: from.z + dz }];
+  // Straight on if possible; otherwise along whatever is in the way, slower the more it turns the step aside.
+  const tries = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.35, -1.35].map((a) => {
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    return { x: from.x + (dx * c - dz * s) * c, z: from.z + (dx * s + dz * c) * c };
+  });
   const height = floorHeight(from);
   // Nobody climbs straight out of the canal onto a bridge.
   return tries.find((p) => canStand(p) && Math.abs(floorHeight(p) - height) < 0.4) ?? from;
 }
 
 /** True where the walls of the house would fill the camera's view. */
-export const inHouse = (p: Point) => inside(HOUSE, p, -0.35);
+export const inHouse = (p: Point) => WALLS.some((b) => inside(b, p, -0.35));
 /** Under the thatch a camera has to stay low. */
 export const underRoof = (p: Point) => inside({ ...PORCH, z0: HOUSE.z0 }, p, -0.9);

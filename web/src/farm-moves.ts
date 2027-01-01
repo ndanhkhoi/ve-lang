@@ -113,6 +113,28 @@ export class FarmPoser {
     this.aim(lower, end, a.addScaledVector(line, far));
   }
 
+  /** Sits on something `seat` metres above the ground under the root, feet flat; `hands` rests them on the knees. */
+  sit(seat: number, hands: boolean): void {
+    const { bones, root } = this;
+    root.updateWorldMatrix(true, true);
+    const facing = root.getWorldQuaternion(new Quaternion());
+    const world = (x: number, y: number, z: number) => root.localToWorld(V(x, y, z));
+    const direction = (v: Vector3) => v.clone().applyQuaternion(facing);
+    const soles = [bones.RightFoot, bones.LeftFoot].map((foot) => foot.getWorldQuaternion(new Quaternion()));
+    bones.Hips.position.copy(bones.Hips.parent!.worldToLocal(world(0, seat + 0.11, -0.06)));
+    bones.Hips.updateWorldMatrix(false, true);
+    const side = direction(V(1, 0, 0));
+    for (const [name, lean] of [['Spine', 0.1], ['Spine1', 0.08], ['Neck', -0.3]] as const) this.turn(bones[name], new Quaternion().setFromAxisAngle(side, lean));
+    for (const [i, name] of (['Right', 'Left'] as const).entries()) {
+      const x = i ? 1 : -1;
+      const foot = bones[`${name}Foot`];
+      this.reach(bones[`${name}UpLeg`], bones[`${name}Leg`], foot, world(x * 0.13, 0.085, 0.36), direction(V(x * 0.12, 0.7, 1)));
+      const now = foot.getWorldQuaternion(new Quaternion());
+      this.turn(foot, soles[i].clone().multiply(now.invert()));
+      if (hands) this.reach(bones[`${name}Arm`], bones[`${name}ForeArm`], bones[`${name}Hand`], world(x * 0.12, seat + 0.2, 0.3), direction(V(x * 0.7, -0.3, -0.5)));
+    }
+  }
+
   /** Call after the ordinary animation has moved the bones; `tool` must be a child of the root. */
   apply(action: Action, t: number, tool: Object3D | null): void {
     const { bones, root } = this;

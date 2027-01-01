@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { FORAGE_SPOTS, PLOT_COUNT } from '../src/farm-state';
-import { canStand, FORAGE_PLACES, groundHeight, PLOTS, SPOTS, START, wading, walk, WATER_LEVEL } from '../src/layout';
+import { canStand, FORAGE_PLACES, groundHeight, LOG_BRIDGE, NEIGHBOURS, PLOTS, SPOTS, START, wading, walk, WATER_LEVEL } from '../src/layout';
 
 /** Every half-metre cell that can be walked to from the start. */
 function reachable(): { x: number; z: number }[] {
@@ -41,5 +41,24 @@ it('lets the player wade the garden ditches but not the river', () => {
 it('does not let a wader climb straight onto a bridge', () => {
   const at = { x: -5.5, z: 2.2 };
   expect(canStand(at)).toBe(true);
-  expect(walk(at, -0.4, 0)).toEqual(at);
+  let after = at;
+  for (let i = 0; i < 60; i++) after = walk(after, -0.05, 0);
+  // Slides along the side of it, still in the water.
+  expect(wading(after)).toBeGreaterThan(0);
+});
+
+it('joins the whole hamlet into one loop over the log bridge and the lane', () => {
+  let at: { x: number; z: number } = { x: 8.6, z: LOG_BRIDGE.z };
+  for (let i = 0; i < 400 && at.x < 19.5; i++) at = walk(at, 0.05, 0);
+  expect(at.x).toBeGreaterThan(19.4);
+  expect(wading(at)).toBe(0);
+  const ground = reachable();
+  const near = (x: number, z: number) => ground.some((g) => Math.hypot(g.x - x, g.z - z) < 0.5);
+  for (const { x, z, d } of [NEIGHBOURS.tin, NEIGHBOURS.thatch]) expect(near(x, z - d / 2 - 1)).toBe(true);
+  expect(near(-25, 17.7)).toBe(true);
+  expect(near(25, 8)).toBe(true);
+});
+
+it('keeps everybody outside every house', () => {
+  for (const { x, z } of Object.values(NEIGHBOURS)) expect(canStand({ x, z })).toBe(false);
 });

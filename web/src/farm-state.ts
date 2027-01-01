@@ -145,6 +145,8 @@ export function forageOn(day: number): (GoodId | null)[] {
 
 /** The day starts at a quarter past six and the clock stops at half past ten in the evening. */
 const [WAKE, LATEST] = [6 * 60 + 15, 22 * 60 + 30];
+/** Metres through water that cost one strength. */
+const WADE = 3.5;
 const EMPTY = { crop: null, growth: 0, watered: false, fed: null, pest: null, pestNights: 0 };
 const isFeed = (held: Held): held is FeedId => (FEEDS as readonly string[]).includes(held);
 
@@ -398,6 +400,18 @@ export class FarmState {
     if (quest && this.canDeliver(quest.from)) return false;
     return ![...CROP_IDS, ...GOOD_IDS].some((id) => this.sellable(id) > 0);
   }
+
+  private effort = 0;
+  /** Wading is hard work: every few metres through the water cost one strength. Returns true when one went. */
+  wade(metres: number): boolean {
+    this.effort += metres;
+    if (this.effort < WADE || !this.energy) return false;
+    this.effort = 0;
+    this.energy -= 1;
+    return true;
+  }
+  /** Too worn out to walk fast. */
+  get weary(): boolean { return this.energy <= 2; }
 
   /** Lets the clock run; it waits late in the evening until the player goes to bed. */
   pass(minutes: number): void { this.minute = Math.min(this.minute + minutes, LATEST); }

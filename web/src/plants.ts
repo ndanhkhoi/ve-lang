@@ -623,3 +623,16 @@ export function pestGeometry(pest: PestId): BufferGeometry {
   if (!geometry) crawling.set(pest, (geometry = PEST_SHAPES[pest]()));
   return geometry;
 }
+
+/** Bông bụp: red hibiscus flowers over a stretch of hedge; the hedge itself is a small bush. */
+export function hibiscus(seed: number): BufferGeometry {
+  const r = random(seed);
+  const shape = new Shape();
+  for (let i = 0; i < 7; i++) {
+    const a = r(0, TAU);
+    const at = V(Math.sin(a) * r(0.3, 0.62), r(0.35, 0.95), Math.cos(a) * r(0.25, 0.5));
+    for (let k = 0; k < 5; k++) shape.blade({ at, yaw: a + k * (TAU / 5), pitch: 0.5 + 0.3 * Math.sin(k), length: 0.045, width: 0.042, segments: 2, color: hex('#8e1420'), tip: hex('#dd2f3a'), profile: (t) => 0.35 + Math.sin(t * 2.6) * 0.7 });
+    shape.blade({ at, yaw: a, pitch: 0.9, length: 0.07, width: 0.008, segments: 1, color: hex('#e9c04a') });
+  }
+  return shape.build();
+}

@@ -365,3 +365,23 @@ describe('saving', () => {
     expect(FarmState.parse(text)).toBeNull();
   });
 });
+
+it('wears the player out in the water, but never below nothing', () => {
+  const state = new FarmState('Út');
+  const before = state.energy;
+  for (let i = 0; i < 80; i++) state.wade(0.1);
+  expect(state.energy).toBe(before - 2);
+  for (let i = 0; i < 5000; i++) state.wade(0.1);
+  expect(state.energy).toBe(0);
+  expect(state.weary).toBe(true);
+});
+
+it('keeps the hour in the save and wakes up in the morning', () => {
+  const state = new FarmState('Út');
+  state.pass(125.5);
+  expect(FarmState.parse(JSON.stringify(state))!.hour).toBeCloseTo(8.33, 1);
+  state.pass(9999);
+  expect(state.hour).toBe(22.5);
+  state.sleep();
+  expect(state.hour).toBe(6.25);
+});

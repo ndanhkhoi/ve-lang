@@ -10,7 +10,7 @@ const TAKES = {
   cast: ['cast'], reel: ['reel'], pop: ['pop'], good: ['good'], win: ['win'], rooster: ['rooster'], crack: ['thunder1'], rumble: ['thunder2'], duck: ['duck'], frog: ['frog'],
 } as const;
 type Take = keyof typeof TAKES;
-const BEDS = ['bed-day', 'bed-wind', 'bed-night', 'bed-rain', 'bed-roof'] as const;
+const BEDS = ['bed-boat', 'bed-day', 'bed-wind', 'bed-night', 'bed-rain', 'bed-roof'] as const;
 type Bed = (typeof BEDS)[number];
 /** The part of a bed that repeats sits this far from the ends of its file. */
 const LEAD = 0.3;
@@ -31,6 +31,7 @@ export class Sound {
   private weather: WeatherId = 'nang';
   private night = 0;
   private roof = false;
+  private motor = 0;
 
   constructor(public muted: boolean) {}
 
@@ -65,7 +66,7 @@ export class Sound {
     this.beds.set(bed, gain);
     const buffer = await this.clip(bed);
     if (!buffer) return;
-    const seconds = bed === 'bed-rain' ? 12 : 20;
+    const seconds = bed === 'bed-rain' ? 12 : bed === 'bed-boat' ? 6.194 : 20;
     const source = new AudioBufferSourceNode(this.context!, { buffer, loop: true, loopStart: LEAD / 2, loopEnd: LEAD / 2 + seconds });
     source.connect(gain).connect(this.out);
     source.start(0, LEAD / 2 + Math.random() * seconds);
@@ -84,9 +85,17 @@ export class Sound {
     const wet = this.weather === 'mua' ? 0.75 : this.weather === 'dong' ? 1 : 0;
     const volume: Record<Bed, number> = {
       'bed-day': wet ? 0 : 0.5 * (1 - this.night), 'bed-night': (wet ? 0.1 : 0.42) * this.night, 'bed-wind': 0.14 + 0.4 * wet,
-      'bed-rain': wet * (this.roof ? 0.35 : 0.9), 'bed-roof': this.roof ? wet * 0.5 : 0,
+      'bed-rain': wet * (this.roof ? 0.35 : 0.9), 'bed-roof': this.roof ? wet * 0.5 : 0, 'bed-boat': 0,
     };
-    for (const [bed, gain] of this.beds) gain.gain.setTargetAtTime(volume[bed], this.context.currentTime, 0.8);
+    for (const [bed, gain] of this.beds) if (bed !== 'bed-boat') gain.gain.setTargetAtTime(volume[bed], this.context.currentTime, 0.8);
+  }
+
+  /** The put-put of a boat going by: `near` from 0 to 1. */
+  engine(near: number): void {
+    const level = near * near * 0.3;
+    if (!this.context || Math.abs(level - this.motor) < 0.01) return;
+    this.motor = level;
+    this.beds.get('bed-boat')?.gain.setTargetAtTime(level, this.context.currentTime, 0.4);
   }
 
   setMuted(muted: boolean): void {

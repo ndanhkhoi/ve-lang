@@ -99,21 +99,32 @@ export function itemNote(id: Parameters<typeof itemName>[0], seed = false): stri
 }
 
 /** What to do next, worked out from the farm itself. */
-export function hint(state: FarmState): string {
+/** What to do next, and where: a person or place, or the plots it can be done on. */
+export type Goal = { text: string; at?: SpotId; plots?: number[] };
+export const hint = (state: FarmState): string => goal(state).text;
+export function goal(state: FarmState): Goal {
   const { plots } = state;
   const quest = QUESTS[state.quest];
-  const has = (test: (i: number) => boolean) => plots.some((_, i) => test(i));
-  if (quest && state.canDeliver(quest.from)) return `Đem ${low(quest.want)} cho ${SPEAKER[quest.from]}`;
-  const sick = plots.find((p, i) => p.pest && !state.isRipe(i));
-  if (sick) return `${PESTS[sick.pest!].name} đang phá vườn!`;
-  if (has((i) => state.isRipe(i))) return 'Có cây chín rồi, ra liếp thu hoạch';
-  if (state.energy <= 1) return 'Hết sức rồi, ăn gì đó hoặc vô nhà ngủ';
-  if (has((i) => plots[i].crop !== null && !plots[i].watered)) return 'Tưới nước cho cây đang lớn';
-  if (has((i) => plots[i].crop !== null)) return 'Cuốc thêm đất, hoặc ngủ cho cây lớn';
-  if (CROP_IDS.every((id) => state.seeds[id] === 0)) return 'Ra bến gặp bác Ba mua giống';
-  if (has((i) => plots[i].tilled)) return 'Gieo giống xuống ô đất đã cuốc';
-  return 'Qua cầu ván, lại gần một ô đất rồi cuốc';
+  const which = (test: (i: number) => boolean) => plots.flatMap((_, i) => (test(i) ? [i] : []));
+  if (quest && state.canDeliver(quest.from)) return { text: `Đem ${low(quest.want)} cho ${SPEAKER[quest.from]}`, at: quest.from };
+  const sick = which((i) => plots[i].pest !== null && !state.isRipe(i));
+  if (sick.length) return { text: `${PESTS[plots[sick[0]].pest!].name} đang phá vườn!`, plots: sick };
+  const ripe = which((i) => state.isRipe(i));
+  if (ripe.length) return { text: 'Có cây chín rồi, ra liếp thu hoạch', plots: ripe };
+  if (state.energy <= 1) return { text: 'Hết sức rồi, ăn gì đó hoặc vô nhà ngủ', at: 'home' };
+  const thirsty = which((i) => plots[i].crop !== null && !plots[i].watered);
+  if (thirsty.length) return { text: 'Tưới nước cho cây đang lớn', plots: thirsty };
+  const bare = which((i) => plots[i].tilled && !plots[i].crop);
+  const seeds = CROP_IDS.some((id) => state.seeds[id] > 0);
+  if (plots.some((p) => p.crop !== null)) return bare.length && seeds ? { text: 'Gieo thêm giống, hoặc ngủ cho cây lớn', plots: bare } : { text: 'Cuốc thêm đất, hoặc ngủ cho cây lớn', at: 'home' };
+  if (!seeds) return { text: 'Ra bến gặp bác Ba mua giống', at: 'bac-ba' };
+  if (bare.length) return { text: 'Gieo giống xuống ô đất đã cuốc', plots: bare };
+  return { text: 'Qua cầu ván, lại gần một ô đất rồi cuốc', plots: which((i) => !plots[i].tilled) };
 }
+
+/** Said to oneself where the way ends. */
+export const STOPPED = { deep: 'Sông sâu lắm, lội ra là hụt chân', edge: 'Hết xóm mình rồi, quay lại thôi' };
+export const WADING = 'Lội nước mau mệt nghen, đi cầu cho khỏe';
 
 export const FORAGE_LABEL: Partial<Record<GoodId, string>> = { dua_xiem: 'Lượm dừa', chuoi: 'Hái chuối', dien_dien: 'Hái bông' };
 export const foodText = (id: GoodId) => `${GOODS[id].name}: +${GOODS[id].energy} sức`;

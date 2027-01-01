@@ -17,6 +17,8 @@ export class Actor {
   /** How high this person is wet (in the world), and how wet, from 1 down to 0. */
   private soaked = { value: new Vector2(0, 0) };
   private wetTo = 0;
+  /** Height of the seat when this person is sitting. */
+  seat: number | null = null;
   private job: { action: Action; t: number } | null = null;
 
   constructor(model: Object3D, private clips: Map<string, AnimationClip>, idle: Gait = 'breathing_idle') {
@@ -108,6 +110,7 @@ export class Actor {
 
   update(delta: number): void {
     this.mixer.update(delta);
+    if (this.seat !== null) this.poser.sit(this.seat, this.move === null);
     if (this.job) this.poser.apply(this.job.action, this.job.t, TOOLS[this.job.action]);
   }
 }

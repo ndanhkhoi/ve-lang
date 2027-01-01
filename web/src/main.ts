@@ -7,13 +7,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Actor } from './actor';
+import { Animals } from './animals';
 import { fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, guardViewport, scaleInterface } from './device';
 import { type Action, cleanName, CROP_IDS, FarmState, forageOn, type GoodId, type Held, isCrop, isWet, itemName, type Person, QUESTS } from './farm-state';
 import { actionPicture, Hud } from './hud';
+import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
-import { floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, wading, walk, WATER_LEVEL } from './layout';
+import { floorHeight, FORAGE_PLACES, inHouse, PLOTS, type Point, type SpotId, SPOTS, START, underRoof, wading, walk, WATER_LEVEL, whyNot } from './layout';
 import { setLook } from './look';
 import { clock } from './clock';
 import { halvePictures } from './materials';
@@ -22,12 +24,13 @@ import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
 import { SPOUT, TOOLS } from './tools';
-import { ACTION_LABEL, BAC_BA, blockedText, CURE_LABEL, foodText, FORAGE_LABEL, intro, MA_GIVES, morning, parentLine, questAsk, questThanks, SPOT_LABEL, TI_IDLE } from './words';
+import { ACTION_LABEL, BAC_BA, blockedText, CURE_LABEL, foodText, FORAGE_LABEL, goal, intro, MA_GIVES, morning, parentLine, questAsk, questThanks, SPOT_LABEL, STOPPED, TI_IDLE, WADING } from './words';
 import { keepUpdated } from './update';
 import { World } from './world';
 
 const SAVE_KEY = 've-lang/save';
 const MUTE_KEY = 've-lang/muted';
+const GUIDE_KEY = 've-lang/guide';
 /** How far the picture was turned down after the device ran out of graphics memory: 0, 1 or 2. */
 const EASE_KEY = 've-lang/ease';
 /** How long each job takes, and the moment in it (0 to 1) when the work is done. */
@@ -69,6 +72,14 @@ class Game {
   private saveFailed = false;
   private turns = { ma: 0, ba: 0, ti: 0 };
   private sky: Sky;
+  private animals: Animals;
+  private guide: Guide;
+  private guiding = store.get(GUIDE_KEY) !== '0';
+  /** Seconds spent pushing against something, and until the next remark about it. */
+  private stuck = 0;
+  private remark = 0;
+  private waded = false;
+  private inWater = false;
   private picking = 0;
   private slow = 0;
   private frames = 0;
@@ -78,9 +89,19 @@ class Game {
   private input: Input;
   private sound = new Sound(store.get(MUTE_KEY) === '1');
 
-  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, private world: World,
+  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, light: boolean, private world: World,
     private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0], muted: boolean) => Hud) {
     this.sky = new Sky(scene, sun, fill, picture, (delay) => this.sound.thunder(delay));
+    this.animals = new Animals(scene, light, (pan, volume) => this.sound.duck(pan, volume));
+    this.guide = new Guide(scene);
+    const arrows = document.querySelector('#guide')!;
+    arrows.setAttribute('aria-pressed', String(this.guiding));
+    arrows.addEventListener('click', () => {
+      this.guiding = !this.guiding;
+      store.set(GUIDE_KEY, this.guiding ? '1' : '0');
+      arrows.setAttribute('aria-pressed', String(this.guiding));
+      this.hud.notice(this.guiding ? 'Bật mũi tên chỉ đường' : 'Tắt mũi tên chỉ đường');
+    });
     this.hud = hud({
       act: () => this.act(),
       choose: (id) => this.choose(id),
@@ -111,9 +132,12 @@ class Game {
     for (const id of ['ma', 'ba', 'ti', 'bac-ba'] as const) {
       const { root } = people[id];
       root.position.set(SPOTS[id].x, floorHeight(SPOTS[id]), SPOTS[id].z);
-      root.rotation.y = { ma: -0.5, ba: -0.7, ti: 0.5, 'bac-ba': 1.2 }[id];
+      root.rotation.y = { ma: 0.12, ba: -0.35, ti: 0.5, 'bac-ba': 1.2 }[id];
       scene.add(root);
     }
+    // Ba má rest on the porch: she on the plank bed, he at the tea table.
+    people.ma.seat = 0.45;
+    people.ba.seat = 0.38;
     scene.add(people.player.root);
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { this.last = 0; this.sound.sleep(document.hidden); this.input.release(); });
@@ -370,6 +394,16 @@ class Game {
     this.hud.prompt(pest && (action === 'cure' || action === 'catch') ? CURE_LABEL[pest] : ACTION_LABEL[action], actionPicture(action, this.held, pest));
   }
 
+  /** The place the arrows lead to: the nearest of those where the next job can be done. */
+  private goal(): (Point & { high: number }) | null {
+    const { at, plots } = goal(this.state);
+    if (at) return { ...SPOTS[at], high: 2.15 };
+    if (!plots?.length) return null;
+    const gap = (i: number) => Math.hypot(PLOTS[i].x - this.at.x, PLOTS[i].z - this.at.z);
+    const near = plots.reduce((best, i) => (gap(i) < gap(best) ? i : best));
+    return { ...PLOTS[near], high: 1.35 };
+  }
+
   private updatePlayer(delta: number): void {
     const { player } = this.people;
     const { x, y } = this.input.move;
@@ -380,12 +414,24 @@ class Game {
       const dx = Math.cos(yaw) * x - Math.sin(yaw) * y;
       const dz = -Math.sin(yaw) * x - Math.cos(yaw) * y;
       const wet = wading(this.at);
-      const pace = ((this.input.running ? 4.3 : 2.1) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
+      const pace = ((this.input.running ? 4.3 : 2.1) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * (this.state.weary ? 0.7 : 1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
       const before = this.at;
       this.at = walk(this.at, dx * pace, dz * pace);
       this.facing = Math.atan2(dx, dz);
       const moved = Math.hypot(this.at.x - before.x, this.at.z - before.z);
-      player.walk(this.input.running ? 'slow_run' : 'standard_walk', this.input.running ? 1.15 : 1.35 * Math.max(size, 0.5));
+      // Held back by a wall or the end of the land: stand still instead of walking on the spot.
+      this.stuck = moved < pace * Math.hypot(dx, dz) * 0.3 ? this.stuck + delta : 0;
+      if (wet > 0.05 && this.state.wade(moved)) {
+        this.changed();
+        if (!this.waded) this.hud.notice(WADING);
+        this.waded = true;
+      }
+      if (this.stuck > 0.12) {
+        player.walk('breathing_idle');
+        const ahead = { x: this.at.x + Math.sin(this.facing) * 0.6, z: this.at.z + Math.cos(this.facing) * 0.6 };
+        const why = whyNot(ahead);
+        if (why && this.remark <= 0 && this.stuck > 0.35) { this.remark = 6; this.hud.notice(STOPPED[why]); }
+      } else player.walk(this.input.running ? 'slow_run' : 'standard_walk', this.input.running ? 1.15 : 1.35 * Math.max(size, 0.5));
       this.stride += moved;
       if (this.stride > (this.input.running ? 1.25 : 0.75)) { this.stride = 0;
         if (wet > 0.05) this.splashes.throw('water', Math.round(5 + pace * 90), new Vector3(this.at.x, WATER_LEVEL, this.at.z), new Vector3(dx, 1.3, dz), 0.7, WATER_LEVEL);
@@ -396,9 +442,18 @@ class Game {
       }
     } else player.walk('breathing_idle');
     player.turnTo(this.facing, 1 - Math.exp(-13 * delta));
+    this.remark -= delta;
     const ground = floorHeight(this.at);
     const { position } = player.root;
-    player.soak(wading(this.at), delta);
+    // Going in with a splash.
+    const depth = wading(this.at);
+    if (depth > 0.12 && !this.inWater) {
+      this.sound.splash();
+      ring(this.at.x, this.at.z, 2);
+      this.splashes.throw('water', 26, new Vector3(this.at.x, WATER_LEVEL, this.at.z), new Vector3(0, 2, 0), 1.1, WATER_LEVEL);
+    }
+    this.inWater = depth > 0.12;
+    player.soak(depth, delta);
     if (player.dripping && Math.random() < delta * 9) this.splashes.throw('water', 1, new Vector3(this.at.x + Math.random() * 0.3 - 0.15, position.y + 0.3 + Math.random() * 0.3, this.at.z + Math.random() * 0.3 - 0.15), new Vector3(), 0.1, position.y);
     walkThrough(this.at.x, this.at.z, delta);
     position.set(this.at.x, position.y + (ground - position.y) * (1 - Math.exp(-16 * delta)), this.at.z);
@@ -466,11 +521,14 @@ class Game {
       this.ease(raw);
     }
     for (const [id, person] of Object.entries(this.people)) {
-      if (id !== 'player' && person.root.userData.look !== undefined) person.turnTo(person.root.userData.look, 1 - Math.exp(-5 * delta));
+      if (id !== 'player' && person.seat === null && person.root.userData.look !== undefined) person.turnTo(person.root.userData.look, 1 - Math.exp(-5 * delta));
       person.update(delta);
     }
     this.splashes.update(delta);
-    this.world.update();
+    this.world.update(delta, this.state.hour, this.sky.dark);
+    this.sound.engine(this.world.passing.engine);
+    this.guide.update(delta, this.at, this.playing && this.guiding && !this.hud.busy && !this.busy && !this.work ? this.goal() : null);
+    this.animals.update(delta, this.at, this.sky.dark > 0.6);
     this.sky.update(delta, this.camera.position, this.state.hour);
     this.sound.around(this.state.weather, this.sky.dark, underRoof(this.camera.position));
     this.sound.update(delta);
@@ -563,7 +621,7 @@ async function boot(): Promise<void> {
     if (light) for (const person of cast) halvePictures(person.scene);
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
     const [player, ma, ba, ti, bacBa] = cast.map((model, i) => new Actor(model.scene, clips, i % 2 ? 'neutral_idle' : 'breathing_idle'));
-    const playing = (game = new Game(renderer, scene, sun, fill, sky, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
+    const playing = (game = new Game(renderer, scene, sun, fill, sky, light, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
     if (import.meta.env.DEV) Object.assign(window, { game: playing });
     renderer.setAnimationLoop((now) => playing.frame(now));
     renderer.domElement.addEventListener('webglcontextlost', () => {

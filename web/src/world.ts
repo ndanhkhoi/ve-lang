@@ -1,17 +1,21 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, LatheGeometry, type LoadingManager, type Material,
-  Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, SRGBColorSpace, Vector2, Vector3,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, type LoadingManager, type Material,
+  Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, SRGBColorSpace, Vector3,
 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  FORAGE_PLACES, BRIDGE, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, WATER_LEVEL,
+  FORAGE_PLACES, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
-import { giveSway, halvePictures, landMaterial, leaves, Textures, waterMaterial } from './materials';
-import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, foliagePicture, fruitTree, grassTuft, nipaPalm, waterHyacinth } from './plants';
+import { giveSway, halvePictures, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
+import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, foliagePicture, fruitTree, grassTuft, hibiscus, nipaPalm, waterHyacinth } from './plants';
+import { buildHouse, jarShape } from './house';
+import { nature } from './look';
+import { Passing } from './passing';
 import { random, Shape } from './shapes';
+import { hedge, Village } from './village';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -24,7 +28,12 @@ function nearPath(p: Point): number {
   // Trodden ground: the yard, and a path along the bridges.
   const yard = 1 - smoothstep(4, 7.2, Math.hypot((p.x - 1) * 0.62, p.z - 9.6));
   const path = p.z < 6 && p.z > -15 ? 1 - smoothstep(0.45, 1.15, Math.abs(p.x - BRIDGE.x + 0.25 * Math.sin(p.z))) : 0;
-  return Math.max(yard, path);
+  // The edges of the lane, the yards of both neighbours, and the track from the log bridge down to the lane.
+  const lane = 1 - smoothstep(0.1, 0.7, Math.abs(p.z - (LANE.z0 + LANE.z1) / 2) - 0.75);
+  const gate = Math.abs(p.z - 16) < 2.6 ? 1 - smoothstep(0.7, 1.5, Math.abs(p.x)) : 0;
+  const yards = [NEIGHBOURS.tin, NEIGHBOURS.thatch].map(({ x, z, w, d }) => 1 - smoothstep(0.6, 1.25, Math.hypot((p.x - x) / (w * 0.62), (p.z - (z - d / 2 - 0.9)) / 3)));
+  const track = p.x > 16 && p.z > 6 && p.z < 18 ? 1 - smoothstep(0.35, 1, (p.z < 8.2 ? Math.min(Math.abs(p.z - LOG_BRIDGE.z), Math.hypot(p.x - 20.6, p.z - 7.2)) : Math.abs(p.x - 20.6 - 0.3 * Math.sin(p.z)))) : 0;
+  return Math.max(yard, path, lane, gate, track, ...yards);
 }
 const plotGap = (p: Point) => Math.min(...PLOTS.map((q) => Math.max(Math.abs(q.x - p.x), Math.abs(q.z - p.z))));
 
@@ -55,6 +64,8 @@ export class World {
   private wet: MeshStandardMaterial;
   private marker: Mesh;
   private boats: Group[] = [];
+  private village: Village;
+  passing!: Passing;
   /** Bushes and ferns somebody can push through. */
   private brush: Point[] = [];
   private crop = leaves(0.035, 0.8);
@@ -68,7 +79,7 @@ export class World {
     this.buildWater();
     this.buildPlots();
     this.buildBridgesAndDock();
-    this.buildHouse();
+    this.village = new Village(scene, this.textures, buildHouse(scene, this.textures, light).shell, light);
     this.buildBoat();
     this.buildTrees();
     this.buildGrass();
@@ -107,7 +118,9 @@ export class World {
   }
 
   /** Moves what floats. */
-  update(): void {
+  update(delta: number, hour: number, dark: number): void {
+    this.passing.update(delta, hour, dark, nature.wind.value);
+    this.village.light(dark);
     const t = clock.value;
     this.boats.forEach((boat, i) => {
       boat.position.y = WATER_LEVEL - 0.1 + 0.018 * Math.sin(t * 1.1 + i * 2) + 0.009 * Math.sin(t * 1.9 + i);
@@ -161,12 +174,12 @@ export class World {
     const lines = (lo: number, hi: number, end0: number, end1: number) => {
       const out: number[] = [];
       for (let v = end0; v < lo; v += 1.1) out.push(v);
-      for (let v = lo; v < hi; v += this.light ? 0.4 : 0.27) out.push(v);
+      for (let v = lo; v < hi; v += this.light ? 0.44 : 0.3) out.push(v);
       for (let v = hi; v <= end1; v += 1.1) out.push(v);
       return out;
     };
-    const xs = lines(-12, 12, -70, 70);
-    const zs = lines(-17, 15, -80, 45);
+    const xs = lines(-30, 30, -70, 70);
+    const zs = lines(-17, 27, -80, 60);
     const position: number[] = [];
     const uv: number[] = [];
     const ground: number[] = [];
@@ -286,89 +299,6 @@ export class World {
     this.add(shape.build(), wood);
   }
 
-  private buildHouse(): void {
-    const wood = this.textures.surface('planks', 1.6, { vertexColors: true });
-    const bamboo = this.textures.surface('bamboo', 1.3, { vertexColors: true, color: '#e6cfa4' });
-    const thatch = this.textures.surface('thatch', 1.7, { vertexColors: true, side: DoubleSide, color: '#cdb792' });
-    const frame = new Shape();
-    const walls = new Shape();
-    const roof = new Shape();
-    const dark = new Color('#7a5a41');
-    const teal = new Color('#5f9f96');
-    const { x0, x1, z0, z1 } = HOUSE;
-    const floor = 0.2;
-    const top = 2.75;
-    const middle = (x0 + x1) / 2;
-
-    frame.block(V(x1 - x0 + 0.1, 0.34, z1 - z0 + 0.1), place(middle, floor - 0.15, (z0 + z1) / 2), dark);
-    for (let z = PORCH.z0 + 0.1; z < PORCH.z1; z += 0.205) frame.block(V(PORCH.x1 - PORCH.x0, 0.06, 0.19), place(middle, floor - 0.02, z), new Color('#c9ab86'));
-    frame.block(V(PORCH.x1 - PORCH.x0, 0.16, 0.08), place(middle, floor - 0.09, PORCH.z1), dark);
-    for (const x of [x0, x0 + 2.1, x1 - 2.1, x1]) {
-      frame.block(V(0.15, top - 0.15, 0.15), place(x, (top + floor) / 2 - 0.1, PORCH.z1 - 0.1), dark);
-      for (const z of [z0, z1]) frame.block(V(0.14, top - floor + 0.1, 0.14), place(x, (top + floor) / 2, z), dark);
-    }
-    frame.block(V(x1 - x0 + 0.5, 0.14, 0.12), place(middle, top - 0.2, PORCH.z1 - 0.1), dark);
-
-    // Front wall, with a door in the middle and a window on each side.
-    const front = (from: number, to: number, low: number, high: number) =>
-      walls.block(V(to - from, high - low, 0.07), place((from + to) / 2, (low + high) / 2, z1));
-    const door = [middle - 0.6, middle + 0.6];
-    const windows = [[x0 + 0.65, x0 + 1.75], [x1 - 1.75, x1 - 0.65]];
-    front(x0, windows[0][0], floor, top); front(windows[0][1], door[0], floor, top); front(door[1], windows[1][0], floor, top); front(windows[1][1], x1, floor, top);
-    front(door[0], door[1], 2.3, top);
-    for (const [a, b] of windows) {
-      front(a, b, floor, 1.05); front(a, b, 2.1, top);
-      for (const [x, turn] of [[a - 0.24, 0.5], [b + 0.24, -0.5]]) {
-        frame.block(V(0.54, 1.05, 0.04), place(x, 1.57, z1 + 0.15, turn), teal);
-      }
-      for (let x = a + 0.16; x < b; x += 0.2) frame.block(V(0.035, 1.05, 0.035), place(x, 1.57, z1), dark);
-      for (const y of [1.05, 2.1]) frame.block(V(b - a + 0.14, 0.08, 0.14), place((a + b) / 2, y, z1), dark);
-    }
-    for (const [x, turn] of [[door[0] - 0.02, 1.15], [door[1] + 0.02, -1.15]]) {
-      const leaf = new Matrix4().makeTranslation(Math.sign(turn) * 0.3, 0, 0).premultiply(place(x, 1.25, z1 + 0.02, -turn));
-      frame.block(V(0.6, 2.1, 0.05), leaf, teal);
-    }
-    frame.block(V(1.36, 0.1, 0.14), place(middle, 2.33, z1), dark);
-    walls.block(V(x1 - x0, top - floor, 0.07), place(middle, (top + floor) / 2, z0));
-    for (const x of [x0, x1]) walls.block(V(0.07, top - floor, z1 - z0), place(x, (top + floor) / 2, (z0 + z1) / 2));
-    // What can be seen of the dark room through the door.
-    this.add(new BoxGeometry(x1 - x0 - 0.3, top - floor, z1 - z0 - 0.6), new MeshStandardMaterial({ color: '#17110c', roughness: 1 })).position.set(middle, (top + floor) / 2, (z0 + z1) / 2 - 0.2);
-
-    // Hipped thatch roof, in overlapping courses; the front slope runs on over the porch.
-    const ridge = 5;
-    const ends = [V(x0 + 1.5, ridge, (z0 + z1) / 2 + 0.4), V(x1 - 1.5, ridge, (z0 + z1) / 2 + 0.4)];
-    const eave = 2.45;
-    const corner = [V(x0 - 0.75, eave, z0 - 0.7), V(x1 + 0.75, eave, z0 - 0.7), V(x1 + 0.75, eave - 0.18, PORCH.z1 + 0.55), V(x0 - 0.75, eave - 0.18, PORCH.z1 + 0.55)];
-    const slope = (a: Vector3, b: Vector3, topB: Vector3, topA: Vector3, seed: number) => {
-      const r = random(seed);
-      const courses = 9;
-      const out = new Vector3().crossVectors(b.clone().sub(a), topA.clone().sub(a)).normalize();
-      for (let i = 0; i < courses; i++) {
-        const columns = 26;
-        const at = (s: number, t: number) => a.clone().lerp(b, s).lerp(topA.clone().lerp(topB, s), t);
-        const shade = new Color().setScalar(0.72 + 0.28 * r());
-        for (let j = 0; j < columns; j++) {
-          const [s0, s1] = [j / columns, (j + 1) / columns];
-          const low = i / courses - 0.018;
-          const ragged = [r(0, 0.02), r(0, 0.02)];
-          const high = Math.min((i + 1.15) / courses, 1);
-          const width = a.distanceTo(b);
-          roof.quad(
-            [at(s0, low - ragged[0]).addScaledVector(out, 0.13), at(s1, low - ragged[1]).addScaledVector(out, 0.13), at(s1, high).addScaledVector(out, 0.03), at(s0, high).addScaledVector(out, 0.03)],
-            [[s0 * width, i * 0.6], [s1 * width, i * 0.6], [s1 * width, i * 0.6 + 0.7], [s0 * width, i * 0.6 + 0.7]], shade);
-        }
-      }
-    };
-    slope(corner[3], corner[2], ends[1], ends[0], 1);
-    slope(corner[1], corner[0], ends[0], ends[1], 2);
-    slope(corner[2], corner[1], ends[1], ends[1], 3);
-    slope(corner[0], corner[3], ends[0], ends[0], 4);
-    roof.tube([ends[0].clone().add(V(-0.25, 0.04, 0)), ends[1].clone().add(V(0.25, 0.04, 0))], () => 0.17, () => new Color(0.75, 0.7, 0.6), 8, 3);
-    this.add(frame.build(), wood);
-    this.add(walls.build(), bamboo);
-    this.add(roof.build(), thatch);
-  }
-
   private buildBoat(): void {
     // A xuồng ba lá: flat floor, low flared sides, both ends rising.
     const hull = new Shape();
@@ -406,6 +336,7 @@ export class World {
       this.scene.add(boat);
       return boat;
     });
+    this.passing = new Passing(this.scene, geometry, wood);
     // Bác Ba's melons, loaded and waiting.
     const load = new Mesh(cropGeometry('dua', 3), this.crop);
     load.castShadow = true;
@@ -419,13 +350,14 @@ export class World {
   }
 
   private buildTrees(): void {
-    const bark = this.textures.surface('palmbark', 1, { vertexColors: true });
-    const wood = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+    const bark = thinNear(this.textures.surface('palmbark', 1, { vertexColors: true }));
+    const wood = thinNear(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
     const palmLeaf = leaves(0.16, 6);
     const lowLeaf = leaves(0.12, 3.4);
     const picture = new CanvasTexture(foliagePicture(this.light ? 256 : 512));
     picture.colorSpace = SRGBColorSpace;
     const cards = leaves(0.05, 4, { map: picture, alphaTest: 0.5 });
+    const flower = leaves(0.03, 1, { roughness: 0.7 });
     const r = random(77);
 
     for (let kind = 0; kind < 3; kind++) {
@@ -434,34 +366,39 @@ export class World {
       this.scatter(palm.trunk, bark, spots);
       this.scatter(palm.crown, palmLeaf, spots);
     }
+    // Trees stay out of the hamlet and off the house across the river.
+    const wild = ({ x, z }: Point) => !(x > 15 && x < 30 && z > 1.5 && z < 27.5) && !(x < -15 && x > -30 && z > 13.5 && z < 27.5) && !(x < -17.5 && x > -27.5 && z > -5 && z < 6);
     // The far banks: nipa at the waterline, bananas and coconuts behind, leafy trees to close the view.
     const few = (count: number) => Math.round(count * (this.light ? 0.5 : 1));
     const bank = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
       const deep = r(from, to);
       const p = i % 3 === 0 ? { x: -17 - deep, z: r(-22, 30) } : i % 3 === 1 ? { x: 17 + deep, z: r(-22, 30) } : { x: r(-30, 30), z: -23 - deep };
       return { ...p, scale: r(...scale) };
-    });
+    }).filter((p) => wild(p));
+    const behind = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-34, 34), z: r(from, to), scale: r(...scale) }));
     this.scatter(nipaPalm(5, true), lowLeaf, bank(96, -0.6, 0.8, [0.75, 1.15]));
     this.scatter(nipaPalm(4), lowLeaf, [
       { x: 10.3, z: 2, scale: 0.7 }, { x: 10.2, z: -4, scale: 0.75 }, { x: 10.1, z: -10, scale: 0.7 }, { x: -10.3, z: -4.2, scale: 0.7 }, { x: -10.2, z: -12, scale: 0.75 },
       { x: 2.5, z: -15.8, scale: 0.75 }, { x: -3.5, z: -15.9, scale: 0.7 }, { x: 10.4, z: 9.5, scale: 0.75 },
     ]);
     this.scatter(bananaPlant(6), lowLeaf, [
-      ...bank(40, 1.5, 6, [0.9, 1.4]), { x: -6.5, z: 20, scale: 1.2 }, { x: -4.9, z: 20.8, scale: 1 }, { x: 5.6, z: 20.4, scale: 1.15 }, { x: 11.5, z: 21, scale: 1.25 }, { x: 0.6, z: 21.4, scale: 1.05 }, { x: 9, z: 6.3, scale: 0.95 }, { x: 8.9, z: 8, scale: 0.85 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
+      ...bank(40, 1.5, 6, [0.9, 1.4]), ...behind(26, 27.3, 29.5, [0.9, 1.35]), { x: -27.3, z: 20.9, scale: 1.1 }, { x: -11.2, z: 25.6, scale: 1.2 }, { x: 13.4, z: 25.9, scale: 1.15 }, { x: 28.2, z: 22, scale: 1.1 }, { x: 28, z: 14, scale: 1.2 }, { x: 18.9, z: 5, scale: 1 }, { x: 9, z: 6.3, scale: 0.95 }, { x: 8.9, z: 8, scale: 0.85 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
     ]);
     const far = coconutPalm(8, true);
-    const behind = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-18, 18), z: r(from, to), scale: r(...scale) }));
-    const farSpots = [...bank(75, 2, 20, [0.95, 1.5]), ...behind(16, 20, 32, [0.95, 1.4])];
+    const farSpots = [...bank(75, 2, 20, [0.95, 1.5]), ...behind(34, 28, 40, [0.95, 1.4])];
     this.scatter(far.trunk, bark, farSpots);
     this.scatter(far.crown, palmLeaf, farSpots);
     const tree = fruitTree(12);
-    const treeSpots: Spot[] = [...bank(150, 4, 22, [1.1, 2.1]), { x: -7, z: 27, scale: 1.3 }, { x: 7, z: 28, scale: 1.4 }, { x: 0, z: 30, scale: 1.5 }, { x: -12, z: 25, scale: 1.4 }, { x: 12, z: 25, scale: 1.4 }];
+    const treeSpots: Spot[] = [...bank(150, 4, 22, [1.1, 2.1]), ...behind(44, 29, 42, [1.1, 1.9]), ...ORCHARD.map((p, i) => ({ ...p, scale: 0.78 + (i % 3) * 0.08 }))];
     this.scatter(tree.trunk, wood, treeSpots);
     this.scatter(tree.crown, cards, treeSpots);
     this.scatter(bush(3), cards, [
       ...bank(170, 1.5, 16, [0.9, 1.9]),
-      ...Array.from({ length: 34 }, () => ({ x: r(-9, 9), z: r(22, 36), scale: r(0.7, 1.6) })),
+      ...behind(60, 27.6, 36, [0.8, 1.6]),
+      ...hedge().map((p) => ({ ...p, scale: r(0.42, 0.55) })),
     ]);
+    this.brush.push(...hedge());
+    this.scatter(hibiscus(4), flower, hedge().map((p) => ({ ...p, scale: 1 })), false);
 
     const floating: Spot[] = [];
     for (let tries = 0; tries < 6000 && floating.length < few(170); tries++) {
@@ -479,18 +416,32 @@ export class World {
     const r = random(31);
     const near: Spot[] = [];
     const tall: Spot[] = [];
-    for (let i = 0; i < 26000; i++) {
-      const p = { x: r(-HALF_WIDTH, HALF_WIDTH), z: r(-15.3, 20) };
+    for (let i = 0; i < 64000; i++) {
+      const p = { x: r(-30, 30), z: r(-15.3, 27.5) };
+      if (Math.abs(p.x) > HALF_WIDTH && p.z < (p.x > 0 ? 3 : 15)) continue;
       const gap = shore(p);
       if (gap > 0.12 || r() < nearPath(p) * 1.4) continue;
       if (p.z < 2 && plotGap(p) < 0.84) continue;
-      if (p.x > HOUSE.x0 - 0.1 && p.x < HOUSE.x1 + 0.1 && p.z > HOUSE.z0 - 0.1 && p.z < PORCH.z1 + 0.1) continue;
+      if (WALLS.some((b) => p.x > b.x0 - 0.1 && p.x < b.x1 + 0.1 && p.z > b.z0 - 0.1 && p.z < b.z1 + 0.1)) continue;
+      if (p.x > PORCH.x0 - 0.1 && p.x < PORCH.x1 + 0.1 && p.z > HOUSE.z0 && p.z < PORCH.z1 + 0.1) continue;
       if (gap > -0.45 && r() < (this.light ? 0.16 : 0.5)) tall.push({ ...p, scale: r(0.7, 1.3) });
-      else if (near.length < (this.light ? 2600 : 9500)) near.push({ ...p, scale: r(0.6, 1.3) });
+      else if (near.length < (this.light ? 6200 : 21000)) near.push({ ...p, scale: r(0.6, 1.3) });
     }
     const blades = leaves(0.05, 0.3, { roughness: 0.8 });
-    this.scatter(grassTuft(1, 0.19), blades, near, false, 0.15);
-    this.scatter(grassTuft(2, 0.5), blades, tall, false, 0.2);
+    // In squares, so only the grass in view is drawn.
+    const squares = new Map<string, { near: Spot[]; tall: Spot[] }>();
+    for (const [kind, spots] of [['near', near], ['tall', tall]] as const) {
+      for (const p of spots) {
+        const key = `${Math.floor(p.x / 8)},${Math.floor(p.z / 8)}`;
+        if (!squares.has(key)) squares.set(key, { near: [], tall: [] });
+        squares.get(key)![kind].push(p);
+      }
+    }
+    const [low, high] = [grassTuft(1, 0.19), grassTuft(2, 0.5)];
+    for (const square of squares.values()) {
+      if (square.near.length) this.scatter(low, blades, square.near, false, 0.15);
+      if (square.tall.length) this.scatter(high, blades, square.tall, false, 0.2);
+    }
   }
 
   private buildFinds(): void {
@@ -525,18 +476,19 @@ export class World {
 
   private buildProps(): void {
     // Lu nước: glazed jars that catch rain from the roof.
-    const outline = [[0, 0], [0.24, 0], [0.33, 0.12], [0.42, 0.36], [0.43, 0.55], [0.36, 0.76], [0.27, 0.86], [0.3, 0.92], [0.27, 0.94], [0.24, 0.86], [0.24, 0.8], [0, 0.8]];
-    const jar = new LatheGeometry(outline.map(([x, y]) => new Vector2(x, y)), 28);
+    const jar = jarShape();
     const glaze = new MeshStandardMaterial({ color: '#5b3420', roughness: 0.3, side: DoubleSide });
     for (const p of JARS) this.add(jar, glaze).position.set(p.x, groundHeight(p), p.z);
-    // A hammock on the porch.
+    // A hammock slung from the corner post of the porch to the areca palm in the yard.
     const net = new Shape();
-    for (let i = 0; i < 20; i++) {
+    const [from, to] = [V(PORCH.x1 - 0.05, 1.5, PORCH.z1 - 0.1), V(HAMMOCK.x, 1.55, HAMMOCK.z)];
+    const across = to.clone().sub(from).setY(0).normalize().cross(UP);
+    for (let i = 0; i < 24; i++) {
       const at = (k: number, s: number) => {
-        const t = k / 20;
-        return V(PORCH.x0 + 0.15 + t * 1.95, 1.5 - 0.85 * Math.sin(Math.PI * t) ** 0.8, PORCH.z1 - 0.1 + s * 0.3 * Math.sin(Math.PI * t) ** 0.6);
+        const t = k / 24;
+        return from.clone().lerp(to, t).addScaledVector(across, s * 0.3 * Math.sin(Math.PI * t) ** 0.6).add(V(0, -0.85 * Math.sin(Math.PI * t) ** 0.8 + Math.abs(s) * 0.06, 0));
       };
-      net.quad([at(i, -1), at(i, 1), at(i + 1, 1), at(i + 1, -1)], [[0, 0], [1, 0], [1, 1], [0, 1]], new Color(i % 2 ? '#9c4a3c' : '#c9a777'));
+      for (const [s0, s1] of [[-1, 0], [0, 1]]) net.quad([at(i, s0), at(i, s1), at(i + 1, s1), at(i + 1, s0)], [[0, 0], [1, 0], [1, 1], [0, 1]], new Color(i % 2 ? '#a08a63' : '#8a7450'));
     }
     this.add(net.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }));
 
@@ -564,7 +516,7 @@ export class World {
     put('calathea_orbifolia_01', [{ x: 1.25, z: 8.8, scale: 1.2 }, { x: 1.2, z: 9.7, scale: 1 }, { x: 8.35, z: 9.2, scale: 1.2 }], undefined, true);
     if (!this.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: SPOTS['bac-ba'].x + 0.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
     put('wooden_bucket_02', [{ x: 1.5, z: 7.3, scale: 1 }, { x: -9.9, z: 8.5, y: 0.1, scale: 1 }]);
-    put('bananas', [{ x: 7.2, z: 9, y: 0.22, scale: 1 }]);
+    put('bananas', [{ x: 2.3, z: 8.95, y: PORCH_FLOOR + 0.45, scale: 1 }]);
   }
 
   /** Puts copies of a loaded model on the ground, one draw call per surface. */

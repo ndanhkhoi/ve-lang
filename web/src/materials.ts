@@ -23,10 +23,26 @@ vec2 blown = vec2(0.86, 0.5) * gust * gust * 0.75 + gust * vec2(
 transformed.xz += bend * (blown * mat2(stand[0].xz, stand[2].xz)) / dot(stand[0].xyz, stand[0].xyz);
 ${PUSH}`;
 
+/** What comes right up to the camera thins out to nothing, so a tree never blocks the view of the player. */
+function clearView(shader: WebGLProgramParametersWithUniforms): void {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
+    float grainy = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (vFogDepth < 2.6 && (vFogDepth - 1.1) / 1.5 < grainy) discard;
+    #include <map_fragment>`);
+}
+
+/** The same for trunks. */
+export function thinNear(material: MeshStandardMaterial): MeshStandardMaterial {
+  material.onBeforeCompile = (shader) => { share(shader); clearView(shader); };
+  material.customProgramCacheKey = () => 'trunk';
+  return material;
+}
+
 /** Makes a plant's surface bend in the wind and give way to whoever walks through it. */
 function sway(shader: WebGLProgramParametersWithUniforms, swing: number, height: number): void {
   share(shader);
   Object.assign(shader.uniforms, { swing: { value: swing }, swingHeight: { value: height }, walkers: touch.walkers });
+  clearView(shader);
   shader.vertexShader = `uniform float swing, swingHeight;\nuniform vec2 walkers[2];\n${shader.vertexShader}`.replace('#include <begin_vertex>', WIND);
 }
 
