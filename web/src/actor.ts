@@ -45,7 +45,10 @@ export class Actor {
   private closed = [0, 0];
   private job: { action: Job; t: number } | null = null;
 
-  constructor(model: Object3D, private clips: Map<string, AnimationClip>, idle: Gait = 'breathing_idle') {
+  private feet: Object3D[] = [];
+  private bob = 0;
+
+  constructor(private model: Object3D, private clips: Map<string, AnimationClip>, idle: Gait = 'breathing_idle') {
     this.root.add(model);
     model.traverse((node) => {
       if (!(node instanceof Mesh)) return;
@@ -89,6 +92,7 @@ export class Actor {
         };
       }
     });
+    this.feet = ['RightFoot', 'LeftFoot'].map((name) => model.getObjectByName(`mixamorig${name}`)).filter((foot) => foot !== undefined);
     this.poser = new FarmPoser(this.root);
     this.mixer = new AnimationMixer(model);
     this.gait = this.action(idle).play();
@@ -168,6 +172,20 @@ export class Actor {
   /** True while drops still fall from wet clothes. */
   get dripping(): boolean { return this.soaked.value.y > 0.75; }
 
+  /** The moves came without the rise and fall of the body: walking, it is highest where the feet pass; running, where they are apart. */
+  private rise(delta: number): void {
+    const name = this.gait.getClip().name;
+    const way = name === 'standard_walk' ? 1 : name === 'slow_run' ? -1 : 0;
+    let want = 0;
+    if (way && this.feet.length === 2) {
+      const [a, b] = this.feet.map((foot) => foot.getWorldPosition(new Vector3()));
+      const apart = Math.min(1, Math.hypot(a.x - b.x, a.z - b.z) / 0.6);
+      want = way > 0 ? 0.026 * (1 - apart) : 0.05 * apart;
+    }
+    this.bob += (want - this.bob) * (1 - Math.exp(-22 * delta));
+    this.model.position.y = this.bob;
+  }
+
   turnTo(angle: number, amount = 1): void {
     const gap = Math.atan2(Math.sin(angle - this.root.rotation.y), Math.cos(angle - this.root.rotation.y));
     this.root.rotation.y += gap * amount;
@@ -175,6 +193,7 @@ export class Actor {
 
   update(delta: number): void {
     this.mixer.update(delta);
+    this.rise(delta);
     this.nextBlink -= delta;
     // Lids fall fast and rise a little slower. Now and then they blink twice.
     if (this.nextBlink < -0.24) this.nextBlink = Math.random() < 0.15 ? 0.12 : 2 + Math.random() * 3.5;

@@ -141,7 +141,11 @@ export class World {
 
   /** Moves what floats. */
   update(delta: number, hour: number, dark: number): void {
-    for (const thing of this.floats) thing.position.y = water.level - (thing instanceof InstancedMesh ? WATER_LEVEL : 0);
+    for (const thing of this.floats) {
+      thing.position.y = water.level - (thing instanceof InstancedMesh ? WATER_LEVEL : 0);
+      // Water hyacinth drifts a little to and fro with the current.
+      if (thing instanceof InstancedMesh) thing.position.z = 0.3 * Math.sin(clock.value * 0.11);
+    }
     this.passing.update(delta, hour, dark, nature.wind.value);
     if (this.lantern) this.lantern.emissiveIntensity = Math.min(1, Math.max(0, (dark - 0.15) * 2)) * 2.4;
     this.village.light(dark);
