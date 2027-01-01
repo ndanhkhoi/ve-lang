@@ -143,18 +143,11 @@ class Flock {
 /** Cò: white egrets that stalk the beds and lift off when somebody comes near. */
 class Egrets {
   private birds: { root: Group; wings: Mesh[]; fly: number; from: Vector3; to: Vector3; wait: number }[];
-  constructor(scene: Scene, private perches: Point[], count: number) {
+  constructor(scene: Scene, models: GLTFLoader, private perches: Point[], count: number) {
     const white = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: DoubleSide });
-    const body = new Shape();
-    body.fruit(V(0, 0.46, 0), V(0.07, 0.08, 0.17), () => hex('#d9d8d0'), undefined, 12, 9);
-    body.tube([V(0, 0.5, 0.12), V(0, 0.62, 0.2), V(0, 0.74, 0.12), V(0, 0.84, 0.19)], (t) => 0.026 - 0.01 * t, () => hex('#dddcd5'), 8);
-    body.fruit(V(0, 0.85, 0.2), V(0.02, 0.022, 0.035), () => hex('#dddcd5'), undefined, 8, 6);
-    body.blade({ at: V(0, 0.85, 0.22), yaw: 0, pitch: -0.15, length: 0.11, width: 0.014, segments: 1, color: hex('#d9a62e') });
-    for (const x of [-0.025, 0.025]) body.tube([V(x, 0.42, -0.02), V(x, 0.2, -0.04), V(x, 0, 0)], () => 0.006, () => hex('#2b2a26'), 5);
-    body.blade({ at: V(0, 0.47, -0.12), yaw: Math.PI, pitch: -0.3, length: 0.14, width: 0.09, segments: 2, color: hex('#eceae0') });
     const wing = new Shape();
     for (let i = 0; i < 7; i++) wing.blade({ at: V(i * 0.055, 0, 0.05), yaw: Math.PI - i * 0.1, pitch: -0.05, length: 0.24 - i * 0.008, width: 0.085, segments: 2, color: hex('#dddcd5'), tip: hex('#dcdbd2') });
-    const [b, w] = [body.build(), wing.build()];
+    const w = wing.build();
     this.birds = Array.from({ length: count }, (_, i) => {
       const root = new Group();
       const wings = [1, -1].map((side) => {
@@ -164,13 +157,14 @@ class Egrets {
         root.add(mesh);
         return mesh;
       });
-      const torso = new Mesh(b, white);
-      torso.castShadow = true;
-      root.add(torso);
       const p = perches[i % perches.length];
       root.position.set(p.x, groundHeight(p), p.z);
       scene.add(root);
       return { root, wings, fly: 0, from: new Vector3(), to: new Vector3(), wait: 15 + i * 23 };
+    });
+    models.load('models/egret.glb', ({ scene: body }) => {
+      body.traverse((node) => { node.castShadow = node instanceof Mesh; });
+      for (const bird of this.birds) bird.root.add(body.clone());
     });
   }
 
@@ -219,7 +213,7 @@ export class Animals {
     this.hens = new Flock(scene, models, HEN, light ? 6 : 10, { x: COOP.x + 1, z: COOP.z - 3 }, 5.5, false, 62, light);
     this.yard = new Flock(scene, models, HEN, 4, { x: -3, z: 9.5 }, 3.6, false, 63, light);
     this.rooster = new Flock(scene, models, ROOSTER, 1, { x: -2, z: 11 }, 4.2, false, 64, light);
-    this.egrets = new Egrets(scene, [{ x: 6.6, z: -2.2 }, { x: -7.9, z: -9.5 }, { x: 7.4, z: -14 }, { x: 8, z: -9.5 }, { x: 25, z: 7.5 }, { x: -2, z: -15.2 }, { x: -12.5, z: 15.9 }], light ? 2 : 4);
+    this.egrets = new Egrets(scene, models, [{ x: 6.6, z: -2.2 }, { x: -7.9, z: -9.5 }, { x: 7.4, z: -14 }, { x: 8, z: -9.5 }, { x: 25, z: 7.5 }, { x: -2, z: -15.2 }, { x: -12.5, z: 15.9 }], light ? 2 : 4);
   }
   private yard: Flock;
   private rooster: Flock;

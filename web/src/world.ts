@@ -6,12 +6,13 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  FORAGE_PLACES, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TRAPS, water, WATER_LEVEL,
+  ALTARS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HOUSE, JARS, paddy, PALMS, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TRAPS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
-import { giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
+import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
 import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, foliagePicture, fruitTree, grassTuft, hibiscus, nipaPalm, waterHyacinth } from './plants';
-import { buildHouse, jarShape } from './house';
+import { Fields, onWall } from './fields';
+import { buildHouse } from './house';
 import { nature } from './look';
 import { Passing } from './passing';
 import { cropPicture, type TreeId, treePicture } from './pictures';
@@ -34,7 +35,7 @@ function nearPath(p: Point): number {
   const gate = Math.abs(p.z - 16) < 2.6 ? 1 - smoothstep(0.7, 1.5, Math.abs(p.x)) : 0;
   const yards = [NEIGHBOURS.tin, NEIGHBOURS.thatch].map(({ x, z, w, d }) => 1 - smoothstep(0.6, 1.25, Math.hypot((p.x - x) / (w * 0.62), (p.z - (z - d / 2 - 0.9)) / 3)));
   const track = p.x > 16 && p.z > 6 && p.z < 18 ? 1 - smoothstep(0.35, 1, (p.z < 8.2 ? Math.min(Math.abs(p.z - LOG_BRIDGE.z), Math.hypot(p.x - 20.6, p.z - 7.2)) : Math.abs(p.x - 20.6 - 0.3 * Math.sin(p.z)))) : 0;
-  return Math.max(yard, path, lane, gate, track, ...yards);
+  return Math.max(yard, path, lane, gate, track, onWall(p) * 0.75, ...yards);
 }
 const plotGap = (p: Point) => Math.min(...PLOTS.map((q) => Math.max(Math.abs(q.x - p.x), Math.abs(q.z - p.z))));
 
@@ -140,12 +141,17 @@ export class World {
   }
 
   private scatter(geometry: BufferGeometry, material: Material, spots: Spot[], cast = true, lean = 0): InstancedMesh[] {
-    const near = spots.filter((p) => Math.abs(p.x) < 15 && p.z > -18 && p.z < 20);
-    const far = spots.filter((p) => !near.includes(p));
-    // Trees across the water are too far away for anybody to notice their shadows.
-    if (cast && near.length && far.length) {
-      return [...this.scatter(geometry, material, far, false, lean), ...this.scatter(geometry, material, near, cast, lean)];
+    // In squares of 24 metres, so what lies behind the camera is never drawn.
+    const squares = new Map<string, Spot[]>();
+    for (const p of spots) {
+      const key = `${Math.floor(p.x / 24)},${Math.floor(p.z / 24)}`;
+      if (!squares.has(key)) squares.set(key, []);
+      squares.get(key)!.push(p);
     }
+    if (squares.size > 1) return [...squares.values()].flatMap((some) => this.scatter(geometry, material, some, cast, lean));
+    // Trees across the water are too far away for anybody to notice their shadows.
+    if (!spots.length) return [];
+    cast &&= spots.some((p) => p.x > -30 && p.x < 31 && p.z > -18 && p.z < 27);
     const mesh = new InstancedMesh(geometry, material, spots.length);
     const r = random(spots.length);
     spots.forEach((p, i) => {
@@ -175,12 +181,12 @@ export class World {
     // Fine squares where the player walks, coarse ones in the distance.
     const lines = (lo: number, hi: number, end0: number, end1: number) => {
       const out: number[] = [];
-      for (let v = end0; v < lo; v += 1.1) out.push(v);
+      for (let v = end0; v < lo; v += Math.abs(v - lo) < 46 ? 0.72 : 1.6) out.push(v);
       for (let v = lo; v < hi; v += this.light ? 0.44 : 0.3) out.push(v);
-      for (let v = hi; v <= end1; v += 1.1) out.push(v);
+      for (let v = hi; v <= end1; v += Math.abs(v - hi) < 46 ? 0.72 : 1.6) out.push(v);
       return out;
     };
-    const xs = lines(-30, 30, -70, 70);
+    const xs = lines(-30, 30, -100, 118);
     const zs = lines(-17, 27, -80, 60);
     const position: number[] = [];
     const uv: number[] = [];
@@ -193,7 +199,7 @@ export class World {
       uv.push(x, -z);
       // Plots still to be tilled show as thinner, browner grass.
       const plot = z < 2 && Math.abs(x) < 7 ? 0.52 * (1 - smoothstep(0.62, 0.86, plotGap(p))) : 0;
-      ground.push(Math.max(nearPath(p), plot), smoothstep(-0.3, 0.12, gap));
+      ground.push(Math.max(nearPath(p), plot), Math.max(smoothstep(-0.3, 0.12, gap), smoothstep(-0.2, 0.15, paddy(p))));
       if (row && column) {
         const k = row * xs.length + column;
         index.push(k - xs.length - 1, k - 1, k - xs.length, k - xs.length, k - 1, k);
@@ -234,8 +240,10 @@ export class World {
     ripples.wrapS = ripples.wrapT = RepeatWrapping;
     ripples.repeat.set(20, 18);
     ripples.anisotropy = 8;
-    const surface = this.add(new PlaneGeometry(140, 125).rotateX(-Math.PI / 2), waterMaterial(ripples), { cast: false });
-    surface.position.set(0, WATER_LEVEL, -17.5);
+    const water = waterMaterial(ripples, bankMap(-160, -80, 200, 125));
+    const surface = this.add(new PlaneGeometry(200, 125).rotateX(-Math.PI / 2), water, { cast: false });
+    surface.position.set(-60, WATER_LEVEL, -17.5);
+    new Fields(this.scene, this.textures, water, this.light);
     this.floats.push(surface);
   }
 
@@ -330,26 +338,44 @@ export class World {
     for (const z of [-1.3, 0.1, 1.5]) inner.block(V(1.02, 0.035, 0.26), place(0, 0.27, z), new Color(0.9, 0.85, 0.8));
     const wood = this.textures.surface('planks', 1.4, { vertexColors: true, side: DoubleSide, color: '#a98667' });
     const geometry = mergeGeometries([hull.build(), inner.build()]);
-    this.boats = [[-11.5, 6.1, 0.12], [13.2, -3.5, -0.25], [-13.6, -9, 0.05]].map(([x, z, turn]) => {
+    const moor = (x: number, z: number, turn: number, hull?: Mesh) => {
       const boat = new Group();
-      boat.add(this.add(geometry, wood));
+      if (hull) boat.add(hull);
       boat.position.set(x, WATER_LEVEL - 0.1, z);
       boat.rotation.order = 'YXZ';
       boat.rotation.y = turn;
       this.scene.add(boat);
       return boat;
-    });
+    };
+    // Bác Ba's goods boat lies at the landing with its painted bow towards the yard; the plain ones are the neighbours'.
+    const goods = moor(-11.9, 3.9, 0.06);
+    this.model(this.light ? 'ghe-cho' : 'ghe-bac-ba', goods, -0.42);
+    this.boats = [goods, moor(13.2, -3.5, -0.25, this.add(geometry, wood)), moor(-13.6, -9, 0.05, this.add(geometry, wood)), ...MARKET_BOATS.map(({ x, z, turn, file }) => {
+      const boat = moor(x, z, turn);
+      this.model(file, boat, file === 'ghe-cho' ? -0.42 : -0.3);
+      return boat;
+    })];
     this.passing = new Passing(this.scene, geometry, wood);
-    // Bác Ba's melons, loaded and waiting.
-    const load = new Mesh(cropGeometry('dua', 3), this.crop);
-    load.castShadow = true;
-    for (const dz of [-0.75, -0.2, 0.8]) {
-      const melons = load.clone();
-      melons.position.set(0, 0.02, dz);
-      melons.rotation.y = dz * 5;
-      melons.scale.setScalar(0.95);
-      this.boats[0].add(melons);
+  }
+
+  private made = new Map<string, Promise<Group>>();
+
+  /** Puts one of the models made after the designer's pictures into the world; it appears when it has arrived. Copies share one picture. */
+  private model(file: string, into: Object3D, y = 0): void {
+    let loading = this.made.get(file);
+    if (!loading) {
+      loading = this.models.loadAsync(`models/${file}.glb`).then(({ scene }) => {
+        if (this.light) halvePictures(scene);
+        scene.traverse((node) => { node.castShadow = node.receiveShadow = node instanceof Mesh; });
+        return scene;
+      });
+      this.made.set(file, loading);
     }
+    void loading.then((scene) => {
+      const copy = scene.clone();
+      copy.position.y = y;
+      into.add(copy);
+    });
   }
 
   private buildTrees(): void {
@@ -370,7 +396,7 @@ export class World {
       this.scatter(palm.crown, palmLeaf, spots);
     }
     // Trees stay out of the hamlet and off the house across the river.
-    const wild = ({ x, z }: Point) => !(x > 15 && x < 30 && z > 1.5 && z < 27.5) && !(x < -15 && x > -30 && z > 13.5 && z < 27.5) && !(x < -17.5 && x > -27.5 && z > -5 && z < 6);
+    const wild = ({ x, z }: Point) => !(x > 15 && z > 1.5 && z < 27.5) && !(x > 29.5) && !(x < -33 && z < 27.5) && !(x < -15 && x > -30 && z > 13.5 && z < 27.5) && !(x < -17.5 && x > -27.5 && z > -5 && z < 6);
     // The far banks: nipa at the waterline, bananas and coconuts behind, leafy trees to close the view.
     const few = (count: number) => Math.round(count * (this.light ? 0.5 : 1));
     const bank = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
@@ -394,13 +420,22 @@ export class World {
     ]);
     grove('coconut', 8.2, [...bank(80, 2, 20, [0.85, 1.35]), ...behind(38, 28, 40, [0.85, 1.3])]);
     grove('areca', 8, [...bank(36, 2, 12, [0.8, 1.15]), ...behind(18, 28, 34, [0.8, 1.15])]);
+    // Lines of trees on the horizon: around the rice fields, and on the far side of the big river.
+    const line = (count: number, make: (t: number) => Point, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => ({ ...make((i + r(0, 1)) / few(count)), scale: r(...scale) }));
+    const horizon = (t: number, deep: number): Point => (t < 0.3 ? { x: 34 + (t / 0.3) * 78, z: -37 - r(0, deep) } : t < 0.7 ? { x: 107 + r(0, deep), z: -38 + ((t - 0.3) / 0.4) * 86 } : { x: 112 - ((t - 0.7) / 0.3) * 78, z: 51 + r(0, deep) });
+    const across = (t: number, deep: number): Point => (t < 0.72 ? { x: -98 + (t / 0.72) * 66, z: -24.5 - r(0, deep) } : { x: -93 - r(0, deep), z: -24 + ((t - 0.72) / 0.28) * 42 });
+    const south = (t: number, deep: number): Point => ({ x: -96 + t * 66, z: 28.5 + r(0, deep) });
+    grove('coconut', 8.2, [...line(70, (t) => horizon(t, 9), [1.1, 1.7]), ...line(40, (t) => across(t, 10), [1, 1.5]), ...line(34, (t) => south(t, 9), [0.9, 1.4])]);
+    grove('banana', 3.9, [...line(60, (t) => horizon(t, 4), [1.3, 2.1]), ...line(40, (t) => across(t, 5), [1, 1.6]), ...line(44, (t) => south(t, 5), [0.9, 1.4])]);
+    grove('areca', 8, [...line(24, (t) => horizon(t, 7), [1.1, 1.5]), ...line(20, (t) => south(t, 7), [0.9, 1.2])]);
+    grove('nipa', 3.6, line(64, (t) => across(t, 1.2), [0.9, 1.4]));
     const tree = fruitTree(12);
     const treeSpots: Spot[] = [...bank(150, 4, 22, [1.1, 2.1]), ...behind(44, 29, 42, [1.1, 1.9]), ...ORCHARD.map((p, i) => ({ ...p, scale: 0.78 + (i % 3) * 0.08 }))];
     this.scatter(tree.trunk, wood, treeSpots);
     this.scatter(tree.crown, cards, treeSpots);
     this.scatter(bush(3), cards, [
       ...bank(170, 1.5, 16, [0.9, 1.9]),
-      ...behind(60, 27.6, 36, [0.8, 1.6]),
+      ...behind(60, 27.6, 36, [0.8, 1.6]), ...line(90, (t) => horizon(t, 5), [1.8, 3]), ...line(60, (t) => across(t, 6), [1.3, 2.4]), ...line(70, (t) => south(t, 6), [1, 1.9]),
       ...hedge().map((p) => ({ ...p, scale: r(0.42, 0.55) })),
     ]);
     this.brush.push(...hedge());
@@ -510,10 +545,6 @@ export class World {
   }
 
   private buildProps(): void {
-    // Lu nước: glazed jars that catch rain from the roof.
-    const jar = jarShape();
-    const glaze = new MeshStandardMaterial({ color: '#5b3420', roughness: 0.3, side: DoubleSide });
-    for (const p of JARS) this.add(jar, glaze).position.set(p.x, groundHeight(p), p.z);
     // A hammock slung between the two eastern posts of the porch.
     const net = new Shape();
     const [from, to] = [V(PORCH.x1 - 0.05, 1.62, HAMMOCK.z), V(HAMMOCK.x, 1.62, HAMMOCK.z)];
@@ -526,6 +557,21 @@ export class World {
       for (const [s0, s1] of [[-1, 0], [0, 1]]) net.quad([at(i, s0), at(i, s1), at(i + 1, s1), at(i + 1, s0)], [[0, 0], [1, 0], [1, 1], [0, 1]], new Color(i % 2 ? '#a3926f' : '#8d7c5c'));
     }
     this.add(net.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }));
+
+    // Dry leaves the broom has missed, thicker under the palms and along the fence than in the middle of the yard.
+    const fallen = random(31);
+    const leaf = new PlaneGeometry(0.05, 0.13, 2, 2).rotateX(-Math.PI / 2);
+    for (let i = 0; i < leaf.attributes.position.count; i++) leaf.attributes.position.setY(i, 0.012 * (Math.abs(leaf.attributes.position.getX(i)) * 40 + Math.abs(leaf.attributes.position.getZ(i)) * 9));
+    leaf.computeVertexNormals();
+    const litter = new InstancedMesh(leaf, new MeshStandardMaterial({ side: DoubleSide, roughness: 0.9 }), this.light ? 90 : 260);
+    for (let i = 0; i < litter.count;) {
+      const p = { x: fallen(-9, 9), z: fallen(4, 16.5) };
+      if (shore(p) > -0.3 || p.x > 1 && p.x < 8.6 && p.z < 10.8 || Math.abs(p.x) < 5 && p.z > 8 && fallen(0, 1) < 0.6) continue;
+      litter.setMatrixAt(i, new Matrix4().compose(V(p.x, groundHeight(p) + 0.006, p.z), new Quaternion().setFromAxisAngle(UP, fallen(0, 6.3)), V(1, 1, 1).multiplyScalar(fallen(0.6, 1.5))));
+      litter.setColorAt(i++, new Color(['#74491f', '#5c3b1c', '#86622e', '#6a6430'][Math.floor(fallen(0, 4))]));
+    }
+    litter.receiveShadow = true;
+    this.scene.add(litter);
 
     const put = (file: string, spots: Spot[], prepare?: (o: Object3D) => void, plant = false) => {
       if (plant) this.brush.push(...spots);
@@ -551,6 +597,10 @@ export class World {
     put('calathea_orbifolia_01', [{ x: 1.25, z: 8.8, scale: 1.2 }, { x: 1.2, z: 9.7, scale: 1 }, { x: 8.35, z: 9.2, scale: 1.2 }], undefined, true);
     if (!this.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: SPOTS['bac-ba'].x + 0.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
     put('wooden_bucket_02', [{ x: 1.5, z: 7.3, scale: 1 }, { x: -9.9, z: 8.5, y: 0.1, scale: 1 }]);
+    // Lu nước catch the rain from every roof, and each yard has its altar to heaven.
+    put('jar', JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })));
+    put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
+    put('stall', STALLS.map((p, i) => ({ ...p, turn: (i - 1) * 0.06 })));
     put('bananas', [{ x: 2.3, z: 8.95, y: PORCH_FLOOR + 0.45, scale: 1 }]);
   }
 

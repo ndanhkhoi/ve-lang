@@ -1,6 +1,6 @@
 // Writes one skinned person: the made body on the bones of an OpenGame skeleton, stretched to this body's own joints.
 // Usage: node assemble-person.mjs FOLDER SKELETON.glb OUT.glb   (called by tools/model3d/person.py)
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { prune } from '@gltf-transform/functions';
@@ -30,7 +30,9 @@ const size = at('Hips').y / (rest.get('Hips').at.y / new Vector3().setFromMatrix
 const NEXT = { Neck: 'Head', Head: 'HeadEnd' };
 for (const s of ['Left', 'Right']) Object.assign(NEXT, { [`${s}Shoulder`]: `${s}Arm`, [`${s}Arm`]: `${s}ForeArm`, [`${s}ForeArm`]: `${s}Hand`, [`${s}UpLeg`]: `${s}Leg`, [`${s}Leg`]: `${s}Foot`, [`${s}Foot`]: `${s}ToeBase` });
 const bind = new Map();
-for (const [name, { turn, at: was }] of rest) {
+// Parents first.
+const deep = (n) => (n ? 1 + deep(n.getParentNode()) : 0);
+for (const [name, { turn, at: was }] of [...rest].sort(([a], [b]) => deep(nodes.get(a)) - deep(nodes.get(b)))) {
   if (!person.joints[name]) continue;
   const next = NEXT[name];
   const swing = new Quaternion();
@@ -59,11 +61,16 @@ for (const name of person.bones) {
 }
 skin.setInverseBindMatrices(accessor(new Float32Array(inverse), 'MAT4'));
 const picture = document.createTexture('skin').setImage(readFileSync(`${folder}/skin.png`)).setMimeType('image/png');
-const material = document.createMaterial('person').setBaseColorTexture(picture).setMetallicFactor(0).setRoughnessFactor(0.82);
+const material = document.createMaterial('person').setBaseColorTexture(picture).setMetallicFactor(0).setRoughnessFactor(0.92);
 const uv = read('uvs', Float32Array);
 const primitive = document.createPrimitive().setMaterial(material).setIndices(accessor(read('faces', Uint32Array), 'SCALAR'))
   .setAttribute('POSITION', accessor(read('points', Float32Array), 'VEC3')).setAttribute('NORMAL', accessor(read('normals', Float32Array), 'VEC3')).setAttribute('TEXCOORD_0', accessor(uv, 'VEC2'))
   .setAttribute('JOINTS_0', accessor(read('joints', Uint16Array), 'VEC4')).setAttribute('WEIGHTS_0', accessor(read('weights', Float32Array), 'VEC4'));
+// Closed eyes and a speaking mouth travel in the slot for glowing parts, which stays dark; web/src/actor.ts takes them from there.
+if (existsSync(`${folder}/face.png`)) {
+  material.setEmissiveTexture(document.createTexture('face').setImage(readFileSync(`${folder}/face.png`)).setMimeType('image/png'));
+  primitive.setAttribute('_FACE', accessor(read('face', Float32Array), 'VEC3'));
+}
 const body = document.createNode(person.name).setMesh(document.createMesh(person.name).addPrimitive(primitive)).setSkin(skin);
 root.listScenes()[0].addChild(body);
 await document.transform(prune({ keepLeaves: true }));

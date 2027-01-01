@@ -24,8 +24,15 @@ export const BEDS: Box[] = [0, 1, 2].map((i) => {
 /** The hamlet's land along the lane, south of our yard; both river arms end at it. */
 const HAMLET: Box = box(-200, 200, 15, 200);
 /** Lộ đan: the concrete lane every house in the hamlet opens onto. */
-export const LANE: Box = box(-60, 60, 17, 18.5);
-const FAR_BANKS: Box[] = [box(-200, -17, -200, 200), box(17, 200, -200, 200), box(-200, 200, -200, -23)];
+export const LANE: Box = box(-78, 78, 17, 18.5);
+/** How far the world goes that can be walked. */
+export const WORLD: Box = box(-72, 74, BEDS[2].z0 - 0.5, 26.5);
+/** The rice fields east of the hamlet: squares of water and rice between low walls of earth people walk on. */
+export const FIELDS: Box = box(32, 74, -8, 26.5);
+const FIELD = { w: 10.4, d: 8.4 };
+/** The big river in the west, with the morning market along its bank. */
+const RIVER_EAST = -34;
+const FAR_BANKS: Box[] = [box(RIVER_EAST, -17, -200, 200), box(17, 200, -200, 200), box(-200, 200, -200, -23)];
 
 export const PLOTS: Point[] = BEDS.flatMap((bed) =>
   [0.95, -0.85].flatMap((dz) =>
@@ -56,18 +63,23 @@ export const WALLS: Box[] = [HOUSE, KITCHEN, ...Object.values(NEIGHBOURS).map(({
 /** The plank bed and the tea table on the porch. */
 const FURNITURE: Box[] = [box(HOUSE.x0 + 0.35, HOUSE.x0 + 2, 8.6, 9.2), box(TEA.x - 0.85, TEA.x + 0.85, TEA.z - 0.3, TEA.z + 0.3)];
 /** Where a person can go, as far as the water allows. */
-const ROOM: Box[] = [box(-HALF_WIDTH - 0.5, HALF_WIDTH + 0.5, BEDS[2].z0 - 0.5, 15.5), box(-29, 29, 14.5, 26.5), box(16.5, 29, 3, 15.5)];
-export const LAND: Box = box(-29, 29, BEDS[2].z0 - 0.5, 26.5);
+const ROOM: Box[] = [box(-HALF_WIDTH - 0.5, HALF_WIDTH + 0.5, BEDS[2].z0 - 0.5, 15.5), box(WORLD.x0, WORLD.x1, 14.5, WORLD.z1), box(16.5, 32.5, 3, 15.5), FIELDS];
 /** Bamboo fences where the hamlet ends and other people's land begins. */
 export const FENCES: [Point, Point][] = [
-  [{ x: -29.4, z: 14.2 }, { x: -29.4, z: 27 }], [{ x: -29.4, z: 27 }, { x: 29.4, z: 27 }], [{ x: 29.4, z: 27 }, { x: 29.4, z: 2.6 }], [{ x: 29.4, z: 2.6 }, { x: 17.6, z: 2.6 }],
+  [{ x: WORLD.x0 - 0.4, z: 14.6 }, { x: WORLD.x0 - 0.4, z: 27 }], [{ x: WORLD.x0 - 0.4, z: 27 }, { x: 31, z: 27 }], [{ x: 31.6, z: 2.6 }, { x: 17.6, z: 2.6 }],
 ];
 /** Why nobody goes further here: too deep, or the end of the hamlet. */
 export const whyNot = (p: Point): 'deep' | 'edge' | null => (canStand(p) ? null : !ROOM.some((b) => inside(b, p)) && shore(p) < 0 ? 'edge' : shore(p) >= DEEP ? 'deep' : null);
-export const ALTAR: Point = { x: -4.6, z: 13.2 };
+/** Bàn thông thiên: the small altar to heaven in front of each house. */
+export const ALTARS: Point[] = [{ x: -4.6, z: 13.2 }, { x: -16.6, z: 20.6 }, { x: 19.2, z: 20.4 }, { x: -18.6, z: 5.2 }];
+/** The morning market on the lane, across from where the goods boats lie in the big river. */
+export const STALLS: Point[] = [{ x: -41, z: 21.4 }, { x: -46.5, z: 21.7 }, { x: -52.5, z: 21.4 }];
+export const MARKET_BOATS: (Point & { turn: number; file: 'ghe-cho' | 'ghe-khom' | 'xuong-hu-tieu' })[] = [
+  { x: -40.5, z: 12.9, turn: 1.62, file: 'ghe-cho' }, { x: -48.6, z: 13.1, turn: 0.06, file: 'ghe-khom' }, { x: -54.8, z: 13.6, turn: 1.2, file: 'xuong-hu-tieu' }, { x: -46, z: 7.2, turn: -1.4, file: 'ghe-cho' }, { x: -58.5, z: 9.4, turn: 0.4, file: 'ghe-khom' },
+];
 export const HAYSTACK: Point = { x: -14.6, z: 22.6 };
 export const COOP: Point = { x: 16.4, z: 22.4 };
-export const POLES: Point[] = [-27, -13.5, 0, 13.5, 27].map((x) => ({ x, z: 19.3 }));
+export const POLES: Point[] = [-67.5, -54, -40.5, -27, -13.5, 0, 13.5, 27, 40.5, 54, 67.5].map((x) => ({ x, z: 19.3 }));
 /** Trunks of the fruit garden between the houses. */
 export const ORCHARD: Point[] = [{ x: -8.5, z: 22.5 }, { x: -4, z: 24.5 }, { x: 1.2, z: 22.6 }, { x: 5.6, z: 24.6 }, { x: 10.2, z: 22.4 }, { x: 20, z: 12 }, { x: 25.5, z: 10.5 }, { x: 22, z: 6 }, { x: 27, z: 5 }];
 export const DOCK = box(-12.4, -8.8, 8.2, 9.8);
@@ -87,11 +99,12 @@ export const PALMS: Point[] = [
   { x: -8.6, z: 12.6 }, { x: -8.7, z: 5 }, { x: 8.9, z: 3.9 }, { x: 8.7, z: -1 }, { x: -8.8, z: -2.2 },
   { x: 7.6, z: 15.9 }, { x: -7.8, z: 15.8 }, { x: 18.6, z: 10.4 }, { x: 19.2, z: 15.2 }, { x: -18.6, z: 20.3 }, { x: 8.8, z: -7.5 }, { x: -8.8, z: -7.9 }, { x: 8.8, z: -13.6 }, { x: -8.6, z: -14.2 },
 ];
-export const JARS: Point[] = [{ x: 1.02, z: 7.35 }, { x: 1.02, z: 8.06 }, { x: 1.02, z: 8.77 }, { x: 1.02, z: 9.48 }, { x: -0.95, z: 7.15 }, { x: -0.95, z: 6.45 }];
+export const JARS: Point[] = [{ x: 1.02, z: 7.35 }, { x: 1.02, z: 8.06 }, { x: 1.02, z: 8.77 }, { x: 1.02, z: 9.48 }, { x: -0.95, z: 7.15 }, { x: -0.95, z: 6.45 },
+  { x: -17.5, z: 22.6 }, { x: -17.5, z: 23.5 }, { x: 27.5, z: 22.9 }, { x: 27.5, z: 23.8 }, { x: -19.1, z: -1.6 }, { x: -19.1, z: -0.7 }];
 const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
   ...JARS.map((p) => ({ ...p, r: 0.4 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
-  { ...ALTAR, r: 0.45 }, { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 },
+  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 },
   ...(['ma', 'ba', 'ti', 'bac-ba'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
 ];
 
@@ -105,7 +118,7 @@ export const TRAPS: Point[] = [{ x: 3.2, z: 2.2 }, { x: 5.6, z: -3.8 }, { x: -1.
 /** What stands on the ground heavily enough to darken it. */
 export const CONTACTS: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.6 })), ...JARS.map((p) => ({ ...p, r: 0.56 })), ...POLES.map((p) => ({ ...p, r: 0.4 })), ...ORCHARD.map((p) => ({ ...p, r: 0.75 })),
-  { ...ALTAR, r: 0.4 }, { ...HAYSTACK, r: 2.3 }, { ...COOP, r: 1.5 }, { ...TEA, r: 0.62 }, { x: TEA.x + 0.68, z: TEA.z + 0.04, r: 0.3 }, { x: TEA.x - 0.66, z: TEA.z + 0.1, r: 0.3 },
+  ...ALTARS.map((p) => ({ ...p, r: 0.4 })), ...STALLS.map((p) => ({ ...p, r: 2 })), { ...HAYSTACK, r: 2.3 }, { ...COOP, r: 1.5 }, { ...TEA, r: 0.62 }, { x: TEA.x + 0.68, z: TEA.z + 0.04, r: 0.3 }, { x: TEA.x - 0.66, z: TEA.z + 0.1, r: 0.3 },
   ...[2.1, 2.75, 3.45].map((x) => ({ x, z: 8.99, r: 0.62 })), { x: HOUSE.x0 + 0.75, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x0 + 1.35, z: PORCH.z1 + 0.4, r: 0.24 }, { x: HOUSE.x1 - 0.25, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x1 - 0.85, z: PORCH.z1 + 0.36, r: 0.24 },
   ...[1.65, 3.75, 5.85, 7.95].map((x) => ({ x, z: PORCH.z1 - 0.16, r: 0.26 })),
 ];
@@ -139,8 +152,26 @@ export function shore(p: Point): number {
   return Math.min(near + wobble * 0.6, far);
 }
 
+/** In the rice fields: how far inside a flooded square, in metres; negative on the walls between them and outside. */
+export function paddy(p: Point): number {
+  if (p.x < FIELDS.x0 || p.z > LANE.z0 - 1.2 && p.z < LANE.z1 + 1.2) return -1;
+  const wobble = 0.16 * Math.sin(p.x * 0.9 + p.z * 0.4) + 0.12 * Math.sin(p.z * 1.3);
+  const u = ((((p.x - FIELDS.x0) % FIELD.w) + FIELD.w) % FIELD.w);
+  const v = ((((p.z - FIELDS.z0) % FIELD.d) + FIELD.d) % FIELD.d);
+  const inner = Math.min(u, FIELD.w - u, v, FIELD.d - v) - 0.62 + wobble * 0.5;
+  return Math.min(inner, p.x - FIELDS.x0 - 0.5, Math.abs(p.z - (LANE.z0 + LANE.z1) / 2) - 2);
+}
+/** Each square stands at its own point of the season: 0 just planted, 1 green, 2 ripe. */
+export function season(p: Point): 0 | 1 | 2 {
+  const [i, j] = [Math.floor((p.x - FIELDS.x0) / FIELD.w), Math.floor((p.z - FIELDS.z0) / FIELD.d)];
+  return ([2, 2, 1, 2, 0, 2, 1, 2, 2, 1, 2, 0] as const)[(((i * 5 + j * 7) % 12) + 12) % 12];
+}
+/** The water in the squares lies higher than the river. */
+export const PADDY_LEVEL = -0.1;
+
 export function groundHeight(p: Point): number {
   const bumps = 0.025 * Math.sin(p.x * 2.3) * Math.cos(p.z * 1.9);
+  if (p.x > FIELDS.x0) return bumps * 0.5 + 0.06 - 0.3 * smoothstep(-0.25, 0.2, paddy(p));
   return bumps - 1.15 * smoothstep(-0.35, 0.8, shore(p));
 }
 
@@ -175,7 +206,7 @@ export function canStand(p: Point): boolean {
 }
 
 /** How deep the water is for somebody standing here; 0 on dry ground. */
-export const wading = (p: Point) => Math.max(0, water.level - floorHeight(p));
+export const wading = (p: Point) => Math.max(0, (p.x > FIELDS.x0 ? PADDY_LEVEL : water.level) - floorHeight(p));
 
 /** Moves as far as the ground allows, sliding along whatever is in the way. */
 export function walk(from: Point, dx: number, dz: number): Point {

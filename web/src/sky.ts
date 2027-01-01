@@ -9,27 +9,30 @@ import { clock } from './clock';
 /** What the weather does to the light of the hour. */
 type Mood = { sun: number; sky: number; around: number; fill: number; haze: string; grey: number; thick: number; wind: number; clouds: number };
 const MOODS: Record<WeatherId, Mood> = {
-  nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#c9d6d6', grey: 0, thick: 0.014, wind: 0.75, clouds: 0.5 },
-  gat: { sun: 1.18, sky: 1.08, around: 1.1, fill: 1.1, haze: '#e6dcbf', grey: 0.35, thick: 0.012, wind: 0.35, clouds: 0.12 },
-  mua: { sun: 0.17, sky: 0.45, around: 1.1, fill: 1.5, haze: '#8f9c9f', grey: 0.85, thick: 0.026, wind: 1.3, clouds: 0 },
-  dong: { sun: 0.08, sky: 0.24, around: 0.8, fill: 1.2, haze: '#5f6b70', grey: 0.95, thick: 0.033, wind: 2.3, clouds: 0 },
+  nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#cfe6ee', grey: 0, thick: 0.0085, wind: 0.75, clouds: 0.26 },
+  gat: { sun: 1.1, sky: 1.06, around: 1.06, fill: 1.1, haze: '#f0e8cc', grey: 0.15, thick: 0.008, wind: 0.35, clouds: 0.1 },
+  mua: { sun: 0.35, sky: 0.72, around: 1.15, fill: 1.5, haze: '#b4c8cf', grey: 0.6, thick: 0.016, wind: 1.3, clouds: 0 },
+  dong: { sun: 0.2, sky: 0.45, around: 0.95, fill: 1.35, haze: '#8b9fab', grey: 0.75, thick: 0.02, wind: 2.3, clouds: 0 },
 };
 
 /** The light through the day, by the hour. Between two rows everything blends. */
 const HOURS = [
-  { at: 0, sun: '#8fb2e6', power: 1.7, around: 0.24, fill: 0.5, haze: '#141d30', sky: '#0b1226', glow: 1, stars: 1 },
-  { at: 4.8, sun: '#8fb2e6', power: 1.5, around: 0.25, fill: 0.5, haze: '#1a2439', sky: '#101a33', glow: 1, stars: 1 },
-  { at: 5.5, sun: '#ff9d6b', power: 0.3, around: 0.5, fill: 0.8, haze: '#7c7a8c', sky: '#4a5478', glow: 1.5, stars: 0.15 },
-  { at: 6.2, sun: '#ffb677', power: 4.6, around: 0.82, fill: 0.95, haze: '#d9b995', sky: '#b9a6a0', glow: 1.45, stars: 0 },
-  { at: 7.5, sun: '#ffd8a2', power: 4.9, around: 0.8, fill: 0.65, haze: '#e2d8b6', sky: '#f3ead8', glow: 1.2, stars: 0 },
-  { at: 10, sun: '#fff0d6', power: 4.7, around: 0.82, fill: 0.6, haze: '#d6dfd8', sky: '#ffffff', glow: 1.08, stars: 0 },
-  { at: 14, sun: '#fff1da', power: 4.7, around: 0.82, fill: 0.6, haze: '#d6dfd8', sky: '#ffffff', glow: 1.08, stars: 0 },
-  { at: 16.5, sun: '#ffd596', power: 4.9, around: 0.8, fill: 0.65, haze: '#e6d3a6', sky: '#f6e6cc', glow: 1.25, stars: 0 },
-  { at: 17.7, sun: '#ffab68', power: 4.6, around: 0.78, fill: 0.9, haze: '#dba473', sky: '#c99b86', glow: 1.6, stars: 0 },
-  { at: 18.3, sun: '#ff8a5c', power: 0.3, around: 0.5, fill: 0.8, haze: '#6d6480', sky: '#4b4a72', glow: 1.5, stars: 0.2 },
-  { at: 19.2, sun: '#8fb2e6', power: 1.6, around: 0.25, fill: 0.5, haze: '#18213a', sky: '#0e1730', glow: 1, stars: 1 },
-  { at: 24, sun: '#8fb2e6', power: 1.7, around: 0.24, fill: 0.5, haze: '#141d30', sky: '#0b1226', glow: 1, stars: 1 },
+  { at: 0, sun: '#8fb4ff', power: 1.9, around: 0.2, fill: 1.5, haze: '#2c4470', sky: '#22386b', glow: 1, stars: 1 },
+  { at: 4.8, sun: '#8fb4ff', power: 1.8, around: 0.22, fill: 1.5, haze: '#35507e', sky: '#2a4278', glow: 1, stars: 1 },
+  { at: 5.5, sun: '#ffae84', power: 0.8, around: 0.85, fill: 1.3, haze: '#c2a8b4', sky: '#8a8fb8', glow: 1.35, stars: 0.1 },
+  { at: 6.2, sun: '#ffc892', power: 4.4, around: 1.1, fill: 1.3, haze: '#f5d8b8', sky: '#e6d3cc', glow: 1.3, stars: 0 },
+  { at: 7.5, sun: '#ffe4bd', power: 4.8, around: 0.98, fill: 0.95, haze: '#d3e9ee', sky: '#fbf7ee', glow: 1.14, stars: 0 },
+  { at: 10, sun: '#fff5e4', power: 4.8, around: 0.98, fill: 0.9, haze: '#cfe6f0', sky: '#ffffff', glow: 1.06, stars: 0 },
+  { at: 14, sun: '#fff5e4', power: 4.8, around: 0.98, fill: 0.9, haze: '#cfe6f0', sky: '#ffffff', glow: 1.06, stars: 0 },
+  { at: 16.5, sun: '#ffe0ad', power: 4.8, around: 0.98, fill: 1.1, haze: '#f0e4c4', sky: '#fdf0dc', glow: 1.18, stars: 0 },
+  { at: 17.7, sun: '#ffbd80', power: 4.4, around: 1.08, fill: 1.25, haze: '#f4c79c', sky: '#ecc4ae', glow: 1.38, stars: 0 },
+  { at: 18.3, sun: '#ff9e74', power: 0.8, around: 0.62, fill: 1.2, haze: '#a88fa6', sky: '#a38fa8', glow: 1.35, stars: 0.15 },
+  { at: 19.2, sun: '#8fb4ff', power: 1.8, around: 0.22, fill: 1.5, haze: '#2f4774', sky: '#253b70', glow: 1, stars: 1 },
+  { at: 24, sun: '#8fb4ff', power: 1.9, around: 0.2, fill: 1.5, haze: '#2c4470', sky: '#22386b', glow: 1, stars: 1 },
 ].map((row) => ({ ...row, sun: new Color(row.sun), haze: new Color(row.haze), sky: new Color(row.sky) }));
+
+const DAY = { above: new Color('#e9f0ff'), below: new Color('#c9a982') };
+const NIGHT = { above: new Color('#6c8ff0'), below: new Color('#33507f') };
 
 const DROPS = 1400;
 const BOX = { x: 22, y: 11, z: 22 };
@@ -139,6 +142,9 @@ export class Sky {
     this.sun.color.lerpColors(a.sun, b.sun, t);
     this.sun.intensity = mix('power') * mood.sun;
     this.fill.intensity = mix('fill') * mood.fill;
+    // Moonlight is blue, from above and from the ground.
+    this.fill.color.lerpColors(DAY.above, NIGHT.above, this.dark);
+    this.fill.groundColor.lerpColors(DAY.below, NIGHT.below, this.dark);
     this.scene.environmentIntensity = mix('around') * mood.around;
     const haze = new Color().lerpColors(a.haze, b.haze, t);
     haze.lerp(new Color(mood.haze).multiplyScalar(MathUtils.clamp(mix('around') / 0.75, 0.12, 1)), mood.grey);

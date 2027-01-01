@@ -1,5 +1,5 @@
 import {
-  type Action, CROP_IDS, CROPS, type CropId, type FarmState, type GoodId, GOOD_IDS, GOODS, type Held, isCrop, itemName, type Person, PESTS, type PestId, QUESTS, sellPrice, SUPPLY_IDS,
+  type Action, CROP_IDS, CROPS, type CropId, type FarmState, type Gender, type GoodId, GOOD_IDS, GOODS, type Held, isCrop, itemName, type Person, PESTS, type PestId, QUESTS, sellPrice, SUPPLY_IDS,
   type SupplyId, TOOL_IDS, TOOLS, type ToolId, WEATHER, weatherOn,
 } from './farm-state';
 import { GOOD_NOTE, hint, itemNote, SPEAKER } from './words';
@@ -31,6 +31,9 @@ const FOODS: GoodId[] = ['cau_cam', 'luoi', 'banh_it', 'ca_phe'];
 export type ShopActions = { sell(id: CropId | GoodId, amount: number): void; seed(id: CropId): void; good(id: GoodId): void; tool(id: ToolId): void };
 
 /** Everything drawn over the scene with ordinary page elements. */
+/** One picture of the story with the words under it. */
+export type Scene = { picture: string; words: string };
+
 export class Hud {
   private act = $<HTMLButtonElement>('#act');
   private noticeTimer = 0;
@@ -150,8 +153,13 @@ export class Hud {
     (stick.firstElementChild as HTMLElement).style.transform = `translate(${at.dx * 42}px, ${at.dy * 42}px)`;
   }
 
+  private speaker: Person | null = null;
+  /** Who is saying something right now; null once the sentence is out. */
+  get speaking(): Person | null { return !$('#talk').hidden && $('#line i')?.textContent ? this.speaker : null; }
+
   /** A talk: portrait, name and words that appear as they are spoken. */
   talk(who: Person, line: string, onClose?: () => void): void {
+    this.speaker = who;
     $('#speaker').textContent = SPEAKER[who];
     $<HTMLImageElement>('#portrait').src = `portraits/${who}.webp`;
     const shown = $('#line');
@@ -201,7 +209,7 @@ export class Hud {
   }
 
   /** Fills the big board and keeps the place of somebody using the keyboard. */
-  private board(title: string, state: FarmState, tabs: HTMLElement[], cards: HTMLElement[], foot: Children, onClose?: () => void): void {
+  private board(title: string, state: FarmState, tabs: HTMLElement[], cards: HTMLElement[], foot: Children, boat = false, onClose?: () => void): void {
     const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
     const list = $('#board-list');
     const scroll = $('#board').hidden ? 0 : list.scrollTop;
@@ -210,6 +218,7 @@ export class Hud {
     $('#board-tabs').replaceChildren(...tabs);
     list.replaceChildren(...cards);
     $('#board-foot').replaceChildren(...foot.filter((f): f is Node | string => !!f));
+    $('#board').classList.toggle('boat', boat);
     if ($('#board').hidden) this.open('#board', onClose);
     list.scrollTop = scroll;
     if (focused) $('#board').querySelector<HTMLElement>(`[data-key="${focused}"]:not(:disabled)`)?.focus({ preventScroll: true });
@@ -234,7 +243,7 @@ export class Hud {
       owned !== undefined && h('small', { className: 'owned' }, `Có ${owned}`),
       h('button', { className: 'wood green', key, disabled: state.money < cost, onclick: action }, price(cost)),
     ];
-    this.board('Ghe bác Ba', state, tabs, this.shopCards(state, on, buy), [h('img', { src: 'portraits/bac-ba.webp', alt: '' }), h('p', {}, line)]);
+    this.board('Ghe bác Ba', state, tabs, this.shopCards(state, on, buy), [h('img', { src: 'portraits/bac-ba.webp', alt: '' }), h('p', {}, line)], true);
   }
 
   private shopCards(state: FarmState, on: ShopActions, buy: (key: string, cost: number, action: () => void, owned?: number) => Children): HTMLElement[] {
@@ -289,19 +298,41 @@ export class Hud {
     this.board('Giỏ đồ', state, [], [h('div', { className: 'grid' }, ...slots, ...tools), ...(things.length ? [] : [h('p', { className: 'none' }, 'Giỏ trống trơn.')])], foot);
   }
 
-  /** Darkens the screen, runs `change` behind it, and comes back. `change` may give the words to show. */
-  async night(lines: string[], change: () => string | void, seconds: number): Promise<void> {
-    const night = $('#night');
-    const text = night.firstElementChild!;
-    text.textContent = lines[0];
-    night.classList.add('on');
+  /**
+   * Covers the game with story pictures, runs `change` behind the first one, and comes back.
+   * `change` may give one more scene to end with. A tap goes on sooner.
+   */
+  async story(scenes: Scene[], change: () => Scene | void, seconds: number): Promise<void> {
+    const story = $('#story');
+    const text = $('#story p');
+    const frames = [...story.querySelectorAll('img')];
+    const show = async ({ picture, words }: Scene) => {
+      const [now, next] = frames[0].classList.contains('on') ? frames : [frames[1], frames[0]];
+      next.src = `story/${picture}.webp`;
+      // A picture that will not load leaves the warm paper behind it.
+      await Promise.race([next.decode().catch(() => {}), wait(2500)]);
+      next.classList.add('on');
+      now.classList.remove('on');
+      text.textContent = words;
+      story.classList.add('on');
+    };
+    const pause = async () => {
+      const skip = new AbortController();
+      const tapped = new Promise<void>((done) => {
+        story.addEventListener('pointerdown', () => done(), skip);
+        addEventListener('keydown', ({ key, repeat }) => { if (!repeat && ['e', 'E', 'Enter', ' '].includes(key)) done(); }, skip);
+      });
+      await Promise.race([wait(seconds * 1000), tapped]);
+      skip.abort();
+    };
+    await show(scenes[0]);
     await wait(700);
-    const said = change();
-    for (const line of said ? [said] : lines) {
-      text.textContent = line;
-      await Promise.race([wait(seconds * 1000), new Promise<void>((done) => night.addEventListener('pointerdown', () => done(), { once: true }))]);
-    }
-    night.classList.remove('on');
+    const last = change();
+    await pause();
+    for (const scene of [...scenes.slice(1), ...(last ? [last] : [])]) { await show(scene); await pause(); }
+    story.classList.remove('on');
+    await wait(600);
+    for (const frame of frames) frame.classList.remove('on');
   }
 
   failed(message: string): void {
@@ -313,7 +344,7 @@ export class Hud {
   }
 
   /** The opening page. Resolves with a saved game to go on with, or a name for a new one. */
-  title(saved: FarmState | null, clean: (raw: string) => string): Promise<{ resume: true } | { name: string }> {
+  title(saved: FarmState | null, clean: (raw: string) => string): Promise<{ resume: true } | { name: string; gender: Gender }> {
     $('#progress').hidden = true;
     $('#menu').hidden = false;
     const name = $<HTMLInputElement>('#name');
@@ -324,7 +355,7 @@ export class Hud {
       $('#warning').textContent = 'Bắt đầu mới sẽ xóa vườn đang chơi.';
     } else if (matchMedia('(pointer: fine)').matches) name.focus();
     return new Promise((done) => {
-      const finish = (choice: { resume: true } | { name: string }) => {
+      const finish = (choice: { resume: true } | { name: string; gender: Gender }) => {
         name.blur();
         $('#title').hidden = true;
         done(choice);
@@ -334,7 +365,7 @@ export class Hud {
       $('#new').addEventListener('submit', (event) => {
         event.preventDefault();
         const typed = clean(name.value);
-        if (typed) return finish({ name: typed });
+        if (typed) return finish({ name: typed, gender: $<HTMLInputElement>('#new input[name=gender]:checked').value as Gender });
         name.setCustomValidity('Bạn nhập tên giúp mình nghen');
         name.reportValidity();
       });

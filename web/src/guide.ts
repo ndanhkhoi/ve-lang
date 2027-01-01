@@ -1,16 +1,15 @@
-import { BufferGeometry, Color, ConeGeometry, DoubleSide, DynamicDrawUsage, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, type Scene, Vector3 } from 'three';
+import { CanvasTexture, DynamicDrawUsage, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, type Scene, Sprite, SpriteMaterial, SRGBColorSpace, Vector3 } from 'three';
 import { clock } from './clock';
-import { canStand, floorHeight, LAND, type Point, WATER_LEVEL } from './layout';
-import { Shape } from './shapes';
+import { canStand, floorHeight, WORLD, type Point, WATER_LEVEL } from './layout';
 
 const CELL = 0.5;
-const [COLUMNS, ROWS] = [Math.ceil((LAND.x1 - LAND.x0) / CELL) + 1, Math.ceil((LAND.z1 - LAND.z0) / CELL) + 1];
+const [COLUMNS, ROWS] = [Math.ceil((WORLD.x1 - WORLD.x0) / CELL) + 1, Math.ceil((WORLD.z1 - WORLD.z0) / CELL) + 1];
 const SPACING = 0.85;
 const COUNT = 8;
 
 /** Where a person can walk, measured once: the height of every half-metre square, or NaN. */
 let heights: Float32Array | null = null;
-const spot = (k: number): Point => ({ x: LAND.x0 + (k % COLUMNS) * CELL, z: LAND.z0 + Math.floor(k / COLUMNS) * CELL });
+const spot = (k: number): Point => ({ x: WORLD.x0 + (k % COLUMNS) * CELL, z: WORLD.z0 + Math.floor(k / COLUMNS) * CELL });
 function measure(): Float32Array {
   if (heights) return heights;
   heights = new Float32Array(COLUMNS * ROWS);
@@ -21,7 +20,7 @@ function nearest(p: Point, reach: number): number {
   const high = measure();
   let best = -1;
   let gap = reach;
-  const [c, r] = [Math.round((p.x - LAND.x0) / CELL), Math.round((p.z - LAND.z0) / CELL)];
+  const [c, r] = [Math.round((p.x - WORLD.x0) / CELL), Math.round((p.z - WORLD.z0) / CELL)];
   const around = Math.ceil(reach / CELL);
   for (let dr = -around; dr <= around; dr++) {
     for (let dc = -around; dc <= around; dc++) {
@@ -40,14 +39,22 @@ export function findWay(from: Point, to: Point): Point[] {
   const high = measure();
   const [start, goal] = [nearest(from, 1.5), nearest(to, 2.5)];
   if (start < 0 || goal < 0) return [];
+  const [goalC, goalR] = [goal % COLUMNS, Math.floor(goal / COLUMNS)];
+  /** At least this much is still to pay from a square: keeps the search pointed at the goal. */
+  const rest = (k: number) => {
+    const [dc, dr] = [Math.abs((k % COLUMNS) - goalC), Math.abs(Math.floor(k / COLUMNS) - goalR)];
+    return 5 * Math.max(dc, dr) + 2 * Math.min(dc, dr);
+  };
   const cost = new Float32Array(high.length).fill(Infinity);
   const back = new Int32Array(high.length).fill(-1);
   // Buckets of equal cost; every step costs a whole number, so no sorting is needed.
-  const open: number[][] = [[start]];
+  const open: number[][] = [];
+  open[rest(start)] = [start];
   cost[start] = 0;
-  for (let c = 0; c < open.length; c++) {
-    for (const k of open[c] ?? []) {
-      if (cost[k] !== c) continue;
+  for (let f = 0; f < open.length; f++) {
+    for (const k of open[f] ?? []) {
+      const c = cost[k];
+      if (c + rest(k) !== f) continue;
       if (k === goal) { open.length = 0; break; }
       const column = k % COLUMNS;
       for (let dr = -1; dr <= 1; dr++) {
@@ -60,7 +67,7 @@ export function findWay(from: Point, to: Point): Point[] {
           if (price >= cost[n]) continue;
           cost[n] = price;
           back[n] = k;
-          (open[price] ??= []).push(n);
+          (open[price + rest(n)] ??= []).push(n);
         }
       }
     }
@@ -81,27 +88,41 @@ export function findWay(from: Point, to: Point): Point[] {
   return way;
 }
 
+/** A line drawn as soft cream light on a clear square of 128. */
+function glow(line: (c: CanvasRenderingContext2D) => void, width: number): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext('2d')!;
+  c.lineCap = c.lineJoin = 'round';
+  for (const [wide, color] of [[width + 16, '#7a4a1014'], [width + 11, '#7a4a1026'], [width + 6, '#7a4a1050'], [width + 2, '#ffc94d'], [width - 5, '#fff0b8']] as const) {
+    c.beginPath();
+    line(c);
+    c.lineWidth = wide;
+    c.strokeStyle = color;
+    c.stroke();
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 /** Arrows on the ground that lead to what has to be done next, and one that hangs over it. */
 export class Guide {
   private arrows: InstancedMesh;
-  private pointer: Mesh<BufferGeometry, MeshBasicMaterial>;
+  private pointer: Sprite;
   private way: Point[] = [];
   private stale = 0;
 
   constructor(scene: Scene) {
-    const shape = new Shape();
-    // A dark edge under each bright arrow keeps it readable on pale earth and on grass.
-    for (const [edge, high, color] of [[0.05, 0, '#4a2c0c'], [0, 0.006, '#ffd75e']] as const) {
-      for (const side of [-1, 1]) {
-        const corners = [new Vector3(0, high, 0.2 + edge * 1.2), new Vector3(side * (0.27 + edge), high, -0.07 + edge), new Vector3(side * (0.27 + edge), high, -0.21 - edge), new Vector3(0, high, 0.05 - edge)];
-        shape.quad(corners, [[0, 0], [1, 0], [1, 1], [0, 1]], new Color(color));
-      }
-    }
-    const look = { transparent: true, side: DoubleSide, depthWrite: false, fog: false, toneMapped: false };
-    this.arrows = new InstancedMesh(shape.build(), new MeshBasicMaterial({ ...look, vertexColors: true, opacity: 0.92 }), COUNT);
+    const look = { transparent: true, depthWrite: false, fog: false, toneMapped: false };
+    // A slim stroke of light with round ends. The faint warm shade around it keeps it readable on pale earth.
+    const stroke = glow((c) => { c.moveTo(34, 76); c.lineTo(64, 50); c.lineTo(94, 76); }, 12);
+    this.arrows = new InstancedMesh(new PlaneGeometry(0.72, 0.72).rotateX(-Math.PI / 2).rotateY(Math.PI), new MeshBasicMaterial({ ...look, map: stroke }), COUNT);
     this.arrows.instanceMatrix.setUsage(DynamicDrawUsage);
     this.arrows.frustumCulled = false;
-    this.pointer = new Mesh(new ConeGeometry(0.13, 0.26, 4).rotateX(Math.PI), new MeshBasicMaterial({ ...look, color: '#ffd75e', opacity: 0.95 }));
+    this.pointer = new Sprite(new SpriteMaterial({ ...look, map: glow((c) => { c.moveTo(40, 52); c.lineTo(64, 76); c.lineTo(88, 52); }, 11) }));
+    this.pointer.scale.setScalar(0.42);
     scene.add(this.arrows, this.pointer);
   }
 
@@ -110,8 +131,7 @@ export class Guide {
     const far = to ? Math.hypot(to.x - from.x, to.z - from.z) : 0;
     this.arrows.visible = this.pointer.visible = to !== null;
     if (!to) { this.stale = 0; return; }
-    this.pointer.position.set(to.x, floorHeight(to) + to.high + 0.07 * Math.sin(clock.value * 3.2), to.z);
-    this.pointer.rotation.y = clock.value * 1.4;
+    this.pointer.position.set(to.x, floorHeight(to) + to.high + 0.05 * Math.sin(clock.value * 2.4), to.z);
     this.arrows.visible = far > 1.9;
     if (!this.arrows.visible) return;
     if ((this.stale -= delta) < 0) { this.stale = 0.45; this.way = findWay(from, to); }

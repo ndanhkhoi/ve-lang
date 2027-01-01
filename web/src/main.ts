@@ -1,6 +1,6 @@
 import './style.css';
 import {
-  type AnimationClip, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HemisphereLight, LinearFilter, LoadingManager, PCFShadowMap, RepeatWrapping, type Texture, PerspectiveCamera,
+  type AnimationClip, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HemisphereLight, LinearFilter, LoadingManager, Mesh, PCFShadowMap, RepeatWrapping, type Texture, PerspectiveCamera,
   PMREMGenerator, Scene, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -11,7 +11,7 @@ import { Angler, type Strike } from './angler';
 import { Animals } from './animals';
 import { fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, guardViewport, scaleInterface } from './device';
-import { type Action, cleanName, CROP_IDS, FarmState, forageOn, type GoodId, type Held, isCrop, isWet, itemName, type Person, QUESTS } from './farm-state';
+import { type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isWet, itemName, type Person, QUESTS } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
 import { Guide } from './guide';
@@ -23,11 +23,12 @@ import { clock } from './clock';
 import { halvePictures } from './materials';
 import { appetite, bite, springOn, TIDE_NAME, tideAt, tideName } from './river';
 import { ring, touch, walkThrough } from './touch';
+import { Seller } from './seller';
 import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
 import { SPOUT, TOOLS } from './tools';
-import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, CURE_LABEL, foodText, FORAGE_LABEL, goal, intro, MA_GIVES, morning, parentLine, questAsk, questThanks, SPOT_LABEL, STOPPED, TI_IDLE, TRAP_LABEL, WADING } from './words';
+import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, CO_SAU, CURE_LABEL, foodText, FORAGE_LABEL, goal, intro, MA_GIVES, morning, parentLine, questAsk, questThanks, SPOT_LABEL, STOPPED, tiIdle, TRAP_LABEL, WADING } from './words';
 import { keepUpdated } from './update';
 import { World } from './world';
 
@@ -42,8 +43,8 @@ const WORK: Record<Action, { seconds: number; hit: number }> = {
   feed: { seconds: 1.3, hit: 0.55 }, catch: { seconds: 1.3, hit: 0.5 }, cure: { seconds: 1.5, hit: 0.5 },
 };
 /** Player, má, ba, Tí, bác Ba: everybody stands in their own way. */
-const IDLES = ['standing_idle', 'breathing_idle', 'neutral_idle', 'happy_idle', 'bored_idle'] as const;
-type Target = { kind: 'angle'; index: number } | { kind: 'trap'; index: number } | { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | null;
+const IDLES = ['standing_idle', 'standing_idle', 'breathing_idle', 'neutral_idle', 'happy_idle', 'bored_idle', 'standing_idle'] as const;
+type Target = { kind: 'angle'; index: number } | { kind: 'trap'; index: number } | { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | { kind: 'seller' } | null;
 
 // Private windows can refuse storage; the game still has to run there.
 const store = {
@@ -73,6 +74,9 @@ class Game {
   private eye = new Vector3();
   private focus = new Vector3(START.x, 1.2, START.z);
   private stride = 0;
+  private seller: Seller;
+  /** The day cô Sáu was last heard. */
+  private called = 0;
   private playing = false;
   private saveFailed = false;
   private turns = { ma: 0, ba: 0, ti: 0 };
@@ -97,7 +101,7 @@ class Game {
   private sound = new Sound(store.get(MUTE_KEY) === '1');
 
   constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, light: boolean, models: GLTFLoader, private world: World,
-    private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0], muted: boolean) => Hud) {
+    private players: Record<Gender, Actor>, private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba' | 'co-sau', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0], muted: boolean) => Hud) {
     this.sky = new Sky(scene, sun, fill, picture, (delay) => this.sound.thunder(delay));
     this.animals = new Animals(scene, models, light, (pan, volume) => this.sound.duck(pan, volume));
     this.angler = new Angler(scene, {
@@ -150,16 +154,26 @@ class Game {
       scene.add(root);
     }
     // Ba má rest on the porch: she on the plank bed, he in the hammock.
-    for (const id of ['ma', 'ba', 'ti', 'bac-ba'] as const) people[id].watching = people.player.root;
+    this.seller = new Seller(people['co-sau']);
+    scene.add(people['co-sau'].root);
     people.ma.seat = 0.45;
     people.ba.seat = 0.4;
-    this.contacts = new Contacts(scene, CONTACTS, Object.values(people).map((person) => person.root));
-    scene.add(people.player.root);
+    this.contacts = new Contacts(scene, CONTACTS, people);
+    this.become('nu');
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { this.last = 0; this.sound.sleep(document.hidden); this.input.release(); });
     this.resize();
     this.world.refresh(this.state);
     this.aim(1);
+  }
+
+  /** Puts the chosen lead on the stage. */
+  private become(gender: Gender): void {
+    const { people } = this;
+    people.player.root.removeFromParent();
+    people.player = this.players[gender];
+    this.scene.add(people.player.root);
+    for (const id of ['ma', 'ba', 'ti', 'bac-ba', 'co-sau'] as const) people[id].watching = people.player.root;
   }
 
   /** True while leaving would cut something off. */
@@ -179,11 +193,14 @@ class Game {
     this.sound.start();
     if ('resume' in choice) {
       this.state = saved!;
+      this.become(this.state.gender);
       this.begin();
       return;
     }
     this.state = new FarmState(choice.name);
-    await this.hud.night(intro(choice.name), () => this.begin(), 3.6);
+    this.state.gender = choice.gender;
+    this.become(choice.gender);
+    await this.hud.story(intro(choice.name, choice.gender), () => this.begin(), 4.5);
     this.people.ma.once('waving', 1.6);
     this.talkToParent('ma');
   }
@@ -235,6 +252,7 @@ class Game {
     if (this.target.kind === 'trap') return this.tendTrap(this.target.index);
     if (this.target.kind === 'plot') this.startWork(this.target.index);
     else if (this.target.kind === 'find') this.pickUp(this.target.index);
+    else if (this.target.kind === 'seller') this.buyTicket();
     else this.visit(this.target.id);
   }
 
@@ -369,10 +387,19 @@ class Game {
     if (id === 'bac-ba') return this.trade();
     if (id === 'ti') {
       person.once('thankful', 1.8);
-      return this.hud.talk('ti', TI_IDLE[this.turns.ti++ % TI_IDLE.length]);
+      return this.hud.talk('ti', tiIdle(this.state, this.turns.ti++));
     }
     person.once('head_nod_yes', 1.8);
     this.talkToParent(id);
+  }
+
+  private buyTicket(): void {
+    this.input.release();
+    const full = this.state.goods.ve_so >= MOST_TICKETS;
+    const bought = this.state.buyTicket();
+    if (bought) { this.sound.coin(); this.hud.notice('+1 vé số', 've_so'); this.changed(); } else this.sound.tap();
+    this.seller.actor.once(bought ? 'thankful' : 'head_nod_yes', 1.8);
+    this.hud.talk('co-sau', bought ? CO_SAU.sold[this.state.day % CO_SAU.sold.length] : full ? CO_SAU.enough : CO_SAU.poor);
   }
 
   private talkToParent(who: 'ma' | 'ba'): void {
@@ -389,7 +416,7 @@ class Game {
     this.people[id].once('cheering', 2.4);
     this.sound.coin();
     this.changed();
-    this.hud.talk(id, questThanks(quest), () => this.hud.notice(`+${money} đồng${gift ? `, +${gift[1]} ${itemName(gift[0]).toLowerCase()}` : ''}`, 'tien'));
+    this.hud.talk(id, questThanks(this.state, quest), () => this.hud.notice(`+${money} đồng${gift ? `, +${gift[1]} ${itemName(gift[0]).toLowerCase()}` : ''}`, 'tien'));
   }
 
   private trade(line = BAC_BA.hello): void {
@@ -421,13 +448,13 @@ class Game {
 
   private async sleep(): Promise<void> {
     this.busy = true;
-    await this.hud.night([''], () => {
+    await this.hud.story([{ picture: 'dem', words: 'Đêm xuống, cả nhà đi ngủ.' }], () => {
       const night = this.state.sleep();
       this.changed();
       this.at = { x: SPOTS.home.x, z: SPOTS.home.z + 0.4 };
       this.facing = 0;
-      return morning(this.state, night);
-    }, 2.2);
+      return { picture: isWet(this.state.weather) ? 'sang-mua' : 'sang-nang', words: morning(this.state, night) };
+    }, 2.4);
     this.sound.morning();
     this.busy = false;
   }
@@ -441,6 +468,7 @@ class Game {
     for (const id of Object.keys(SPOTS) as SpotId[]) {
       if (gap(SPOTS[id]) < best) { best = gap(SPOTS[id]); found = { kind: 'spot', id }; }
     }
+    if (this.seller.here && gap(this.seller.at) < Math.min(best, 1.5)) { best = gap(this.seller.at) - 0.3; found = { kind: 'seller' }; }
     const finds = forageOn(this.state.day);
     FORAGE_PLACES.forEach((place, index) => {
       if (finds[index] && !this.state.foraged.includes(index) && gap(place) < Math.min(best, 1.1)) { best = gap(place); found = { kind: 'find', index }; }
@@ -464,6 +492,7 @@ class Game {
     this.world.highlight(found?.kind === 'plot' ? found.index : null);
     if (!found) return this.hud.prompt(null);
     if (found.kind === 'spot') return this.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : '');
+    if (found.kind === 'seller') return this.hud.prompt(CO_SAU.label, 've_so');
     if (found.kind === 'angle') return this.hud.prompt(ANGLE.cast, 'can_cau');
     if (found.kind === 'trap') {
       const trap = this.state.traps[found.index];
@@ -611,9 +640,15 @@ class Game {
       if (!this.work && !this.picking && !this.busy && !this.angler.busy) this.findTarget();
       this.ease(raw);
     }
+    this.seller.update(delta, this.state.day, this.state.hour, this.at);
+    if (this.seller.here && this.playing && this.called !== this.state.day && Math.hypot(this.seller.at.x - this.at.x, this.seller.at.z - this.at.z) < 14) {
+      this.called = this.state.day;
+      this.hud.notice(CO_SAU.call, 've_so');
+    }
     for (const [id, person] of Object.entries(this.people)) {
       if (id !== 'player' && person.seat === null && person.root.userData.look !== undefined) person.turnTo(person.root.userData.look, 1 - Math.exp(-5 * delta));
-      person.update(delta);
+      person.talking = this.hud.speaking === id;
+      if (id !== 'co-sau') person.update(delta);
     }
     this.splashes.update(delta);
     this.world.update(delta, this.state.hour, this.sky.dark);
@@ -621,7 +656,7 @@ class Game {
     this.guide.update(delta, this.at, this.playing && this.guiding && !this.hud.busy && !this.busy && !this.work ? this.goal() : null);
     this.contacts.update();
     this.animals.update(delta, this.at, this.sky.dark > 0.6);
-    this.sky.update(delta, this.camera.position, this.state.hour);
+    this.sky.update(delta, this.camera.position, this.playing ? this.state.hour : 8.5);
     this.sound.around(this.state.weather, this.sky.dark, underRoof(this.camera.position));
     this.sound.update(delta);
     this.aim(1 - Math.exp(-9 * delta));
@@ -656,7 +691,7 @@ async function boot(): Promise<void> {
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio, light ? [1.3, 1, 0.75][ease] : 2));
   setLook(renderer);
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMappingExposure = 0.96;
   renderer.shadowMap.enabled = ease < 2;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = !light;
@@ -708,12 +743,16 @@ async function boot(): Promise<void> {
 
   try {
     const world = new World(scene, manager, models, light);
-    const [moves, ...cast] = await Promise.all(['moves', 'player', 'ma', 'ba', 'ti', 'bac-ba'].map((file) => models.loadAsync(`characters/${file}.glb`)));
+    const [hat, moves, ...cast] = await Promise.all(['models/hat', ...['moves', 'player-nu', 'player-nam', 'ma', 'ba', 'ti', 'bac-ba', 'co-sau'].map((name) => `characters/${name}`)].map((file) => models.loadAsync(`${file}.glb`)));
     await ready;
     if (light) for (const person of cast) halvePictures(person.scene);
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
-    const [player, ma, ba, ti, bacBa] = cast.map((model, i) => new Actor(model.scene, clips, IDLES[i]));
-    const playing = (game = new Game(renderer, scene, sun, fill, sky, light, models, world, { player, ma, ba, ti, 'bac-ba': bacBa }, (on, muted) => (hud = new Hud(on, muted))));
+    const [nu, nam, ma, ba, ti, bacBa, coSau] = cast.map((model, i) => new Actor(model.scene, clips, IDLES[i]));
+    // Nobody works in this sun without a nón lá.
+    hat.scene.traverse((node) => { node.castShadow = node instanceof Mesh; });
+    nu.wear(hat.scene, 1.6);
+    nam.wear(hat.scene.clone(), 1.7);
+    const playing = (game = new Game(renderer, scene, sun, fill, sky, light, models, world, { nu, nam }, { player: nu, ma, ba, ti, 'bac-ba': bacBa, 'co-sau': coSau }, (on, muted) => (hud = new Hud(on, muted))));
     if (import.meta.env.DEV) Object.assign(window, { game: playing });
     renderer.setAnimationLoop((now) => playing.frame(now));
     renderer.domElement.addEventListener('webglcontextlost', () => {

@@ -8,7 +8,7 @@ export const nature = {
   /** 0 is dead calm, 1 a fresh breeze, 2 a storm. */
   wind: { value: 0.7 },
   /** How dark the shadows of passing clouds are. */
-  clouds: { value: 0.5 },
+  clouds: { value: 0.26 },
   sunWay: { value: new Vector3(0.7, 0.5, 0.4).normalize() },
   /** Colour the haze takes on towards the sun. */
   glow: { value: new Color(1.16, 1.06, 0.86) },
@@ -28,7 +28,7 @@ float gustAt(vec2 p) {
 `;
 
 /**
- * Filmic contrast with warm lights, haze that glows towards the sun and lies low over the water, and cloud shadows.
+ * Bright, fresh colours with open shadows, haze that glows towards the sun and lies low over the water, and cloud shadows.
  * All of it sits in code every surface runs anyway. Must run before the first material is built.
  */
 export function setLook(renderer: WebGLRenderer): void {
@@ -42,8 +42,14 @@ export function setLook(renderer: WebGLRenderer): void {
     vec3 CustomToneMapping( vec3 color ) {
       vec3 c = ACESFilmicToneMapping( color );
       float light = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-      c = mix( vec3( light ), c, 1.06 );
-      c *= mix( vec3( 0.97, 0.98, 0.96 ), vec3( 1.04, 1.005, 0.92 ), smoothstep( 0.05, 0.7, light ) );
+      // Dull colours gain more than those already strong, so leaves turn fresh and skin stays skin.
+      float strong = max( c.r, max( c.g, c.b ) ) - min( c.r, min( c.g, c.b ) );
+      c = max( mix( vec3( light ), c, 1.45 - 0.25 * smoothstep( 0.15, 0.6, strong ) ), 0.0 );
+      // Shadows are lifted and keep a little of the blue sky; lights stay warm.
+      c = mix( c, pow( c, vec3( 0.88 ) ), 1.0 - smoothstep( 0.1, 0.65, light ) );
+      // A gentle S-curve gives the bright picture its depth back.
+      c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.38 );
+      c *= mix( vec3( 0.97, 1.0, 1.04 ), vec3( 1.03, 1.01, 0.95 ), smoothstep( 0.05, 0.6, light ) );
       return saturate( c );
     }`);
   edit('fog_pars_vertex', 'varying float vFogDepth;', `varying float vFogDepth;\nvarying vec3 vFogPlace;\n${COMMON}`);
@@ -51,7 +57,7 @@ export function setLook(renderer: WebGLRenderer): void {
   edit('fog_pars_fragment', 'varying float vFogDepth;', `varying float vFogDepth;\nvarying vec3 vFogPlace;\n${COMMON}`);
   edit('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', /* glsl */ `
     float towards = pow( saturate( dot( normalize( vFogPlace - cameraPosition ), sunWay ) ), 3.0 );
-    float low = saturate( 1.0 - vFogPlace.y / 4.0 ) * smoothstep( 14.0, 42.0, vFogDepth ) * 0.3;
+    float low = saturate( 1.0 - vFogPlace.y / 4.0 ) * smoothstep( 14.0, 42.0, vFogDepth ) * 0.1;
     gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), glow, towards ), saturate( fogFactor + low ) );`);
   // Under a roof the open sky gives less and less light towards the back wall.
   const glsl = (v: number) => v.toFixed(3);
@@ -67,7 +73,7 @@ export function setLook(renderer: WebGLRenderer): void {
       ${roofs.map((b) => `{
         vec2 inner = min(vFogPlace.xz - vec2(${glsl(b.x0)}, ${glsl(b.z0)}), vec2(${glsl(b.x1)}, ${glsl(b.z1)}) - vFogPlace.xz);
         float deep = min(vFogPlace.z - ${glsl(b.z0)}, ${glsl(b.z1)} - vFogPlace.z);
-        under = max(under, smoothstep(0.0, 0.7, min(inner.x, inner.y)) * (1.0 - smoothstep(${glsl(b.high)}, ${glsl(b.high + 0.5)}, vFogPlace.y)) * (0.22 + 0.34 * smoothstep(0.4, 2.3, deep)));
+        under = max(under, smoothstep(0.0, 0.7, min(inner.x, inner.y)) * (1.0 - smoothstep(${glsl(b.high)}, ${glsl(b.high + 0.5)}, vFogPlace.y)) * (0.12 + 0.24 * smoothstep(0.4, 2.3, deep)));
       }`).join(' ')}
       reflectedLight.indirectDiffuse *= 1.0 - under;
       reflectedLight.indirectSpecular *= 1.0 - under;

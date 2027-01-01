@@ -1,7 +1,7 @@
 import {
-  BufferGeometry, Color, DoubleSide, InstancedMesh, LatheGeometry, type Material, Matrix4, Mesh, MeshStandardMaterial, PointLight, type Scene, Vector2, Vector3,
+  BufferGeometry, Color, DoubleSide, type Material, Matrix4, Mesh, MeshStandardMaterial, PointLight, type Scene, Vector2, Vector3,
 } from 'three';
-import { ALTAR, COOP, FENCES, groundHeight, HAYSTACK, HOUSE, LANE, LOG_BRIDGE, logHeight, NEIGHBOURS, type Point, POLES, PORCH, PORCH_FLOOR } from './layout';
+import { COOP, FENCES, groundHeight, HAYSTACK, HOUSE, LANE, LOG_BRIDGE, logHeight, NEIGHBOURS, type Point, POLES, PORCH, PORCH_FLOOR } from './layout';
 import { share } from './look';
 import type { Textures } from './materials';
 import { random, Shape } from './shapes';
@@ -25,7 +25,6 @@ export class Village {
     this.buildThatch(home);
     this.buildTin();
     this.buildPoles();
-    this.buildAltar();
     this.buildHaystack();
     this.buildCoop();
     this.buildFences();
@@ -52,7 +51,7 @@ export class Village {
     const shape = new Shape();
     const r = random(21);
     const middle = (LANE.z0 + LANE.z1) / 2;
-    for (let x = -44; x < 44; x += 2.02) {
+    for (let x = LANE.x0; x < LANE.x1 + 20; x += 2.02) {
       const tone = 0.82 + r(0, 0.16);
       const slab = at(x + 1, groundHeight({ x: x + 1, z: middle }) + 0.012, middle + r(-0.02, 0.02), r(-0.006, 0.006)).multiply(new Matrix4().makeRotationZ(r(-0.006, 0.006)));
       shape.block(V(1.99, 0.09, LANE.z1 - LANE.z0), slab, new Color(tone, tone, tone * 0.97));
@@ -180,10 +179,10 @@ export class Village {
   private buildPoles(): void {
     const shape = new Shape();
     const wire = new Shape();
-    const grey = hex('#b3afa4');
+    const grey = hex('#8f8a78');
     const heads = POLES.map((p) => {
       const y = groundHeight(p);
-      shape.tube([V(p.x, y - 0.2, p.z), V(p.x, y + 3.4, p.z), V(p.x, y + 6.8, p.z)], (t) => 0.15 - 0.055 * t, () => grey, 10, 4);
+      shape.tube([V(p.x, y - 0.2, p.z), V(p.x, y + 3.4, p.z), V(p.x, y + 6.8, p.z)], (t) => 0.15 - 0.055 * t, (t) => grey.clone().multiplyScalar(0.72 + 0.28 * Math.min(1, t * 4)), 10, 4);
       shape.block(V(0.08, 0.1, 1.1), at(p.x, y + 6.4, p.z), hex('#6d6a63'));
       return V(p.x, y + 6.5, p.z);
     });
@@ -196,26 +195,6 @@ export class Village {
     }
     this.add(shape.build(), this.plain);
     this.add(wire.build(), this.plain, false);
-  }
-
-  /** Bàn thông thiên: the small altar to heaven that stands in front of houses in the South. */
-  private buildAltar(): void {
-    const shape = new Shape();
-    const y = groundHeight(ALTAR);
-    const { x, z } = ALTAR;
-    shape.block(V(0.2, 1.25, 0.2), at(x, y + 0.6, z), hex('#a19a88'));
-    shape.block(V(0.52, 0.06, 0.52), at(x, y + 1.25, z), hex('#8e4634'));
-    for (const [dx, dz, sx, sz] of [[0, 0.24, 0.52, 0.04], [0.24, 0, 0.04, 0.52], [-0.24, 0, 0.04, 0.52]]) shape.block(V(sx, 0.1, sz), at(x + dx, y + 1.32, z + dz), hex('#8e4634'));
-    this.add(shape.build(), this.plain);
-    const bowl = new LatheGeometry([[0, 0], [0.05, 0], [0.075, 0.05], [0.07, 0.09], [0.055, 0.085], [0, 0.07]].map(([a, b]) => new Vector2(a, b)), 16);
-    const china = new MeshStandardMaterial({ color: '#dfe4ea', roughness: 0.25, side: DoubleSide });
-    this.add(bowl, china).position.set(x, y + 1.28, z);
-    const cups = new InstancedMesh(bowl, china, 3);
-    [-0.14, 0, 0.14].forEach((dx, i) => cups.setMatrixAt(i, at(x + dx, y + 1.28, z - 0.15).scale(V(0.42, 0.42, 0.42))));
-    this.scene.add(cups);
-    const sticks = new Shape();
-    for (const dx of [-0.02, 0, 0.02]) sticks.tube([V(x + dx, y + 1.34, z), V(x + dx * 2.2, y + 1.56, z)], () => 0.0035, (t) => hex(t > 0.5 ? '#c98b4a' : '#a32c22'), 4);
-    this.add(sticks.build(), this.plain, false);
   }
 
   private buildHaystack(): void {

@@ -46,6 +46,7 @@
     <button id="next" aria-label="Tiếp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 7 6-7"/></svg></button>
   </section>
 
+  <div id="boat" aria-hidden="true"></div>
   <section id="board" hidden>
     <header><b id="board-title"></b><nav id="board-tabs"></nav><span id="board-money"></span><button class="close" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
     <div id="board-list" class="scrolls"></div>
@@ -59,16 +60,22 @@
     <div id="menu" hidden>
       <button id="resume" class="wood gold" hidden></button>
       <form id="new">
+        <fieldset id="who" aria-label="Bạn là nam hay nữ">
+          <label><input type="radio" name="gender" value="nu" checked><img src="portraits/nu.webp" alt=""><span>Nữ</span></label>
+          <label><input type="radio" name="gender" value="nam"><img src="portraits/nam.webp" alt=""><span>Nam</span></label>
+        </fieldset>
+        <div class="typed">
         <label for="name">Tên của bạn</label>
         <div class="row">
           <input id="name" maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="go" required>
           <button class="wood gold">Bắt đầu</button>
         </div>
+        </div>
         <p id="warning"></p>
       </form>
     </div>
     <p id="failed" hidden></p>
-    <p class="credit">Nhân vật: OpenGame Game Character Database. Vật liệu và bầu trời: Poly Haven. <span id="version"></span></p>
+    <p class="credit">Khối 3D: TRELLIS.2. Động tác: OpenGame Game Character Database. Vật liệu, bầu trời: Poly Haven. <span id="version"></span></p>
   </section>
   </div>
 
@@ -86,7 +93,7 @@
   <div class="sheet" id="rotate" role="alert"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="42" y="18" width="36" height="66" rx="7"/><path d="M20 78a46 46 0 0 0 46 26m0 0-9-8m9 8-10 7"/></svg><b>Xoay ngang để chơi</b><span>Nếu máy không tự xoay, bạn tắt khóa xoay màn hình giúp nghen.</span></div>
   <div class="sheet" id="resize" role="alert"><b>Cửa sổ hơi nhỏ</b><span>Bạn kéo cửa sổ rộng ra, ít nhất 640×360, rồi chơi tiếp.</span></div>
   <div class="sheet" id="update" role="alert" hidden><b>Đang cập nhật bản mới</b><span>Vườn đã lưu rồi, chờ chút xíu là chơi tiếp được.</span></div>
-  <div id="night"><span></span></div>
+  <div id="story"><img alt=""><img alt=""><p role="status"></p></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

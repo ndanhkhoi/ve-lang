@@ -1,4 +1,4 @@
-import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2 } from 'three';
+import { Vector3, AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2 } from 'three';
 import { share } from './look';
 import { clearView } from './materials';
 import { FarmPoser, type Job } from './farm-moves';
@@ -22,6 +22,11 @@ export class Actor {
   private interest = 0;
   /** Height of the seat when this person is sitting. */
   seat: number | null = null;
+  /** How far the eyes are closed and the mouth is open. */
+  private face = { value: new Vector2(0, 0) };
+  private nextBlink = 1 + Math.random() * 3;
+  /** True while this person says something. */
+  talking = false;
   private job: { action: Job; t: number } | null = null;
 
   constructor(model: Object3D, private clips: Map<string, AnimationClip>, idle: Gait = 'breathing_idle') {
@@ -32,16 +37,37 @@ export class Actor {
       // A skinned mesh moves away from the box it was measured in.
       node.frustumCulled = false;
       if (node.material instanceof MeshStandardMaterial) {
-        node.material.envMapIntensity = 1.1;
+        node.material.envMapIntensity = 0.9;
+        // The bright grading deepens warm colours; this keeps skin as light as it was drawn.
+        node.material.color.setRGB(1.1, 1.14, 1.2);
+        // Made people carry pictures of closed eyes and a speaking mouth where glowing parts would be.
+        const living = node.geometry.hasAttribute('_face') ? node.material.emissiveMap : null;
+        node.material.emissiveMap = null;
+        node.material.customProgramCacheKey = () => `person ${living !== null}`;
         node.material.onBeforeCompile = (shader) => {
           share(shader);
+          if (living) {
+            shader.uniforms.living = { value: living };
+            shader.uniforms.face = this.face;
+            shader.vertexShader = `attribute vec3 _face;\nvarying vec3 vFace;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace = _face;');
+            shader.fragmentShader = `uniform sampler2D living;\nuniform vec2 face;\nvarying vec3 vFace;\n${shader.fragmentShader}`.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+              {
+                float mouth = step(0.55, vFace.y);
+                vec2 at = clamp(vFace.xy, 0.01, 0.99);
+                vec4 other = texture2D(living, vec2((at.x + mouth) * 0.5, at.y));
+                diffuseColor.rgb = mix(diffuseColor.rgb, other.rgb, other.a * smoothstep(0.3, 0.8, vFace.z) * mix(face.x, face.y, mouth));
+              }`);
+          }
           shader.uniforms.soaked = this.soaked;
           clearView(shader);
           // Cloth and hair that were under water are darker and shine, up to an uneven line.
           shader.fragmentShader = `uniform vec2 soaked;\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float soak = soaked.y * (1.0 - smoothstep(-0.05, 0.05, vFogPlace.y - soaked.x + 0.03 * sin(vFogPlace.x * 31.0 + vFogPlace.z * 27.0)));
             diffuseColor.rgb *= 1.0 - 0.42 * soak;
-            roughnessFactor = mix(roughnessFactor, 0.34, soak * 0.8);`);
+            roughnessFactor = mix(roughnessFactor, 0.34, soak * 0.8);`)
+            // A soft rim of sky light lifts people off grass and soil.
+            .replace('#include <opaque_fragment>', `outgoingLight += (diffuseColor.rgb * 0.7 + 0.06) * irradiance * 0.32 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.5);
+            #include <opaque_fragment>`);
         };
       }
     });
@@ -104,6 +130,19 @@ export class Actor {
     } else wet.y = Math.max(0, wet.y - delta / 60);
     wet.x = this.root.position.y + this.wetTo;
   }
+  /** Puts something on the head of somebody this tall; it follows every nod from then on. Before the first movement, while the model still stands as it was made. */
+  wear(thing: Object3D, height: number): void {
+    const head = this.root.getObjectByName('mixamorigHead') ?? this.root.getObjectByName('mixamorig:Head');
+    if (!head) return;
+    this.root.updateMatrixWorld(true);
+    const middle = head.getWorldPosition(new Vector3());
+    thing.position.set(middle.x, this.root.position.y + height - 0.135, middle.z + 0.015);
+    thing.rotation.x = -0.1;
+    this.root.add(thing);
+    this.root.updateMatrixWorld(true);
+    head.attach(thing);
+  }
+
   /** True while drops still fall from wet clothes. */
   get dripping(): boolean { return this.soaked.value.y > 0.75; }
 
@@ -114,6 +153,12 @@ export class Actor {
 
   update(delta: number): void {
     this.mixer.update(delta);
+    this.nextBlink -= delta;
+    // Lids fall fast and rise a little slower. Now and then they blink twice.
+    if (this.nextBlink < -0.24) this.nextBlink = Math.random() < 0.15 ? 0.12 : 2 + Math.random() * 3.5;
+    const t = -this.nextBlink;
+    const open = this.talking ? 0.5 + 0.5 * Math.sin(this.gait.time * 13) * Math.sin(this.gait.time * 5.3 + 1) : 0;
+    this.face.value.set(t <= 0 ? 0 : t < 0.09 ? t / 0.09 : Math.max(0, 1 - (t - 0.09) / 0.15), this.face.value.y + (open - this.face.value.y) * (1 - Math.exp(-18 * delta)));
     if (this.seat !== null) this.poser.sit(this.seat, this.move === null);
     if (this.watching) {
       const eyes = this.watching.position.clone();

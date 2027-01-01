@@ -1,7 +1,8 @@
 import {
-  BufferAttribute, type BufferGeometry, DoubleSide, type Material, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type LoadingManager,
+  BufferAttribute, type BufferGeometry, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshStandardMaterial, RedFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, Vector4, type LoadingManager,
   type MeshStandardMaterialParameters, type Object3D, Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
+import { shore } from './layout';
 import { share } from './look';
 import { PUSH, touch, WAVES } from './touch';
 
@@ -159,7 +160,7 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
         vec3 grass = texture2D(map, vMapUv).rgb * vec3(0.66, 0.92, 0.5) * (0.6 + 1.5 * far.g);
         // Delta soil is grey-brown silt; the scan is redder and speckled with weeds, so most of its colour is replaced.
         vec3 scan = texture2D(yardMap, vMapUv * 1.1, 0.8).rgb;
-        vec3 yard = mix(scan, dot(scan, vec3(0.45, 0.45, 0.1)) * vec3(1.42, 1.14, 0.8), 0.78) * (0.82 + 0.7 * far.r);
+        vec3 yard = mix(scan, dot(scan, vec3(0.45, 0.45, 0.1)) * vec3(1.62, 1.24, 0.8), 0.78) * (0.82 + 0.7 * far.r);
         vec3 mud = texture2D(mudMap, vMapUv * 1.2).rgb * 0.62;
         float patchy = (far.r - 0.3) * 0.45;
         float yardPart = smoothstep(0.3, 0.7, vGround.x + patchy * step(0.01, vGround.x));
@@ -174,24 +175,49 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
   return material;
 }
 
-/** Brown canal water with two layers of ripples. */
-export function waterMaterial(ripples: Texture): MeshStandardMaterial {
+/** Where the banks are, as seen from the water: distance to the nearest bank in metres, -1 to 3, over the whole sheet of water. */
+export function bankMap(x0: number, z0: number, wide: number, deep: number): { texture: DataTexture; area: Vector4 } {
+  const [columns, rows] = [Math.round(wide * 2.5), Math.round(deep * 2.5)];
+  const data = new Uint8Array(columns * rows);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) data[j * columns + i] = Math.min(Math.max((shore({ x: x0 + ((i + 0.5) / columns) * wide, z: z0 + ((j + 0.5) / rows) * deep }) + 1) / 4, 0), 1) * 255;
+  const texture = new DataTexture(data, columns, rows, RedFormat);
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return { texture, area: new Vector4(x0, z0, wide, deep) };
+}
+
+/** Green-brown canal water: clear and warm over the shallows, with a thin moving line of foam at the bank and wind patches further out. */
+export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
-    color: '#54502c', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.13, 0.13), transparent: true, opacity: 0.93,
+    color: '#5f6837', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.13, 0.13), transparent: true, opacity: 0.93,
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body });
+    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body, banks: { value: banks.texture }, bankArea: { value: banks.area } });
     share(shader);
     // Near the horizon the canal mirrors the trees on the far bank, which the sky picture knows nothing about.
     const mirror = /* glsl */ `#include <lights_fragment_end>
       vec3 bounced = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
-      reflectedLight.indirectSpecular *= mix(vec3(0.16, 0.21, 0.1), vec3(0.92, 0.96, 0.98), smoothstep(0.1, 0.42, bounced.y));`;
-    // Three readings at sizes that never line up hide the repeats; far away the ripples flatten out.
-    shader.fragmentShader = `uniform float raining;\nuniform vec4 body;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}\nvoid main() {`).replace('#include <normal_fragment_maps>',
-      ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz',
-        `mix((texture2D(normalMap, vNormalMapUv + worldTime * vec2(0.008, 0.013)).xyz + texture2D(normalMap, vNormalMapUv.yx * 0.43 - worldTime * vec2(0.006, -0.009)).xyz
-          + texture2D(normalMap, mat2(0.8, 0.6, -0.6, 0.8) * vNormalMapUv * 0.19 + worldTime * 0.003).xyz) / 3.0, vec3(0.5, 0.5, 1.0), smoothstep(8.0, 45.0, length(vViewPosition)) * 0.75)`) + /* glsl */ `
+      reflectedLight.indirectSpecular *= mix(vec3(0.25, 0.25, 0.14), vec3(0.96, 0.96, 0.94), smoothstep(0.1, 0.42, bounced.y));`;
+    // Four readings at sizes and turns that never line up, bent by slow swells, hide the repeats; far away the ripples flatten out.
+    shader.fragmentShader = `uniform float raining;\nuniform vec4 body, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}
+      float fromBank(vec2 p) {
+        vec2 at = (p - bankArea.xy) / bankArea.zw;
+        if (min(min(at.x, at.y), min(1.0 - at.x, 1.0 - at.y)) < 0.0) return 1.2;
+        float d = texture2D(banks, at).r * 4.0 - 1.0;
+        return d < 0.0 ? mix(1.2, 0.0, smoothstep(-0.5, 0.0, d)) : d;
+      }
+      vec3 rippleAt(vec2 p) {
+        p += 0.9 * vec2(sin(p.y * 0.31 + worldTime * 0.11), sin(p.x * 0.27 - worldTime * 0.09)) + 0.35 * sin(p.yx * 0.83 + 1.3);
+        vec3 sum = texture2D(normalMap, p * 0.137 + worldTime * vec2(0.011, 0.017)).xyz * 0.34;
+        sum += texture2D(normalMap, mat2(0.36, 0.93, -0.93, 0.36) * p * 0.083 - worldTime * vec2(0.009, -0.006)).xyz * 0.3;
+        sum += texture2D(normalMap, mat2(-0.74, 0.67, -0.67, -0.74) * p * 0.211 + worldTime * vec2(0.019, -0.012)).xyz * 0.2;
+        sum += texture2D(normalMap, mat2(0.8, 0.6, -0.6, 0.8) * p * 0.029 + worldTime * 0.004).xyz * 0.16;
+        return mix(sum, vec3(0.5, 0.5, 1.0), smoothstep(5.0, 30.0, vFogDepth) * 0.9);
+      }
+      void main() {`).replace('#include <normal_fragment_maps>',
+      ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz', 'rippleAt(vFogPlace.xz)') + /* glsl */ `
       vec2 slope = ringSlope(vFogPlace.xz) * 1.2 + bodySlope(vFogPlace.xz);
       if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 1.1 * (1.0 - vFogDepth / 24.0);
       // Gusts ruffle the canal in moving patches; between them it lies smooth and mirrors the bank.
@@ -199,7 +225,14 @@ export function waterMaterial(ripples: Texture): MeshStandardMaterial {
       normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));`).replace('#include <lights_fragment_end>', mirror)
       .replace('#include <color_fragment>', `#include <color_fragment>
       float foam = foamAt(vFogPlace.xz);
-      diffuseColor = vec4(mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.48), foam * 0.8), min(1.0, diffuseColor.a + foam));`);
+      float bank = fromBank(vFogPlace.xz);
+      float shallow = 1.0 - smoothstep(0.05, 1.5, bank);
+      // Silt warms the shallows and lets the bed shine through; the middle is deep and green.
+      diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.98, 0.9, 0.72), vec3(0.3, 0.26, 0.12), shallow * 0.62);
+      diffuseColor.a *= 1.0 - 0.38 * shallow * shallow;
+      float lap = bank - 0.09 - 0.05 * sin(worldTime * 0.9 + vFogPlace.x * 1.7 + vFogPlace.z * 2.1) - 0.04 * sin(vFogPlace.x * 5.3 - vFogPlace.z * 4.1);
+      foam = max(foam, 0.42 * smoothstep(0.07, 0.0, abs(lap)) * step(0.001, bank));
+      diffuseColor = vec4(mix(diffuseColor.rgb, vec3(0.72, 0.72, 0.6), foam * 0.8), min(1.0, diffuseColor.a + foam));`);
   };
   return material;
 }

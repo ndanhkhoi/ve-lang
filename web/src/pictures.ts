@@ -58,6 +58,14 @@ export function cropPicture(crop: CropId): BufferGeometry {
   return shape.build(normals);
 }
 
+/** One clump of rice for the big fields. */
+export function riceClump(high: number, cards: number): BufferGeometry {
+  const shape = new Shape();
+  const normals: Vector3[] = [];
+  stand(shape, normals, CROPS.lua, V(0, -0.02, 0), high, cards, 0.4, 1);
+  return shape.build(normals);
+}
+
 /** A tree across the water, `high` metres tall. */
 export function treePicture(tree: TreeId, high: number, cards = 2): BufferGeometry {
   const shape = new Shape();

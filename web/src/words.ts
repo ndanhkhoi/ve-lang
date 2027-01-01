@@ -1,7 +1,8 @@
 import {
-  type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn,
+  type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn,
 } from './farm-state';
 import type { SpotId } from './layout';
+import { TICKET_PRICE } from './river';
 
 /** Everything the game says. Southern Vietnamese, the way people talk in the Mekong Delta. */
 
@@ -10,7 +11,15 @@ export const ACTION_LABEL: Record<Action, string> = {
 };
 export const CURE_LABEL: Record<PestId, string> = { oc: 'Bắt ốc', ray: 'Xịt thuốc rầy', sau: 'Xịt thuốc sâu', chuot: 'Đặt bẫy' };
 export const SPOT_LABEL: Record<SpotId, string> = { home: 'Đi ngủ', ma: 'Nói chuyện', ba: 'Nói chuyện', ti: 'Nói chuyện', 'bac-ba': 'Buôn bán' };
-export const SPEAKER: Record<Person, string> = { ma: 'Má', ba: 'Ba', ti: 'Tí', 'bac-ba': 'Bác Ba' };
+export const SPEAKER: Record<Person, string> = { ma: 'Má', ba: 'Ba', ti: 'Tí', 'bac-ba': 'Bác Ba', 'co-sau': 'Cô Sáu' };
+/** What cô Sáu says while she sells her tickets. */
+export const CO_SAU = {
+  call: 'Cô Sáu đang rao vé số ngoài lộ',
+  label: `Mua vé số, ${TICKET_PRICE} đồng`,
+  sold: ['Cảm ơn con nghen. Chiều xổ, sáng mai dò coi có trúng hông.', 'Tờ này số đẹp lắm đó con. Chúc con hên.', 'Mua một tờ giúp cô là quý rồi.'],
+  enough: 'Mua vậy được rồi con, để dành tiền mua giống nữa.',
+  poor: 'Chưa có tiền thì thôi, bữa khác mua giúp cô cũng được.',
+};
 const low = (id: Parameters<typeof itemName>[0]) => itemName(id).toLowerCase();
 
 export function blockedText(reason: Blocked, held: Held, pest: PestId | null): string {
@@ -25,10 +34,10 @@ export function blockedText(reason: Blocked, held: Held, pest: PestId | null): s
   }[reason];
 }
 
-export const intro = (name: string): string[] => [
-  'Làm ở Sài Gòn riết, người cũng đuối.',
-  'Ba má có tuổi rồi mà ngày nào cũng còn ra vườn.',
-  `Vậy là ${name} gói đồ về quê. Từ nay vườn để con lo, ba má nghỉ ngơi cho khỏe.`,
+export const intro = (name: string, gender: Gender): { picture: string; words: string }[] => [
+  { picture: `sai-gon-${gender}`, words: 'Làm ở Sài Gòn riết, người cũng đuối.' },
+  { picture: 'ba-ma', words: 'Ba má có tuổi rồi mà ngày nào cũng còn ra vườn.' },
+  { picture: `ve-que-${gender}`, words: `Vậy là ${name} gói đồ về quê. Từ nay vườn để con lo, ba má nghỉ ngơi cho khỏe.` },
 ];
 
 /** The screen between two days: date, weather, and what the night did. */
@@ -77,10 +86,14 @@ const ASKING: [ask: (state: FarmState) => string, thanks: string][] = [
   [() => 'Có mối đặt bác năm phần ớt hiểm mà kiếm chưa ra. Con trồng được thì bác trả giá cao.', 'Ớt cay xé lưỡi, mối chịu lắm! Tiền đây, cà phê này uống cho tỉnh.'],
   [() => 'Sắp tới rằm rồi, má muốn cúng ba trái khóm vườn nhà mình. Con lo giùm má nghen.', 'Khóm vàng ươm, thơm nức nhà. Ông bà thấy chắc vui lắm. Má tự hào về con.'],
 ];
-export const questAsk = (state: FarmState) => `${ASKING[state.quest][0](state)} (${Math.min(state.owned(QUESTS[state.quest].want), QUESTS[state.quest].amount)}/${QUESTS[state.quest].amount})`;
-export const questThanks = (quest: number) => ASKING[quest][1];
+/** Tí calls a sister `chị Hai` and a brother `anh Hai`. */
+const kin = (state: FarmState, line: string) => (state.gender === 'nam' ? line.replaceAll('chị', 'anh').replaceAll('Chị', 'Anh') : line);
+export const questAsk = (state: FarmState) => `${kin(state, ASKING[state.quest][0](state))} (${Math.min(state.owned(QUESTS[state.quest].want), QUESTS[state.quest].amount)}/${QUESTS[state.quest].amount})`;
+export const questThanks = (state: FarmState, quest: number) => kin(state, ASKING[quest][1]);
 
-export const TI_IDLE = ['Chị Hai coi chừng chuột đồng nghen, nó khoái khoai với bắp lắm!', 'Mai mốt em lớn em cũng làm vườn giống chị Hai.', 'Sau mưa ốc bươu bò đầy, bắt đem bán cũng được tiền đó chị!'];
+const TI_IDLE = ['Chị Hai coi chừng chuột đồng nghen, nó khoái khoai với bắp lắm!', 'Mai mốt em lớn em cũng làm vườn giống chị Hai.', 'Sau mưa ốc bươu bò đầy, bắt đem bán cũng được tiền đó chị!'];
+
+export const tiIdle = (state: FarmState, turn: number) => kin(state, TI_IDLE[turn % TI_IDLE.length]);
 
 export const BAC_BA = {
   hello: 'Ghé coi đi con. Có gì chín thì bác mua, cần gì thì bác bán.',

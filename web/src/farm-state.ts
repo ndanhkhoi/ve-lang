@@ -123,11 +123,11 @@ export type Blocked = 'watered' | 'tired' | 'no-seed' | 'not-seed' | 'no-feed' |
 /** What the player holds ready: seeds for an empty plot, or something to put on a growing one. */
 export type Held = CropId | SupplyId;
 export type Plot = { tilled: boolean; crop: CropId | null; growth: number; watered: boolean; fed: FeedId | null; pest: PestId | null; pestNights: number };
-export type Person = 'ti' | 'ma' | 'ba' | 'bac-ba';
+export type Person = 'ti' | 'ma' | 'ba' | 'bac-ba' | 'co-sau';
 type Wanted = CropId | GoodId;
 
 /** What people ask for, one after another. */
-export const QUESTS: { from: Person; want: Wanted; amount: number; money: number; gift?: [GoodId, number] }[] = [
+export const QUESTS: { from: Exclude<Person, 'co-sau'>; want: Wanted; amount: number; money: number; gift?: [GoodId, number] }[] = [
   { from: 'ti', want: 'lua', amount: 3, money: 60 },
   { from: 'ma', want: 'dien_dien', amount: 2, money: 30, gift: ['banh_it', 2] },
   { from: 'ba', want: 'khoai', amount: 3, money: 70, gift: ['phan', 4] },
@@ -163,7 +163,7 @@ const [WAKE, LATEST] = [6 * 60 + 15, 22 * 60 + 30];
 /** Metres through water that cost one strength. */
 const WADE = 3.5;
 /** Nobody sells a neighbour more hope than this in a day. */
-const MOST_TICKETS = 3;
+export const MOST_TICKETS = 3;
 const EMPTY = { crop: null, growth: 0, watered: false, fed: null, pest: null, pestNights: 0 };
 const isFeed = (held: Held): held is FeedId => (FEEDS as readonly string[]).includes(held);
 

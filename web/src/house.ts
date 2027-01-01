@@ -1,4 +1,4 @@
-import { CanvasTexture, Color, DoubleSide, LatheGeometry, type Material, Matrix4, Mesh, MeshStandardMaterial, type Scene, SRGBColorSpace, Vector2, Vector3 } from 'three';
+import { CanvasTexture, Color, DoubleSide, type Material, Matrix4, Mesh, MeshStandardMaterial, type Scene, SRGBColorSpace, Vector3 } from 'three';
 import { groundHeight, HOUSE, KITCHEN, PORCH, PORCH_FLOOR, STEPS, TEA } from './layout';
 import { share } from './look';
 import type { Textures } from './materials';
@@ -64,7 +64,7 @@ function leafPicture(size: number): CanvasTexture {
 export function buildHouse(scene: Scene, textures: Textures, small: boolean): { shell: Mesh[] } {
   // Tints above white cancel the scan's own average colour, so the colours given below are what is seen.
   const wood = textures.surface('planks', 1.4, { vertexColors: true, color: new Color(12.5, 17.5, 24) });
-  const nipa = textures.surface('thatch', 1.1, { vertexColors: true, side: DoubleSide, color: new Color(1.15, 1.28, 1.6) });
+  const nipa = textures.surface('thatch', 1.1, { vertexColors: true, side: DoubleSide, color: new Color(1.55, 1.42, 1.3) });
   const fringe = new MeshStandardMaterial({ vertexColors: true, map: leafPicture(small ? 256 : 512), alphaTest: 0.45, side: DoubleSide, roughness: 0.95 });
   const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide });
   const glaze = new MeshStandardMaterial({ vertexColors: true, roughness: 0.32, side: DoubleSide });
@@ -332,10 +332,4 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   const hearth = new MeshStandardMaterial({ vertexColors: true, emissive: '#ff7a1e', emissiveIntensity: 1.2 });
   add(kitchen, wood); add(cover, nipa); add(goods, plain); add(shine, glaze); add(fires, hearth, false);
   return { shell };
-}
-
-/** Lu nước with a wooden lid. */
-export function jarShape(): LatheGeometry {
-  const outline = [[0, 0], [0.24, 0], [0.33, 0.1], [0.43, 0.34], [0.445, 0.52], [0.39, 0.72], [0.31, 0.83], [0.325, 0.87], [0.31, 0.9], [0.34, 0.905], [0.34, 0.945], [0.05, 0.95], [0.05, 0.99], [0, 0.99]];
-  return new LatheGeometry(outline.map(([x, y]) => new Vector2(x, y)), 30);
 }

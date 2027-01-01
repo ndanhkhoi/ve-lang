@@ -6,7 +6,7 @@ export class Contacts {
   private mesh: InstancedMesh;
   private fixed: number;
 
-  constructor(scene: Scene, things: (Point & { r: number })[], private movers: { position: Vector3 }[]) {
+  constructor(scene: Scene, things: (Point & { r: number })[], private people: Record<string, { root: { position: Vector3 } }>) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 64;
     const pen = canvas.getContext('2d')!;
@@ -16,9 +16,9 @@ export class Contacts {
     soft.addColorStop(1, 'rgb(0 0 0 / 0)');
     pen.fillStyle = soft;
     pen.fillRect(0, 0, 64, 64);
-    const material = new MeshBasicMaterial({ map: new CanvasTexture(canvas), color: '#150e07', transparent: true, depthWrite: false, opacity: 0.72, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const material = new MeshBasicMaterial({ map: new CanvasTexture(canvas), color: '#150e07', transparent: true, depthWrite: false, opacity: 0.86, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.fixed = things.length;
-    this.mesh = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material, things.length + movers.length);
+    this.mesh = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material, things.length + Object.keys(people).length);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
@@ -31,7 +31,7 @@ export class Contacts {
   }
 
   update(): void {
-    this.movers.forEach((m, i) => this.put(this.fixed + i, m.position, 0.85));
+    Object.values(this.people).forEach(({ root }, i) => this.put(this.fixed + i, root.position, 0.8));
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
