@@ -127,6 +127,7 @@ export class Sky {
     this.weather = weather;
     // A day that begins with rain has been wet since the night.
     if (isWet(weather)) nature.wet.value = Math.max(nature.wet.value, 0.8);
+    else nature.wet.value *= 0.15;
     this.rain.visible = isWet(weather);
     this.nextFlash = 4;
     this.light();

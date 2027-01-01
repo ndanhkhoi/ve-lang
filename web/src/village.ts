@@ -1,7 +1,7 @@
 import {
   BufferGeometry, Color, DoubleSide, type Material, Matrix4, Mesh, MeshStandardMaterial, PointLight, type Scene, Vector2, Vector3,
 } from 'three';
-import { FENCES, groundHeight, HOUSE, LANE, LOG_BRIDGE, logHeight, NEIGHBOURS, type Point, POLES, PORCH, PORCH_FLOOR } from './layout';
+import { FENCES, groundHeight, HOUSE, LANE, LOG_BRIDGE, logHeight, NEIGHBOURS, POLES, PORCH, PORCH_FLOOR } from './layout';
 import { share } from './look';
 import type { Textures } from './materials';
 import { random, Shape } from './shapes';
@@ -246,10 +246,3 @@ function concrete(textures: Textures): MeshStandardMaterial {
   };
   return material;
 }
-
-/** Spots for the hibiscus hedge that lines the lane, with a gap at every gate. */
-export const hedge = (): Point[] => {
-  const gates = [0, -22, 23.6, -4.6];
-  return Array.from({ length: 72 }, (_, i) => ({ x: -29 + i * 0.82, z: 19.9 })).concat(Array.from({ length: 22 }, (_, i) => ({ x: -9.2 + i * 0.86, z: 16.45 })))
-    .filter((p) => gates.every((g) => Math.abs(p.x - g) > 1.7));
-};

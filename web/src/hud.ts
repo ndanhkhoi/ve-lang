@@ -71,6 +71,8 @@ export class Hud {
     const h = Math.floor(hour);
     const text = `${h}:${String(Math.floor((hour - h) * 6) * 10).padStart(2, '0')}`;
     if ($('#hour').textContent !== text) $('#hour').textContent = text;
+    // After dark there is no sun to show, only tomorrow's weather.
+    $('#weather').hidden = hour > 18.6 || hour < 5.4;
   }
 
   /** Nước lớn, nước ròng or nước đứng. */
@@ -151,7 +153,7 @@ export class Hud {
     box.replaceChildren(...(image ? [picture(image)] : []), text);
     box.classList.add('on');
     clearTimeout(this.noticeTimer);
-    this.noticeTimer = window.setTimeout(() => box.classList.remove('on'), 2400);
+    this.noticeTimer = window.setTimeout(() => box.classList.remove('on'), 2000);
   }
 
   stick(at: { x: number; y: number; dx: number; dy: number } | null): void {

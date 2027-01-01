@@ -6,7 +6,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
 import {
-  ALTARS, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TEA, TRAPS, water, WATER_LEVEL,
+  ALTARS, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TEA, TRAPS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
@@ -19,7 +19,7 @@ import { Passing } from './passing';
 import { cropPicture, type TreeId, treePicture } from './pictures';
 import { random, Shape } from './shapes';
 import { ring, touch } from './touch';
-import { hedge, Village } from './village';
+import { Village } from './village';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -187,9 +187,9 @@ export class World {
     const edge = new Shape();
     for (let i = 0; i < 4; i++) {
       const turn = new Matrix4().makeRotationY((i * Math.PI) / 2);
-      for (const side of [-1, 1]) edge.block(V(0.42, 0.012, 0.045), new Matrix4().makeTranslation(side * 0.58, 0, 0.77).premultiply(turn));
+      for (const side of [-1, 1]) edge.block(V(0.26, 0.01, 0.03), new Matrix4().makeTranslation(side * 0.66, 0, 0.775).premultiply(turn));
     }
-    const mesh = new Mesh(edge.build(), new MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.9 }));
+    const mesh = new Mesh(edge.build(), new MeshBasicMaterial({ color: '#ffdf95', transparent: true, opacity: 0.8 }));
     mesh.visible = false;
     this.scene.add(mesh);
     return mesh;
@@ -447,7 +447,7 @@ export class World {
     ]);
     grove('banana', 3.9, [...bank(70, 1.5, 7, [0.85, 1.3]), ...behind(36, 27.4, 31, [0.85, 1.3])]);
     this.scatter(bananaPlant(6), lowLeaf, [
-      { x: -27.3, z: 20.9, scale: 1.1 }, { x: -11.2, z: 25.6, scale: 1.2 }, { x: 13.4, z: 25.9, scale: 1.15 }, { x: 28.2, z: 22, scale: 1.1 }, { x: 28, z: 14, scale: 1.2 }, { x: 18.9, z: 5, scale: 1 }, { x: 9, z: 6.3, scale: 0.95 }, { x: 8.9, z: 8, scale: 0.85 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
+      { x: -27.3, z: 20.9, scale: 1.1 }, { x: -11.2, z: 25.6, scale: 1.2 }, { x: 13.4, z: 25.9, scale: 1.15 }, { x: 28.2, z: 22, scale: 1.1 }, { x: 28, z: 14, scale: 1.2 }, { x: 18.9, z: 5, scale: 1 }, { x: 9.1, z: 3.1, scale: 0.95 }, { x: 1.9, z: 4, scale: 0.9 }, { x: 6.8, z: 4.1, scale: 0.85 },
     ]);
     grove('coconut', 8.2, [...bank(80, 2, 20, [0.85, 1.35]), ...behind(38, 28, 40, [0.85, 1.3])]);
     grove('areca', 8, [...bank(36, 2, 12, [0.8, 1.15]), ...behind(18, 28, 34, [0.8, 1.15])]);
@@ -467,10 +467,10 @@ export class World {
     this.scatter(bush(3), cards, [
       ...bank(170, 1.5, 16, [0.9, 1.9]),
       ...behind(60, 27.6, 36, [0.8, 1.6]), ...line(90, (t) => horizon(t, 5), [1.8, 3]), ...line(60, (t) => across(t, 6), [1.3, 2.4]), ...line(70, (t) => south(t, 6), [1, 1.9]),
-      ...hedge().map((p) => ({ ...p, scale: r(0.42, 0.55) })),
+      ...HEDGE.map((p) => ({ ...p, scale: r(0.42, 0.55) })),
     ]);
-    this.brush.push(...hedge());
-    this.scatter(hibiscus(4), flower, hedge().map((p) => ({ ...p, scale: 1 })), false);
+    this.brush.push(...HEDGE);
+    this.scatter(hibiscus(4), flower, HEDGE.map((p) => ({ ...p, scale: 1 })), false);
 
     const floating: Spot[] = [];
     for (let tries = 0; tries < 6000 && floating.length < few(170); tries++) {

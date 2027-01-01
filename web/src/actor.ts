@@ -1,4 +1,4 @@
-import { Vector3, AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2 } from 'three';
+import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Vector2 } from 'three';
 import { share } from './look';
 import { clearView } from './materials';
 import { FarmPoser, type Job } from './farm-moves';
@@ -132,17 +132,16 @@ export class Actor {
     } else wet.y = Math.max(0, wet.y - delta / 60);
     wet.x = this.root.position.y + this.wetTo;
   }
-  /** Puts something on the head of somebody this tall; it follows every nod from then on. Before the first movement, while the model still stands as it was made. */
-  wear(thing: Object3D, height: number): void {
-    const head = this.root.getObjectByName('mixamorigHead') ?? this.root.getObjectByName('mixamorig:Head');
-    if (!head) return;
-    this.root.updateMatrixWorld(true);
-    const middle = head.getWorldPosition(new Vector3());
-    thing.position.set(middle.x, this.root.position.y + height - 0.135, middle.z + 0.015);
-    thing.rotation.x = -0.1;
+  /**
+   * Gives this person something to wear or carry that follows one bone from then on. `thing` is placed as it should be
+   * on somebody standing at the origin. Before the first movement, while the model still stands as it was made.
+   */
+  carry(thing: Object3D, bone: string): void {
+    const part = this.root.getObjectByName(`mixamorig${bone}`) ?? this.root.getObjectByName(`mixamorig:${bone}`);
+    if (!part) return;
     this.root.add(thing);
     this.root.updateMatrixWorld(true);
-    head.attach(thing);
+    part.attach(thing);
   }
 
   /** True while drops still fall from wet clothes. */

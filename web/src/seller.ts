@@ -1,3 +1,4 @@
+import { BoxGeometry, Group, type LoadingManager, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TextureLoader, TorusGeometry } from 'three';
 import { Actor } from './actor';
 import { floorHeight, type Point } from './layout';
 import { ticketsSoldOn } from './river';
@@ -52,4 +53,36 @@ export class Seller {
     position.y = floorHeight(position);
     actor.update(delta);
   }
+}
+
+/** The flat wooden tray she carries in front of her on a strap, with fans of lottery tickets laid out on it. */
+export function ticketTray(manager: LoadingManager): Group {
+  const tray = new Group();
+  const wood = new MeshStandardMaterial({ color: '#8a5a30', roughness: 0.8 });
+  const put = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const board = new Mesh(new BoxGeometry(w, h, d), wood);
+    board.position.set(x, y, z);
+    board.castShadow = true;
+    tray.add(board);
+  };
+  put(0.38, 0.012, 0.25, 0, 0, 0);
+  for (const z of [-0.12, 0.12]) put(0.38, 0.035, 0.012, 0, 0.015, z);
+  for (const x of [-0.185, 0.185]) put(0.012, 0.035, 0.25, x, 0.015, 0);
+  const print = new TextureLoader(manager).load('items/ve_so.webp');
+  print.colorSpace = SRGBColorSpace;
+  const paper = new MeshStandardMaterial({ map: print, alphaTest: 0.5, roughness: 0.7 });
+  for (const [x, turn] of [[-0.09, 0.15], [0.09, -0.12]]) {
+    const fan = new Mesh(new PlaneGeometry(0.19, 0.19).rotateX(-Math.PI / 2), paper);
+    fan.position.set(x, 0.012 + Math.abs(turn) * 0.02, 0);
+    fan.rotation.y = turn;
+    tray.add(fan);
+  }
+  const strap = new Mesh(new TorusGeometry(0.21, 0.008, 5, 24, Math.PI), new MeshStandardMaterial({ color: '#4a3a2c', roughness: 1 }));
+  strap.position.set(0, 0.02, -0.07);
+  strap.rotation.x = -0.35;
+  strap.scale.y = 1.9;
+  tray.add(strap);
+  tray.position.set(0, 0.98, 0.24);
+  tray.rotation.x = 0.12;
+  return tray;
 }

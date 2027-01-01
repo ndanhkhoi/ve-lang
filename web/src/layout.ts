@@ -86,6 +86,9 @@ export const MARKET_BOATS: (Point & { turn: number; file: 'ghe-cho' | 'ghe-khom'
 export const HAYSTACK: Point = { x: -14.6, z: 22.6 };
 export const COOP: Point = { x: 16.4, z: 22.4 };
 export const POLES: Point[] = [-67.5, -54, -40.5, -27, -13.5, 0, 13.5, 27, 40.5, 54, 67.5].map((x) => ({ x, z: 19.3 }));
+/** The hibiscus hedge that lines the lane, with a gap at every gate. Its stems hold people back; only the outer twigs give way. */
+export const HEDGE: Point[] = Array.from({ length: 72 }, (_, i) => ({ x: -29 + i * 0.82, z: 19.9 })).concat(Array.from({ length: 22 }, (_, i) => ({ x: -9.2 + i * 0.86, z: 16.45 })))
+  .filter((p) => [0, -22, 23.6, -4.6].every((gate) => Math.abs(p.x - gate) > 1.7));
 /** Trunks of the fruit garden between the houses. */
 export const ORCHARD: Point[] = [{ x: -8.5, z: 22.5 }, { x: -4, z: 24.5 }, { x: 1.2, z: 22.6 }, { x: 5.6, z: 24.6 }, { x: 10.2, z: 22.4 }, { x: 20, z: 12 }, { x: 25.5, z: 10.5 }, { x: 22, z: 6 }, { x: 27, z: 5 }];
 export const DOCK = box(-12.4, -8.8, 8.2, 9.8);
@@ -118,7 +121,7 @@ export const JARS: Point[] = [{ x: 1.02, z: 7.35 }, { x: 1.02, z: 8.06 }, { x: 1
 const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
   ...JARS.map((p) => ({ ...p, r: 0.4 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
-  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 },
+  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.5 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 },
   ...(['ma', 'ba', 'ti', 'bac-ba'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
 ];
 
@@ -186,7 +189,7 @@ export const PADDY_LEVEL = -0.1;
 export function groundHeight(p: Point): number {
   const bumps = 0.025 * Math.sin(p.x * 2.3) * Math.cos(p.z * 1.9);
   if (p.x > FIELDS.x0) return bumps * 0.5 + 0.06 - 0.3 * smoothstep(-0.25, 0.2, paddy(p));
-  return bumps - 1.15 * smoothstep(-0.35, 0.8, shore(p));
+  return bumps - 1.15 * smoothstep(-0.5, 1, shore(p));
 }
 
 const onBridge = (p: Point, margin = 0) =>

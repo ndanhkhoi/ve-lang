@@ -25,7 +25,7 @@ import { appetite, bite, springOn, TIDE_NAME, tideAt, tideName } from './river';
 import { ring, touch, walkThrough } from './touch';
 import { DECOR, type Friend, marketOpen, PAGES } from './hamlet';
 import { Mirror } from './mirror';
-import { Seller } from './seller';
+import { Seller, ticketTray } from './seller';
 import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
@@ -854,8 +854,13 @@ async function boot(): Promise<void> {
       thinNear(node.material);
       node.material.defines = { ...node.material.defines, PERSON: '' };
     });
-    nu.wear(hat.scene, 1.6);
-    nam.wear(hat.scene.clone(), 1.7);
+    for (const [lead, height] of [[nu, 1.6], [nam, 1.7]] as const) {
+      const worn = hat.scene.clone();
+      worn.position.set(0, height - 0.135, 0.02);
+      worn.rotation.x = -0.1;
+      lead.carry(worn, 'Head');
+    }
+    coSau.carry(ticketTray(manager), 'Spine1');
     const playing = (game = new Game(renderer, scene, sun, fill, sky, light, models, world, { nu, nam }, { player: nu, ma, ba, ti, 'bac-ba': bacBa, 'co-sau': coSau }, (on, muted) => (hud = new Hud(on, muted))));
     if (import.meta.env.DEV) Object.assign(window, { game: playing });
     renderer.setAnimationLoop((now) => playing.frame(now));

@@ -163,7 +163,7 @@ export class FarmPoser {
   apply(action: Job, t: number, tool: Object3D | null): void {
     const { bones, root } = this;
     const pose = POSES[action](t);
-    const weight = smoothstep(0, 0.14, t) * (1 - smoothstep(0.84, 1, t));
+    const weight = smoothstep(0, 0.2, t) * (1 - smoothstep(0.72, 1, t));
     const before = BONES.map((name) => bones[name].quaternion.clone());
     const hips = bones.Hips.position.clone();
     root.updateWorldMatrix(true, true);
@@ -187,7 +187,9 @@ export class FarmPoser {
     BONES.forEach((name, i) => bones[name].quaternion.copy(before[i].slerp(bones[name].quaternion.clone(), weight)));
     bones.Hips.position.lerp(hips, 1 - weight);
     if (!tool) return;
-    tool.visible = weight > 0.5;
+    // Taken up and put away with the movement, not switched on and off.
+    tool.visible = weight > 0.12;
+    tool.scale.setScalar(smoothstep(0.1, 0.55, weight));
     if (!pose.tool) return;
     tool.position.copy(pose.tool.at);
     tool.rotation.set(-pose.tool.pitch, pose.tool.turn ?? 0, 0, 'YXZ');
