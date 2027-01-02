@@ -62,7 +62,7 @@ kbd { font: inherit; }
 /* The sign steps back a little once it has been read; the time under a talk or a board does not count. */
 @keyframes settle { to { opacity: .85; } }
 #hud.covered #hint { animation: none; }
-#hint { animation: settle 1.2s 9s forwards; position: absolute; top: 8px; left: 272px; right: 148px; margin: 0 auto; width: fit-content; text-wrap: balance; max-width: 430px; min-height: 44px; padding: 13px 30px 7px; display: grid; place-items: center; text-align: center; line-height: 1.25; font-weight: 700; text-shadow: 0 1px 2px rgb(20 10 2 / .95); border: 0 solid transparent; border-image: url('/ui/plate.webp') 40 112 24 112 fill / 13px 36px 8px stretch; }
+#hint { animation: settle 1.2s 9s forwards; position: absolute; top: 8px; left: 272px; right: 148px; margin: 0 auto; width: fit-content; text-wrap: balance; max-width: 430px; min-height: 44px; padding: 17px 30px 8px; display: grid; place-items: center; text-align: center; line-height: 1.25; font-weight: 700; text-shadow: 0 1px 2px rgb(20 10 2 / .95); border: 0 solid transparent; border-image: url('/ui/plate.webp') 40 112 24 112 fill / 13px 36px 8px stretch; }
 
 #corner { position: absolute; top: 8px; right: 12px; display: flex; gap: 20px; }
 #corner button { position: relative; width: 52px; height: 52px; padding: 7px; background: url('/ui/slot.webp') center / 100% 100%; color: var(--ink); }
