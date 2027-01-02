@@ -10,7 +10,7 @@ import { Actor } from './actor';
 import { Angler, type Strike } from './angler';
 import { Animals } from './animals';
 import { carries, fetchArt } from './art';
-import { blocked, enterFullscreen, feelNative, guardViewport, scaleInterface } from './device';
+import { blocked, enterFullscreen, feelNative, followScreen, guardViewport, scaleInterface, view } from './device';
 import { type Person, type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isWet, itemName, QUESTS } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
@@ -179,9 +179,8 @@ class Game {
     people.ba.seat = 0.4;
     this.contacts = new Contacts(scene, CONTACTS, people);
     this.become('nu');
-    addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { this.last = 0; this.sound.sleep(document.hidden); this.input.release(); });
-    this.resize();
+    followScreen(() => this.resize());
     this.world.refresh(this.state);
     this.aim(1);
   }
@@ -703,8 +702,8 @@ class Game {
   }
 
   private resize(): void {
-    this.renderer.setSize(innerWidth, innerHeight, false);
-    this.camera.aspect = innerWidth / innerHeight;
+    this.renderer.setSize(view.width, view.height, false);
+    this.camera.aspect = view.width / view.height;
     this.camera.updateProjectionMatrix();
   }
 

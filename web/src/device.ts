@@ -6,33 +6,66 @@ const DESIGN = { width: 844, height: 420 };
 const MAX_SCALE = 2;
 const SMALLEST_WINDOW = { width: 640, height: 360 };
 
+/**
+ * The size of the screen as it is laid out. An iPhone that is turned announces the change while it still gives the old numbers,
+ * and says nothing when the new ones arrive; so the page is measured again and again instead of trusting the announcement.
+ */
+export const view = { width: innerWidth, height: innerHeight };
+const followers: (() => void)[] = [];
+let whole: HTMLElement | null = null;
+let safe: HTMLElement;
+let seen = '';
+function measure(): void {
+  const room = safe.getBoundingClientRect();
+  const [width, height] = [whole!.offsetWidth, whole!.offsetHeight];
+  const now = [width, height, room.left, room.top, room.width, room.height].join();
+  if (now === seen || !width || !height) return;
+  seen = now;
+  Object.assign(view, { width, height });
+  // Turning a phone can leave the page scrolled by the height of a bar that is no longer there.
+  scrollTo(0, 0);
+  for (const follow of followers) follow();
+}
+/** Calls back now, and whenever the screen has really changed. */
+export function followScreen(follow: () => void): void {
+  if (!whole) {
+    whole = document.createElement('div');
+    whole.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1';
+    safe = document.createElement('div');
+    safe.style.cssText = 'position:absolute;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    whole.append(safe);
+    document.body.append(whole);
+    for (const type of ['resize', 'orientationchange', 'pageshow', 'focus']) addEventListener(type, measure);
+    document.addEventListener('visibilitychange', measure);
+    visualViewport?.addEventListener('resize', measure);
+    setInterval(measure, 250);
+    measure();
+  }
+  followers.push(follow);
+  follow();
+}
+
 export type Blocked = 'rotate' | 'resize' | null;
 export function blocked(): Blocked {
-  if (touch()) return innerHeight > innerWidth ? 'rotate' : null;
-  return innerWidth < SMALLEST_WINDOW.width || innerHeight < SMALLEST_WINDOW.height ? 'resize' : null;
+  if (touch()) return view.height > view.width ? 'rotate' : null;
+  return view.width < SMALLEST_WINDOW.width || view.height < SMALLEST_WINDOW.height ? 'resize' : null;
 }
 
 /** Shows the "turn your phone" or "window too small" sheet, and tells the game when it has to wait. */
 export function guardViewport(onBlocked: () => void): void {
   let last: Blocked = null;
-  const check = () => {
+  followScreen(() => {
     const now = blocked();
     document.body.dataset.blocked = now ?? '';
     if (now && now !== last) onBlocked();
     last = now;
-  };
-  addEventListener('resize', check);
-  addEventListener('orientationchange', check);
-  check();
+  });
 }
 
 /** Scales the interface as one piece inside the safe area; the 3D view always fills the whole screen. */
 export function scaleInterface(): void {
   const ui = document.querySelector<HTMLElement>('#ui')!;
-  const safe = document.createElement('div');
-  safe.style.cssText = 'position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);visibility:hidden;pointer-events:none';
-  document.body.append(safe);
-  const apply = () => {
+  followScreen(() => {
     const room = safe.getBoundingClientRect();
     if (!room.width || !room.height) return;
     const scale = Math.min(MAX_SCALE, room.width / DESIGN.width, room.height / DESIGN.height);
@@ -40,11 +73,7 @@ export function scaleInterface(): void {
       left: `${room.left}px`, top: `${room.top}px`, width: `${room.width / scale}px`, height: `${room.height / scale}px`, transform: `scale(${scale})`,
     });
     ui.dataset.scale = String(scale);
-  };
-  new ResizeObserver(apply).observe(safe);
-  addEventListener('resize', apply);
-  visualViewport?.addEventListener('resize', apply);
-  apply();
+  });
 }
 
 export function feelNative(): void {

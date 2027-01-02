@@ -1,3 +1,4 @@
+import { view } from './device';
 /** Keyboard, mouse and touch, turned into "walk this way", "look around" and single commands. */
 export class Input {
   /** -1..1 on each axis; y is away from the camera. */
@@ -31,7 +32,7 @@ export class Input {
       if (!this.enabled) return;
       canvas.setPointerCapture(event.pointerId);
       const at = { id: event.pointerId, x: event.clientX, y: event.clientY };
-      if (event.pointerType !== 'mouse' && !this.stick && event.clientX < innerWidth * 0.5) {
+      if (event.pointerType !== 'mouse' && !this.stick && event.clientX < view.width * 0.5) {
         this.stick = at;
         on.stick({ ...at, dx: 0, dy: 0 });
       } else this.look ??= at;
