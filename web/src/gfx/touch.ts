@@ -96,8 +96,8 @@ float foamAt(vec2 p) {
   float foam = (1.0 - smoothstep(0.0, 0.16, abs(rim - 0.24))) * body.z * (0.2 + 0.8 * body.w) * (0.35 + 0.65 * flecks);
   for (int i = 0; i < 10; i++) {
     float age = worldTime - rings[i].z;
-    if (age > 1.6 || rings[i].w < 0.45) continue;
-    foam = max(foam, (1.0 - smoothstep(0.0, 0.07, abs(length(p - rings[i].xy) - age * 0.85))) * (1.0 - age / 1.6) * min(rings[i].w, 1.0) * 0.5 * flecks);
+    if (age > 1.6 || rings[i].w < 0.95) continue;
+    foam = max(foam, (1.0 - smoothstep(0.0, 0.11, abs(length(p - rings[i].xy) - age * 0.85))) * (1.0 - age / 1.6) * 0.32 * (0.5 + 0.5 * sin(p.x * 6.0 + 2.0 * sin(p.y * 4.3)) * sin(p.y * 5.1)));
   }
   return foam;
 }
