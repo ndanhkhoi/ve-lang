@@ -72,6 +72,9 @@ export function scaleInterface(): void {
     Object.assign(ui.style, {
       left: `${room.left}px`, top: `${room.top}px`, width: `${room.width / scale}px`, height: `${room.height / scale}px`, transform: `scale(${scale})`,
     });
+    // How far the screen goes on beyond the safe area, for pictures that have to reach its very edge.
+    const beyond = { left: room.left, top: room.top, right: view.width - room.right, bottom: view.height - room.bottom };
+    for (const [side, gap] of Object.entries(beyond)) ui.style.setProperty(`--beyond-${side}`, `${-Math.ceil(gap / scale) - 1}px`);
     ui.dataset.scale = String(scale);
   });
 }
