@@ -432,6 +432,7 @@ export class FarmState {
     if (action === 'harvest') {
       for (const i of this.reach(index, this.tools.sickle, (i) => this.isRipe(i))) this.gather(this.plots[i], gained);
     }
+    this.rainIn();
     return gained;
   }
 
@@ -445,8 +446,12 @@ export class FarmState {
     const { crop } = plot;
     this.energy -= 1;
     Object.assign(plot, EMPTY);
+    this.rainIn();
     return crop;
   }
+
+  /** While it rains all dug earth is wet, whatever has just been sown, picked or taken out. */
+  rainIn(): void { if (isWet(this.weather)) for (const plot of this.plots) if (plot.tilled) plot.watered = true; }
 
   private gather(plot: Plot, gained: Partial<Record<CropId, number>>): void {
     const crop = plot.crop!;
@@ -488,7 +493,8 @@ export class FarmState {
     this.gathered = [];
     this.greeted = [];
     const wet = isWet(this.weather);
-    for (const plot of this.plots) plot.watered = wet && plot.crop !== null;
+    for (const plot of this.plots) plot.watered = false;
+    this.rainIn();
     this.favours();
     return { eaten, pests: this.newPests(wet), won, season };
   }

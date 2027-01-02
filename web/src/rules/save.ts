@@ -83,5 +83,6 @@ export function parseFarm(text: string): FarmState | null {
   if (data.gender === 'nam') state.gender = 'nam';
   if (data.traps) state.traps = data.traps.map((trap: Trap) => trap && { kind: trap.kind, day: trap.day });
   state.plots = data.plots.map(({ tilled, crop, growth, watered, fed, pest, pestNights }: Plot) => ({ tilled, crop, growth, watered, fed, pest, pestNights }));
+  state.rainIn();
   return state;
 }

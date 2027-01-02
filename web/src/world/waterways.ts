@@ -4,7 +4,7 @@ import { canStand, DOCK, FOREST, GOODS_BOAT, inside, ISLETS, LOG_BRIDGE, MARKET_
 /** Where boats go: the arms round the garden, the canal, the big river and the flooded forest. */
 
 /** The player's own boat, tied to the garden bank upstream of bác Ba's, whose long hull closes the arm. `turn` is the way its bow points. */
-export const BERTH = { x: -10.9, z: 2.1, turn: Math.PI };
+export const BERTH = { x: -12, z: 7, turn: -Math.PI / 2 };
 
 /** Chợ nổi: goods boats riding at anchor in the middle of the big river. */
 export const FLOAT_BOATS: (Point & { turn: number; file: string })[] = [

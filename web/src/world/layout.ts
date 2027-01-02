@@ -100,7 +100,7 @@ export const SELLERS: (Point & { file: string; turn: number; y?: number })[] = [
   { file: 'v-chi', x: STALLS[0].x + 0.1, z: STALLS[0].z + 0.1, turn: Math.PI, y: 0.02 }, { file: 'v-anh', x: -45.6, z: 16.5, turn: 0.2 },
 ];
 export const MARKET_BOATS: (Point & { turn: number; file: 'ghe-cho' | 'ghe-khom' | 'xuong-hu-tieu' })[] = [
-  { x: -40.5, z: 12.9, turn: 1.62, file: 'ghe-cho' }, { x: -48.6, z: 13.1, turn: 1.63, file: 'ghe-khom' }, { x: -54.8, z: 13.6, turn: 1.2, file: 'xuong-hu-tieu' }, { x: -46, z: 7.2, turn: -1.4, file: 'ghe-cho' }, { x: -58.5, z: 9.4, turn: 1.97, file: 'ghe-khom' },
+  { x: -48.6, z: 13.1, turn: 1.63, file: 'ghe-khom' }, { x: -54.8, z: 13.6, turn: 1.2, file: 'xuong-hu-tieu' }, { x: -46, z: 7.2, turn: -1.4, file: 'ghe-cho' }, { x: -58.5, z: 9.4, turn: 1.97, file: 'ghe-khom' },
 ];
 /** Straw for the hens to lay in, and the two crocks by the kitchen. */
 export const NEST: Point = { x: -7.3, z: 10.9 };
@@ -124,8 +124,8 @@ export const TRELLIS: Point = { x: -3.3, z: 4.7 };
 /** Trunks of the fruit garden between the houses. */
 export const ORCHARD: Point[] = [{ x: -8.5, z: 22.5 }, { x: -15.6, z: 24.4 }, { x: 15.2, z: 24.2 }, { x: 7.4, z: 24.9 }, { x: 10.2, z: 22.4 }, { x: 20, z: 12 }, { x: 25.5, z: 10.5 }, { x: 22, z: 6 }, { x: 27, z: 5 }];
 export const DOCK = box(-14.2, -8.8, 8.2, 9.8);
-/** Bác Ba's goods boat lies along the landing, its painted bow against the bank. */
-export const GOODS_BOAT = { x: -12.9, z: 6.72, turn: Math.PI / 2 };
+/** Bác Ba's goods boat lies at the market, on the big river, the nearest one to our house. */
+export const GOODS_BOAT = { x: -40.5, z: 12.9, turn: 1.62 };
 export const START: Point = { x: -0.6, z: 11.6 };
 
 export const SPOTS = {
@@ -133,8 +133,8 @@ export const SPOTS = {
   ma: { x: 2.95, z: 9.34 },
   ba: { x: 6.95, z: 9.8 },
   ti: { x: -2.6, z: 7 },
-  // On the landing, where his customers stand; he himself is aboard.
-  'bac-ba': { x: -13.1, z: 8.55 },
+  // On the bank, where his customers stand; he himself is aboard.
+  'bac-ba': { x: -40.4, z: 15.3 },
 } satisfies Record<string, Point>;
 export type SpotId = keyof typeof SPOTS;
 
@@ -158,7 +158,7 @@ const ROUND: (Point & { r: number })[] = [
   ...JARS.map((p) => ({ ...p, r: 0.4 })), ...CROCK_PLACES.map((p) => ({ ...p, r: 0.28 })), { ...NEST, r: 0.34 }, ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
   ...[-1.25, 1.25].map((d) => ({ x: CLOTHES.x, z: CLOTHES.z + d, r: 0.25 })), { ...CLOTHES, r: 0.45 }, ...[[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]].map(([dx, dz]) => ({ x: TRELLIS.x + dx, z: TRELLIS.z + dz, r: 0.22 })),
   ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.95 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.3 })), { ...BASINS, r: 0.8 }, ...BICYCLES.flatMap((p) => [-0.5, 0.4].map((d) => ({ x: p.x + d * Math.cos(p.turn), z: p.z - d * Math.sin(p.turn), r: 0.42 }))), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-2.3, 0, 2.3].flatMap((dx) => [-1.45, 1.45].map((dz) => ({ x: CAFE.x + dx, z: CAFE.z + dz, r: 0.2 }))), ...[0.75, 1.25, 1.75].map((dx) => ({ x: CAFE.x + dx, z: CAFE.z + 0.35, r: 0.5 })), { x: CAFE.x + 1.2, z: CAFE.z - 2, r: 0.5 }, ...[-1.3, -0.45, 0.45, 1.3].map((dx) => ({ x: SLIP.x + dx, z: SLIP.z, r: 0.62 })), ...[-0.5, 0, 0.5, 1.1].map((dx) => ({ x: CAKES.x + dx, z: CAKES.z, r: 0.45 })), ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
-  ...(['ma', 'ba', 'ti'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })), { x: -9.5, z: GOODS_BOAT.z, r: 0.9 },
+  ...(['ma', 'ba', 'ti'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
 ];
 
 /** Good places to sit with a rod, and which way the water lies. */
@@ -213,7 +213,6 @@ export function shore(p: Point): number {
 }
 
 /** On the planks beside bác Ba's boat. */
-export const onDock = (p: Point) => inside(DOCK, p, -0.1);
 
 /** In the rice fields: how far inside a flooded square, in metres; negative on the walls between them and outside. */
 export function paddy(p: Point): number {

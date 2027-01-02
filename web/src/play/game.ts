@@ -34,6 +34,7 @@ import { loadGame, type People, Session } from './session';
 import type { Stage } from './stage';
 import { findTarget, placeOfGoal, showTarget, type Target } from './targets';
 import { Visits } from './visits';
+import { onMap, type Place as MapStop, PLACES } from './places';
 import { Walker } from './walker';
 
 /** What the stage hands to the game: see stage.ts. */
@@ -77,13 +78,13 @@ export class Game {
     const { people } = cast;
     const sound = new Sound(store.isOn(KEY.muted), store.get(KEY.music) !== '0');
     const hud = new Hud({
-      act: () => this.act(), uproot: () => this.uproot(), choose: (id) => this.s.choose(id), menu: () => this.openMenu(), bag: () => this.openBag(),
+      act: () => this.act(), uproot: () => this.uproot(), choose: (id) => this.s.choose(id), menu: () => this.openMenu(), bag: () => this.openBag(), map: () => this.openMap(),
       eat: (id) => this.eat(id), turn: () => sound.page(), claim: (page) => this.claim(page),
     });
     const input = new Input(renderer.domElement, {
       act: () => this.act(),
       pick: (i) => { const id = hud.barItems(this.s.state, this.s.held)[i]; if (id) this.s.choose(id); },
-      bag: () => (hud.busy ? hud.close() : this.openBag()), close: () => (hud.busy ? hud.close() : this.openMenu()),
+      bag: () => (hud.busy ? hud.close() : this.openBag()), map: () => (hud.busy ? hud.close() : this.openMap()), close: () => (hud.busy ? hud.close() : this.openMenu()),
       look: (dx, dy) => this.rig.look(dx, dy), zoom: (amount) => this.rig.zoom(amount), stick: (at) => hud.stick(at),
     });
     this.sky = new Sky(scene, sun, stage.fill, stage.clouds, (delay) => sound.thunder(delay));
@@ -193,6 +194,27 @@ export class Game {
     this.s.hud.bag(this.s.state);
   }
 
+  private openMap(): void {
+    const { s } = this;
+    if (!s.open) return;
+    this.pause();
+    s.sound.page();
+    s.hud.map(s.state, PLACES, onMap(this.rower.aboard ? this.rower.boat : s.at), (id) => this.runTo(PLACES.find((place) => place.id === id)!));
+  }
+
+  /** Runs there by itself, over the bridges, until it arrives or the player takes the stick. */
+  private runTo({ name, to, look }: MapStop): void {
+    const { s } = this;
+    s.hud.close();
+    s.sound.tap();
+    const way = findWay(s.at, to).slice(1);
+    if (!way.length) return;
+    if (this.gathering.angler.busy) this.gathering.angler.stop();
+    s.people.player.work(null);
+    s.route = { to, look, way };
+    s.hud.notice(`Chạy tới ${name[0].toLowerCase()}${name.slice(1)}. Kéo cần là dừng`);
+  }
+
   private openMenu(): void {
     const { s, quality } = this;
     if (!s.open) return;
@@ -233,6 +255,7 @@ export class Game {
   private act(): void {
     const { s, target } = this;
     if (s.hud.busy) return s.hud.advance();
+    s.route = null;
     if (this.gathering.angler.busy) return this.gathering.angler.lift();
     if (!s.playing || this.working || s.picking > 0 || !target) return;
     switch (target.kind) {
@@ -414,6 +437,8 @@ export class Game {
     }
     if (this.rower.aboard) this.rower.update(delta, this.rig.heading);
     else this.walker.update(delta, this.rig.heading, fieldWork.busy, angler);
+    // Nobody is turning the view while the player runs by themselves, so it comes round behind them.
+    if (s.route) this.rig.follow(s.facing, delta);
     const lifted = angler.update(delta);
     if (lifted !== null) player.work('angle', lifted);
     if (this.working || s.picking || angler.busy) return;

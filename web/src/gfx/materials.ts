@@ -309,9 +309,9 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       diffuseColor.a *= 1.0 - 0.38 * shallow * shallow;
       float lap = bank - 0.09 - 0.05 * sin(worldTime * 0.9 + vFogPlace.x * 1.7 + vFogPlace.z * 2.1) - 0.04 * sin(vFogPlace.x * 5.3 - vFogPlace.z * 4.1);
       float broken = 0.5 + 0.5 * sin(vFogPlace.x * 9.1 + 2.0 * sin(vFogPlace.z * 6.3 + worldTime * 0.4)) * sin(vFogPlace.z * 8.3 - worldTime * 0.3);
-      foam = max(foam, 0.62 * smoothstep(0.075, 0.0, abs(lap)) * (0.45 + 0.55 * broken) * step(0.001, bank));
+      foam = max(foam, 0.3 * smoothstep(0.09, 0.0, abs(lap)) * (0.45 + 0.55 * broken) * step(0.001, bank));
       // A second, fainter line runs out behind the first.
-      foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(lap - 0.2 - 0.06 * sin(worldTime * 0.7 + vFogPlace.x * 2.3))) * broken * step(0.001, bank));
+      foam = max(foam, 0.1 * smoothstep(0.05, 0.0, abs(lap - 0.2 - 0.06 * sin(worldTime * 0.7 + vFogPlace.x * 2.3))) * broken * step(0.001, bank));
       // Fallen leaves steep in the flooded forest: its water is the colour of tea.
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.05, 0.018), 0.6 * smoothstep(-26.0, -34.0, vFogPlace.z));
       // Bèo tấm: a green skin of tiny leaves that gathers where the current is weak, between the trunks and along the banks.

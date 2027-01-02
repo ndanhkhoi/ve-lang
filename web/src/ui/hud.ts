@@ -5,7 +5,7 @@ import { isNeighbour, NEIGHBOURHOOD, type NeighbourId } from '../rules/neighbour
 import { NOODLES } from '../rules/river';
 import { DECOR_NOTE, dishName, GOOD_NOTE, HELP, hint, itemNote, MARKET, REPAIR_NOTE, SELLING, SPEAKER, SUPPER_TEXT, FLOAT, HOME } from './words';
 import { type Action, FarmState, type Gender, type Held, type Person, type Place } from '../rules/farm-state';
-import { CROP_IDS, type CropId, CROPS, GOOD_IDS, type GoodId, GOODS, inSeason, isCrop, isTool, itemName, type PestId, PESTS, priceOn, sellPrice, SUPPLY_IDS, type SupplyId, TOOL_IDS, type ToolId, TOOLS, type Wanted } from '../rules/goods';
+import { CROP_IDS, type CropId, CROPS, GOOD_IDS, type GoodId, GOODS, inSeason, isCrop, isTool, itemName, type PestId, PESTS, priceOn, sellPrice, SUPPLY_IDS, TOOL_IDS, type ToolId, TOOLS, type Wanted } from '../rules/goods';
 import { WEATHER, weatherOn } from '../rules/weather';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -29,9 +29,11 @@ const ACTION_PICTURE: Record<Action, string> = { till: 'hoe', plant: '', feed: '
 export const actionPicture = (action: Action, held: Held, pest: PestId | null): string =>
   ACTION_PICTURE[action] || (action === 'cure' ? PESTS[pest!].cure! : seedPicture(held));
 
-type Tab = 'seeds' | 'supplies' | 'tools' | 'sell';
-const TABS: [Tab, string][] = [['seeds', 'Giống'], ['supplies', 'Vật tư'], ['tools', 'Đồ nghề'], ['sell', 'Bán hàng']];
-const FOODS: GoodId[] = ['cau_cam', 'luoi', 'banh_it', 'ca_phe'];
+type Tab = 'seeds' | 'supplies' | 'food' | 'tools' | 'sell';
+const TABS: [Tab, string][] = [['seeds', 'Giống'], ['supplies', 'Vật tư'], ['tools', 'Đồ nghề'], ['food', 'Ăn uống'], ['sell', 'Bán đồ']];
+const FOODS: GoodId[] = ['banh_it', 'ca_phe'];
+/** What is set out overnight to catch fish. */
+const SNARES: GoodId[] = ['cau_cam', 'luoi'];
 export type ShopActions = { sell(id: CropId | GoodId, amount: number): void; seed(id: CropId): void; good(id: GoodId): void; tool(id: ToolId): void };
 
 export type MarketActions = { sell(id: CropId | GoodId, amount: number): void; decor(id: DecorId): void; ship(): void; repair(): void };
@@ -43,7 +45,17 @@ type Stall = 'sell' | 'order' | 'decor';
 const BACKDROPS = { 'ghe-hang': '8%', 'cho-rau': '70%', 'ghe-lon': '30%', 'cho-noi': '35%', bep: '60%' };
 type Backdrop = keyof typeof BACKDROPS;
 /** How a board is laid out: beside a painting, as the basket, as the menu, or plain. */
-type Look = Backdrop | 'bag' | 'menu' | '';
+/** A place on the map of the hamlet; see play/places.ts. */
+export type MapPlace = {
+  id: string; name: string; picture: string;
+  /** On the painted map (art/ui/ban-do.png), in percent from the left and the top. */
+  at: [number, number];
+  /** What can be done there, as somebody at home would say it. */
+  what(state: FarmState): string[];
+  /** Whether there is something to do there right now. */
+  now(state: FarmState): boolean;
+};
+type Look = Backdrop | 'bag' | 'menu' | '' | 'map';
 
 /** Something the player can turn on and off in the menu. */
 export type Switch = { name: string; on(): boolean; flip(): void };
@@ -66,13 +78,14 @@ export class Hud {
   /** The big button is held down. */
   pressed = false;
 
-  constructor(private on: { act(): void; uproot(): void; choose(id: Held): void; menu(): void; bag(): void; eat(id: GoodId): void; claim(page: PageId): void; turn(): void }) {
+  constructor(private on: { act(): void; uproot(): void; map(): void; choose(id: Held): void; menu(): void; bag(): void; eat(id: GoodId): void; claim(page: PageId): void; turn(): void }) {
     this.act.addEventListener('click', () => on.act());
     $('#uproot').addEventListener('click', () => on.uproot());
     this.act.addEventListener('pointerdown', () => { this.pressed = true; });
     for (const end of ['pointerup', 'pointercancel', 'blur']) addEventListener(end, () => { this.pressed = false; });
     $('#pause-open').addEventListener('click', () => on.menu());
     $('#bag-open').addEventListener('click', () => on.bag());
+    $('#map-open').addEventListener('click', () => on.map());
     $('#talk').addEventListener('click', () => this.advance());
     for (const id of ['#board-list', '#bar']) $(id).addEventListener('scroll', () => { this.fade(id); this.label(); }, { passive: true });
     for (const close of document.querySelectorAll('.close')) close.addEventListener('click', () => this.close());
@@ -340,6 +353,26 @@ export class Hud {
     return h('div', { className: locked ? 'card locked' : 'card' }, h('div', { className: 'slot' }, picture(image)), h('div', { className: 'about' }, h('b', {}, name), h('small', {}, note)), ...side);
   }
 
+  /** The map of the hamlet: a painted picture with a pin for every place, and what can be done at the one that is picked. */
+  map(state: FarmState, places: MapPlace[], here: [number, number], go: (id: string) => void, picked = places[0].id): void {
+    const place = places.find(({ id }) => id === picked)!;
+    const pins = places.map(({ id, name, picture: image, at: [x, y], now }) => {
+      const pin = h('button', { className: now(state) ? 'pin now' : 'pin', key: `pin-${id}`, onclick: () => this.map(state, places, here, go, id) }, picture(image));
+      pin.setAttribute('aria-label', now(state) ? `${name}, đang có việc` : name);
+      pin.setAttribute('aria-pressed', String(id === picked));
+      pin.style.left = `${x}%`;
+      pin.style.top = `${y}%`;
+      return pin;
+    });
+    const me = h('span', { className: 'me' });
+    me.style.left = `${here[0]}%`;
+    me.style.top = `${here[1]}%`;
+    this.board('Bản đồ xóm', state, [], [h('div', { className: 'chart' }, ...pins, me)], [
+      h('p', {}, h('b', {}, place.name), ...place.what(state).map((line) => h('span', {}, line))),
+      h('button', { className: 'wood green', key: 'go', disabled: state.afloat, onclick: () => go(picked) }, state.afloat ? 'Lên bờ đã' : 'Chạy tới'),
+    ], 'map');
+  }
+
   shop(state: FarmState, line: string, on: ShopActions): void {
     const tabs = this.tabs(TABS, this.tab, (tab) => { this.tab = tab; this.shop(state, line, on); });
     const buy = (key: string, cost: number, action: () => void, owned?: number) => [
@@ -355,8 +388,10 @@ export class Hud {
         ? this.card(`giong-${id}`, `Giống ${itemName(id).toLowerCase()}`, `${inSeason(id, state.day) ? 'Đúng mùa +20%. ' : ''}${itemNote(id, true)}`, buy(id, CROPS[id].seedPrice, () => on.seed(id), state.seeds[id]))
         : this.card(`giong-${id}`, `Giống ${itemName(id).toLowerCase()}`, `Buôn bán thêm ${CROPS[id].opens - state.earned} đồng nữa bác mới lấy về`, [], true)));
     }
-    if (this.tab === 'supplies') return [...SUPPLY_IDS, ...FOODS].map((id: SupplyId | GoodId) => this.card(id, GOODS[id].name, GOOD_NOTE[id], buy(id, GOODS[id].buyPrice, () => on.good(id), state.goods[id])));
-    if (this.tab === 'tools') return TOOL_IDS.map((id) => this.card(id, TOOLS[id].name, TOOLS[id].gain, state.tools[id] ? [h('span', { className: 'owned' }, 'Đã có')] : buy(id, TOOLS[id].price, () => on.tool(id))));
+    const goods = (ids: GoodId[]) => ids.map((id) => this.card(id, GOODS[id].name, GOOD_NOTE[id], buy(id, GOODS[id].buyPrice, () => on.good(id), state.goods[id])));
+    if (this.tab === 'supplies') return goods([...SUPPLY_IDS]);
+    if (this.tab === 'food') return goods(FOODS);
+    if (this.tab === 'tools') return [...TOOL_IDS.map((id) => this.card(id, TOOLS[id].name, TOOLS[id].gain, state.tools[id] ? [h('span', { className: 'owned' }, 'Đã có')] : buy(id, TOOLS[id].price, () => on.tool(id)))), ...goods(SNARES)];
     return this.sellCards(state, (id, amount) => on.sell(id, amount), 'home');
   }
 

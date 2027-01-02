@@ -8,7 +8,7 @@ import { forageOn, stillThere } from '../rules/wild';
 import { actionPicture } from '../ui/hud';
 import { presentLabel } from '../ui/neighbour-words';
 import { ACTION_LABEL, ANGLE, BOAT, CO_SAU, CURE_LABEL, FLOAT, FORAGE_LABEL, goal, HOME, LAND, MARKET, SPOT_LABEL, SUPPER_TEXT, takeLabel, TRAP_LABEL, WILD_LABEL } from '../ui/words';
-import { ANGLING, BUFFALO, COOKING, FORAGE_PLACES, NEST, onDock, PLOTS, type Point, type SpotId, SPOTS, STALLS, TRAPS } from '../world/layout';
+import { ANGLING, BUFFALO, COOKING, FORAGE_PLACES, NEST, PLOTS, type Point, type SpotId, SPOTS, STALLS, TRAPS } from '../world/layout';
 import { BERTH, FLOAT_BOATS, WILD_PLACES } from '../world/waterways';
 import { Rower } from './rower';
 import { Session } from './session';
@@ -39,8 +39,7 @@ export function findTarget(s: Session, seller: Seller, villagers: Villagers, row
   let best = 1.5;
   let found: Target = null;
   for (const id of Object.keys(SPOTS) as SpotId[]) {
-    // Anywhere along the landing will do to buy from the boat beside it.
-    const away = id === 'bac-ba' && onDock(ahead) ? 0.9 : gap(SPOTS[id]);
+    const away = gap(SPOTS[id]);
     if (away < best) { best = away; found = { kind: 'spot', id }; }
   }
   const berth = gap(rower.boat);
@@ -114,6 +113,8 @@ export function showTarget(s: Session, found: Target): void {
 
 /** The place the arrows lead to: the nearest of those where the next job can be done. */
 export function placeOfGoal(s: Session): (Point & { high: number }) | null {
+  // A place picked on the map comes before everything else.
+  if (s.route) return { ...s.route.to, high: 2.15 };
   const { at, plots } = goal(s.state);
   if (at === 'market') return { x: STALLS[0].x, z: STALLS[0].z - 2, high: 2.6 };
   if (at === 'nest') return { ...NEST, high: 0.9 };

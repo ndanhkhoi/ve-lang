@@ -34,8 +34,8 @@ function nearest(p: Point, reach: number): number {
   return best;
 }
 
-/** The shortest dry way between two places, over the bridges; through a ditch only when there is no other. */
-export function findWay(from: Point, to: Point): Point[] {
+/** The shortest dry way between two places, over the bridges; through a ditch only when there is no other. `rounded` cuts the corners. */
+export function findWay(from: Point, to: Point, rounded = true): Point[] {
   const high = measure();
   const [start, goal] = [nearest(from, 1.5), nearest(to, 2.5)];
   if (start < 0 || goal < 0) return [];
@@ -78,7 +78,7 @@ export function findWay(from: Point, to: Point): Point[] {
   way[0] = from;
   way[way.length - 1] = to;
   // Rounded corners: the arrows should flow like a path, not step like a grid.
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < (rounded ? 3 : 0); pass++) {
     for (let i = 1; i < way.length - 1; i++) {
       const p = { x: (way[i - 1].x + way[i].x * 2 + way[i + 1].x) / 4, z: (way[i - 1].z + way[i].z * 2 + way[i + 1].z) / 4 };
       // Not so round that the path leaves the bridge.

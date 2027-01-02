@@ -4,6 +4,7 @@ import { isWet } from '../rules/weather';
 import { STOPPED, WADING } from '../ui/words';
 import { balancing, centred, floorHeight, LOG_BRIDGE, logHeight, onLane, wading, walk, water, WATER_LEVEL, whyNot } from '../world/layout';
 import { Angler } from './angler';
+import { findWay } from './guide';
 import { Session } from './session';
 
 /** Takes the player over the land: pace, steps, water, and why there is no way on. */
@@ -22,18 +23,44 @@ export class Walker {
 
   constructor(private s: Session) {}
 
+  /** The stick, as it would have to be held to follow the way picked on the map; null without one. */
+  private ownWay(yaw: number, delta: number): { x: number; y: number } | null {
+    const { route, at } = this.s;
+    if (!route) return null;
+    while (route.way.length && Math.hypot(route.way[0].x - at.x, route.way[0].z - at.z) < 0.3) route.way.shift();
+    // Something in the way that was not there before: look for another way, and give up when there is none.
+    if (this.stuck > 0.6) {
+      this.blocked += 1;
+      this.stuck = 0;
+      route.way = this.blocked > 3 ? [] : findWay(at, route.to, false).slice(1);
+    }
+    const next = route.way[0];
+    if (!next) { this.s.route = null; this.blocked = 0; if (Math.hypot(route.to.x - at.x, route.to.z - at.z) < 1) this.s.face(route.look); return null; }
+    const [dx, dz] = [next.x - at.x, next.z - at.z];
+    // The last step is no longer than what is left.
+    const size = route.way.length === 1 ? Math.min(1, Math.hypot(dx, dz) / (3.8 * delta)) : 1;
+    const far = Math.hypot(dx, dz) / size;
+    return { x: (Math.cos(yaw) * dx - Math.sin(yaw) * dz) / far, y: (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / far };
+  }
+  /** How often the way from the map has been looked for again. */
+  private blocked = 0;
+
   update(delta: number, yaw: number, working: boolean, angler: Angler): void {
     const { player } = this.s.people;
-    const { x, y } = this.s.input.move;
-    const size = Math.min(1, Math.hypot(x, y));
     const free = !working && !this.s.picking && !this.s.busy && !this.s.hud.busy;
+    const byHand = Math.hypot(this.s.input.move.x, this.s.input.move.y) > 0.1;
+    // Whoever takes the stick is in charge again.
+    if (byHand || working) this.s.route = null;
+    const { x, y } = (free && this.ownWay(yaw, delta)) || this.s.input.move;
+    const running = this.s.input.running || this.s.route !== null;
+    const size = Math.min(1, Math.hypot(x, y));
     // Walking off pulls the line in.
     if (angler.busy && free && size > 0.4) { angler.stop(); player.work(null); }
     if (free && size > 0) {
       const dx = Math.cos(yaw) * x - Math.sin(yaw) * y;
       const dz = -Math.sin(yaw) * x - Math.cos(yaw) * y;
       const wet = wading(this.s.at);
-      const pace = ((this.s.input.running ? 3.8 : 1.95) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * (this.s.state.weary ? 0.7 : 1) * (balancing(this.s.at) ? 0.62 : 1) * (this.s.world.rustles(this.s.at) ? 0.55 : 1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
+      const pace = ((running ? 3.8 : 1.95) * (1 - 0.6 * Math.min(wet / 0.5, 1)) * (this.s.state.weary ? 0.7 : 1) * (balancing(this.s.at) ? 0.62 : 1) * (this.s.world.rustles(this.s.at) ? 0.55 : 1) * Math.max(size, 0.5) * delta) / Math.hypot(dx, dz);
       const before = this.s.at;
       this.s.at = centred(walk(this.s.at, dx * pace, dz * pace), 1 - Math.exp(-12 * delta));
       this.s.facing = Math.atan2(dx, dz);
@@ -52,12 +79,12 @@ export class Walker {
         if (why && this.remark <= 0 && this.stuck > 0.35) { this.remark = 6; this.s.hud.notice(STOPPED[why]); }
       } else {
         // The legs keep to the ground actually covered, so no foot slides.
-        const stride = (this.s.input.running ? 2.4 : 1.26) * (this.s.state.gender === 'nam' ? 1.06 : 1);
+        const stride = (running ? 2.4 : 1.26) * (this.s.state.gender === 'nam' ? 1.06 : 1);
         this.tempo += (Math.min(Math.max(moved / Math.max(delta, 0.001) / stride, 0.5), 1.75) - this.tempo) * (1 - Math.exp(-10 * delta));
-        player.walk(this.s.input.running ? 'slow_run' : 'standard_walk', this.tempo);
+        player.walk(running ? 'slow_run' : 'standard_walk', this.tempo);
       }
       this.stride += moved;
-      if (this.stride > (this.s.input.running ? 1.25 : 0.75)) { this.stride = 0;
+      if (this.stride > (running ? 1.25 : 0.75)) { this.stride = 0;
         if (wet > 0.05) this.s.bits.throw('water', Math.round(5 + pace * 90), new Vector3(this.s.at.x, water.level, this.s.at.z), new Vector3(dx, 1.3, dz), 0.7, WATER_LEVEL);
         if (this.s.world.rustles(this.s.at)) this.s.sound.rustle();
         if (wet > 0.05) ring(this.s.at.x + Math.random() * 0.2 - 0.1, this.s.at.z + Math.random() * 0.2 - 0.1, 0.5 + Math.min(wet, 0.5));

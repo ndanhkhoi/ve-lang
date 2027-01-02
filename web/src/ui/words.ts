@@ -1,10 +1,10 @@
 import { LEASE, type Shut } from '../rules/land';
 import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOpen, rankOf, type RepairId, type Request, shipIsIn, weekday } from '../rules/hamlet';
-import { BUFFALO_CARE, EGGS, type RecipeId } from '../rules/homestead';
+import { BUFFALO_CARE, EGGS, RECIPE_IDS, type RecipeId } from '../rules/homestead';
 import { BOAT_PRICE, floatOpen, TICKET_PRICE, wildOn } from '../rules/river';
 import type { SpotId } from '../world/layout';
 import { type Action, type Blocked, FarmState, type Gender, type Held, type Person, QUESTS, type SeasonEnd } from '../rules/farm-state';
-import { CROP_IDS, CROPS, GOOD_IDS, type GoodId, GOODS, inSeason, isCrop, itemName, type PestId, PESTS, type Wanted } from '../rules/goods';
+import { CROP_IDS, CROPS, GOOD_IDS, type GoodId, GOODS, inSeason, isCrop, itemName, type PestId, PESTS, TOOLS, type Wanted } from '../rules/goods';
 import { isWet, SEASON_DAYS, seasonOn, WEATHER, weatherOn } from '../rules/weather';
 
 /** Everything the game says. Southern Vietnamese, the way people talk in the Mekong Delta. */
@@ -235,6 +235,8 @@ export function goal(state: FarmState): Goal {
   if (state.hour >= 17 && plots.some((p) => p.crop !== null)) return { text: 'Chiều tối rồi, vô nhà ngủ cho cây lớn', at: 'home' };
   if (state.crocks.some((c) => c && !state.nightsLeft(c))) return { text: 'Khạp trong bếp tới ngày rồi, giở ra coi', at: 'kitchen' };
   if (state.eggs) return { text: 'Gà đẻ rồi, ra ổ lượm trứng', at: 'nest' };
+  const news = untried(state);
+  if (news) return news;
   if (quest && state.day > 1 && plots.some((p) => p.crop !== null)) return { text: `${SPEAKER[quest.from]} đang cần ${low(quest.want)} (${Math.min(state.owned(quest.want), quest.amount)}/${quest.amount})`, at: quest.from };
   const bare = which((i) => plots[i].tilled && !plots[i].crop);
   if (!state.boat && state.money >= BOAT_PRICE * 1.3 && state.day > 4) return { text: 'Xuồng ông nội còn dưới bến, sửa lại đi con', at: 'boat' };
@@ -246,9 +248,22 @@ export function goal(state: FarmState): Goal {
   if (offer >= 0) return { text: LAND[state.shut(offer)!.kind].hint, plots: [offer] };
   const seeds = CROP_IDS.some((id) => state.seeds[id] > 0);
   if (plots.some((p) => p.crop !== null)) return bare.length && seeds ? { text: 'Gieo thêm giống, hoặc ngủ cho cây lớn', plots: bare } : { text: 'Cuốc thêm đất, hoặc ngủ cho cây lớn', at: 'home' };
-  if (!seeds) return { text: 'Ra bến gặp bác Ba mua giống', at: 'bac-ba' };
+  if (!seeds) return { text: 'Ra chợ gặp bác Ba mua giống', at: 'bac-ba' };
   if (bare.length) return { text: 'Gieo giống xuống ô đất đã cuốc', plots: bare };
   return { text: 'Qua cầu ván, lại gần một ô đất rồi cuốc', plots: which((i) => !plots[i].tilled) };
+}
+
+/** Something the hamlet has to offer that this player has never done, one thing at a time. */
+function untried(state: FarmState): Goal | null {
+  const { day, seen, money } = state;
+  if (day < 2) return null;
+  if (!state.hensFed && state.henFood) return { text: 'Cho gà ăn đi con, sáng mai có trứng', at: 'nest' };
+  const dish = RECIPE_IDS.find((id) => state.canCook(id));
+  if (dish && !RECIPE_IDS.some((id) => seen.includes(id)) && !state.crocks.some(Boolean)) return { text: `Đủ đồ làm ${low(dish)} rồi, vô chái bếp nghen`, at: 'kitchen' };
+  if (!state.tools.can_cau && money >= TOOLS.can_cau.price * 1.5) return { text: 'Mua cần câu ở ghe bác Ba, rảnh ra bến câu cá', at: 'bac-ba' };
+  if (!state.boat && day > 3 && money >= BOAT_PRICE * 1.1) return { text: 'Xuồng ông nội còn dưới bến, sửa lại đi con', at: 'boat' };
+  if (state.boat && !seen.includes('mat_ong') && !seen.includes('guong_sen')) return { text: 'Chèo xuồng qua rừng tràm lấy mật ong', at: 'boat' };
+  return null;
 }
 
 /** Fishing. */
@@ -329,6 +344,7 @@ export const story = (state: FarmState, who: Friend): string[] => {
 export const HELP: { image: string; name: string; touch: string; keys: string }[] = [
   { image: 'd-non-bo', name: 'Đi đứng, ngó quanh', touch: 'Kéo ngón trái để đi, kéo bên phải để xoay. Chụm hai ngón để gần, xa.', keys: 'W A S D để đi, giữ Shift để chạy. Kéo chuột để xoay, lăn chuột để gần, xa.' },
   { image: 'hoe', name: 'Làm vườn', touch: 'Chọn đồ ở hàng dưới, lại gần liếp, bấm nút lớn: cuốc, gieo, tưới, chờ chín rồi cắt. Bấm lại món đang cầm là cất.', keys: 'Chọn đồ bằng phím số, lại gần liếp, bấm E: cuốc, gieo, tưới, chờ chín rồi cắt. Bấm lại số đó là cất.' },
-  { image: 'tien', name: 'Mua bán', touch: 'Bán cho ghe bác Ba ở bến. Chợ cuối lộ họp từ 6 tới 11 giờ sáng, có món được giá hơn.', keys: 'Bán cho ghe bác Ba ở bến. Chợ cuối lộ họp từ 6 tới 11 giờ sáng, có món được giá hơn.' },
+  { image: 'tien', name: 'Mua bán', touch: 'Ghe bác Ba đậu ngoài chợ, mua bán suốt ngày. Sạp chợ họp từ 6 tới 11 giờ sáng, có món được giá hơn.', keys: 'Ghe bác Ba đậu ngoài chợ, mua bán suốt ngày. Sạp chợ họp từ 6 tới 11 giờ sáng, có món được giá hơn.' },
+  { image: 'xuong', name: 'Còn gì chơi nữa', touch: 'Câu cá, làm bánh, chèo xuồng, lấy mật ong: bấm Bản đồ coi chỗ nào có gì, rồi bấm Chạy tới.', keys: 'Câu cá, làm bánh, chèo xuồng, lấy mật ong: bấm M coi bản đồ, chọn một nơi rồi bấm Chạy tới.' },
   { image: 'suc', name: 'Giữ sức', touch: 'Hết sức thì ăn bánh trong giỏ, chiều ăn cơm với ba má, tối vô nhà ngủ.', keys: 'Hết sức thì ăn bánh trong giỏ (phím B), chiều ăn cơm với ba má, tối vô nhà ngủ.' },
 ];

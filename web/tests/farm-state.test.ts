@@ -65,6 +65,18 @@ describe('farming', () => {
     expect(state.thirsty(0)).toBe(false);
   });
 
+  it('never asks for watering while it rains, not after sowing and not after picking', () => {
+    const state = new FarmState('Út');
+    while (!isWet(state.weather)) state.day += 1;
+    Object.assign(state.plots[0], { tilled: true, crop: 'ot', growth: 99 });
+    Object.assign(state.plots[1], { tilled: true });
+    state.seeds.lua = 1;
+    state.work(0, 'sickle');
+    state.work(1, 'lua');
+    expect(state.plots[0].crop).toBe('ot');
+    expect([state.thirsty(0), state.thirsty(1)]).toEqual([false, false]);
+  });
+
   it('digs out a growing plant and leaves the plot ready to sow', () => {
     const state = new FarmState('Út');
     const { energy } = state;

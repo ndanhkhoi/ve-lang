@@ -10,7 +10,7 @@ export class Input {
   enabled = false;
 
   constructor(canvas: HTMLElement, private on: {
-    act(): void; pick(index: number): void; bag(): void; close(): void; look(dx: number, dy: number): void; zoom(amount: number): void;
+    act(): void; pick(index: number): void; bag(): void; map(): void; close(): void; look(dx: number, dy: number): void; zoom(amount: number): void;
     stick(at: { x: number; y: number; dx: number; dy: number } | null): void;
   }) {
     addEventListener('keydown', (event) => {
@@ -21,6 +21,7 @@ export class Input {
       // On a focused button, Enter and Space already press that button.
       if (event.code === 'KeyE' || (event.code === 'Space' && !(event.target instanceof HTMLButtonElement))) on.act();
       if (event.code === 'KeyB') on.bag();
+      if (event.code === 'KeyM') on.map();
       if (event.code === 'Escape') on.close();
       const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code);
       if (digit) on.pick(Number(digit[1]) - 1);
