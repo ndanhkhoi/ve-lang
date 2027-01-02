@@ -20,7 +20,12 @@ export async function forgeTools(models: GLTFLoader): Promise<void> {
   ];
   await Promise.all(fit.map(async ({ tool, file, grip, turn, size }) => {
     const { scene } = await models.loadAsync(`models/${file}.glb`);
-    scene.traverse((node) => { if (node instanceof Mesh) node.castShadow = true; });
+    scene.traverse((node) => {
+      if (!(node instanceof Mesh)) return;
+      node.castShadow = true;
+      // Part of whoever holds it: it never thins out to clear the view of them.
+      node.material.defines = { ...node.material.defines, PERSON: '' };
+    });
     const held = new Group();
     scene.position.sub(grip).multiply(size);
     scene.scale.multiply(size);

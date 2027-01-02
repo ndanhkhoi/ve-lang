@@ -4,6 +4,7 @@ import {
 } from './farm-state';
 import { CLOSER, DECOR_IDS, FRIENDS, PAGE_IDS, PAGES, REPAIR_ENERGY, REPAIR_IDS, SUPPER } from './hamlet';
 import { CROCKS, EGGS, MORE_CROCKS, RECIPE_IDS } from './homestead';
+import { NEIGHBOUR_IDS } from './neighbours';
 import { FISH_IDS, TRAP_IDS, WILD_SPOTS } from './river';
 
 /** Returns null when the data is not a usable save. */
@@ -19,7 +20,7 @@ export function parseFarm(text: string): FarmState | null {
   const all = (ids: string[], from: any, ok: (value: unknown) => boolean) => ids.every((id) => ok(from?.[id]));
   const name = typeof data?.playerName === 'string' ? cleanName(data.playerName) : '';
   if (!name || data.version !== SAVE_VERSION) return null;
-  if (![data.day, data.money, data.earned, data.fedByMa].every((v) => count(v)) || !count(data.energy, MAX_ENERGY + DECOR_IDS.length + FRIENDS.length * CLOSER.length + REPAIR_IDS.length * REPAIR_ENERGY + SUPPER.morning) || !count(data.quest, QUESTS.length)) return null;
+  if (![data.day, data.money, data.earned, data.fedByMa].every((v) => count(v)) || !count(data.energy, MAX_ENERGY + DECOR_IDS.length + FRIENDS.length * CLOSER.length + REPAIR_IDS.length * REPAIR_ENERGY + SUPPER.morning + SUPPER.song) || !count(data.quest, QUESTS.length)) return null;
   // Things that came into the game later are simply not owned yet.
   for (const id of [...FISH_IDS, ...TRAP_IDS, ...RECIPE_IDS, 'trung', 've_so', 'bong_sung', 'cua', 'nam_rom', 'mat_ong', 'guong_sen']) if (data.goods && data.goods[id] === undefined) data.goods[id] = 0;
   if (data.tools && data.tools.can_cau === undefined) data.tools.can_cau = false;
@@ -67,10 +68,13 @@ export function parseFarm(text: string): FarmState | null {
   for (const key of ['hensFed', 'buffaloFed'] as const) if (count(data[key], data.day)) state[key] = data[key];
   if (count(data.eggs, EGGS.most)) state.eggs = data.eggs;
   if (Array.isArray(data.crocks)) state.crocks = Array.from({ length: Math.min(Math.max(data.crocks.length, CROCKS), CROCKS + MORE_CROCKS.length) }, (_, i) => { const crock = data.crocks[i]; return RECIPE_IDS.includes(crock?.recipe) && count(crock.day, data.day) ? { recipe: crock.recipe, day: crock.day } : null; });
+  for (const id of NEIGHBOUR_IDS) if (count(data.bonds?.[id])) state.bonds[id] = data.bonds[id];
+  state.chatted = known(data.chatted, NEIGHBOUR_IDS);
+  state.given = known(data.given, NEIGHBOUR_IDS);
   // A farm from before seasons were counted starts counting now.
   const from = data.seasonFrom;
   state.seasonFrom = count(from?.earned, state.earned) && count(from?.suppers, state.suppers) ? { earned: from.earned, suppers: from.suppers } : { earned: state.earned, suppers: state.suppers };
-  state.energy = Math.min(state.energy, state.maxEnergy + SUPPER.morning);
+  state.energy = Math.min(state.energy, state.maxEnergy + SUPPER.morning + SUPPER.song);
   if (data.gender === 'nam') state.gender = 'nam';
   if (data.traps) state.traps = data.traps.map((trap: Trap) => trap && { kind: trap.kind, day: trap.day });
   state.plots = data.plots.map(({ tilled, crop, growth, watered, fed, pest, pestNights }: Plot) => ({ tilled, crop, growth, watered, fed, pest, pestNights }));

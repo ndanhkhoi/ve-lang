@@ -9,7 +9,7 @@ import {
 } from './layout';
 import { clock } from '../core/clock';
 import type { Lawn } from '../gfx/detail';
-import { bankMap, giveSway, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from '../gfx/materials';
+import { bankMap, giveSway, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial, weathered } from '../gfx/materials';
 import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, fruitTree, grassTuft, nipaPalm } from '../gfx/plants';
 import { Fields, onWall } from './fields';
 import type { DecorId } from '../rules/hamlet';
@@ -448,6 +448,7 @@ export class World {
       loading = this.models.loadAsync(`models/${file}.glb`).then(({ scene }) => {
         scene.traverse((node) => {
           node.castShadow = node.receiveShadow = node instanceof Mesh;
+          if (node instanceof Mesh) weathered(node.material as MeshStandardMaterial, this.textures.load('yard_color', true));
           // Carved from a very warm picture; cooler here, to sit with the house.
           if (file === 'cong-la' && node instanceof Mesh) (node.material as MeshStandardMaterial).color.setRGB(0.8, 0.88, 0.98);
           // Paper lanterns shine with their own colours after dark.
@@ -754,6 +755,7 @@ export class World {
       if (plant) this.brush.push(...spots);
       this.models.load(`models/${file}.glb`, (gltf) => {
         prepare?.(gltf.scene);
+        if (!plant) gltf.scene.traverse((node) => { if (node instanceof Mesh) weathered(node.material as MeshStandardMaterial, this.textures.load('yard_color', true)); });
         this.instances(gltf.scene, spots, plant);
       });
     };

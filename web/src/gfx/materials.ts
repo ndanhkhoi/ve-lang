@@ -263,6 +263,33 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
   return material;
 }
 
+/**
+ * Things built from a picture carry no detail finer than that picture, and up close they look like plastic. This lays a fine
+ * grain over them, read from the scan of bare earth: lighter and darker flecks, and a surface that is not equally smooth everywhere.
+ */
+export function weathered(material: MeshStandardMaterial, grain: Texture): void {
+  // Most of what people look at lies at a slant: decks, roofs, table tops.
+  if (material.map) material.map.anisotropy = 8;
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    share(shader);
+    shader.uniforms.grainMap = { value: grain };
+    shader.fragmentShader = `uniform sampler2D grainMap;\n${shader.fragmentShader}`.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+      float flecks = 0.0;
+      if (vFogDepth < 13.0) {
+        // Laid on from whichever side the surface faces most.
+        vec3 flat_ = abs(normalize(cross(dFdx(vFogPlace), dFdy(vFogPlace))));
+        vec2 on = flat_.y > max(flat_.x, flat_.z) ? vFogPlace.xz : flat_.x > flat_.z ? vFogPlace.zy : vFogPlace.xy;
+        vec3 fine = texture2D(grainMap, on * 1.9).rgb;
+        vec3 wide = texture2D(grainMap, on * 0.43 + 0.37).rgb;
+        flecks = (dot(fine, vec3(0.5, 0.4, 0.1)) * 0.65 + dot(wide, vec3(0.5, 0.4, 0.1)) * 0.35 - 0.104) * 2.8 * (1.0 - smoothstep(6.0, 13.0, vFogDepth));
+        diffuseColor.rgb *= 1.0 + 1.8 * flecks;
+      }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - flecks * 1.3, 0.05, 1.0);');
+  };
+  material.customProgramCacheKey = () => `weathered ${before.toString().length}`;
+}
+
 /** A packed model's shape, unpacked to metres so its own height can be read while drawing. */
 export function inMetres(node: Mesh): BufferGeometry {
   const geometry = node.geometry.clone() as BufferGeometry;

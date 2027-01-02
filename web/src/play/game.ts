@@ -23,7 +23,9 @@ import { CONTACTS, floorHeight, PLOTS, SELLERS, shore, smoothstep, SPOTS, underR
 import { CameraRig } from './camera';
 import { FieldWork } from './field-work';
 import { Gathering } from './gathering';
-import { Guide } from './guide';
+import { findWay, Guide } from './guide';
+import { Villagers } from '../people/villagers';
+import type { NeighbourId } from '../rules/neighbours';
 import { Homestead } from './homestead';
 import { Rower } from './rower';
 import { loadGame, type People, Session } from './session';
@@ -46,6 +48,7 @@ export class Game {
   readonly mirror: Mirror;
   readonly rower: Rower;
   private homestead: Homestead;
+  readonly villagers: Villagers;
   private walker: Walker;
   private sky: Sky;
   private animals: Animals;
@@ -91,7 +94,8 @@ export class Game {
     });
     this.homestead = new Homestead(this.s, this.fieldWork);
     this.seller = new Seller(people['co-sau']);
-    this.visits = new Visits(this.s, () => this.seller);
+    this.villagers = new Villagers(scene, findWay);
+    this.visits = new Visits(this.s, () => this.seller, this.villagers);
     this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1, light);
     this.guide = new Guide(scene, stage.arrow);
     this.detail = new Detail(world.lawns);
@@ -237,6 +241,7 @@ export class Game {
       case 'spot':
         if (target.id === 'home') this.rower.home();
         return this.visits.visit(target.id);
+      case 'neighbour': return this.visits.neighbour(target.id);
       case 'nest': return this.homestead.nest();
       case 'buffalo': return this.homestead.buffalo();
       case 'kitchen': s.sound.tap(); return this.homestead.kitchen();
@@ -343,7 +348,7 @@ export class Game {
     const lifted = angler.update(delta);
     if (lifted !== null) player.work('angle', lifted);
     if (this.working || s.picking || angler.busy) return;
-    this.target = findTarget(s, this.seller, this.rower);
+    this.target = findTarget(s, this.seller, this.villagers, this.rower);
     showTarget(s, this.target);
   }
 
@@ -363,6 +368,7 @@ export class Game {
       person.talking = s.hud.speaking === id;
       if (id !== 'co-sau') person.update(delta);
     }
+    this.villagers.update(delta, s.state.hour, s.at, (actor) => rig.sees(actor.root.position), s.hud.speaking);
     const trading = marketOpen(s.state.hour);
     for (const actor of this.sellers) {
       actor.root.visible = trading && rig.sees(actor.root.position);
@@ -406,4 +412,4 @@ export class Game {
 }
 
 /** How high each of them speaks, in hertz. */
-const VOICES: Record<Person, number> = { ma: 300, ba: 168, ti: 430, 'bac-ba': 150, 'co-sau': 330 };
+const VOICES: Record<Person | NeighbourId, number> = { 'di-tu': 285, 'co-thao': 340, 'ong-nam': 140, 'ba-bay': 262, 'be-men': 460, 'chu-hau': 176, 'anh-lua': 160, 'thay-sau': 150, ma: 300, ba: 168, ti: 430, 'bac-ba': 150, 'co-sau': 330 };

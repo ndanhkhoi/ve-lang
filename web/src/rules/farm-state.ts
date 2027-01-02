@@ -9,6 +9,7 @@ const HOME_SPOTS = 8;
 export const FORAGE_SPOTS = 12;
 import { BIG_POINTS, type BigOrder, bigOrder, closeness, DECOR, type DecorId, type Friend, FRIENDS, giftOf, giftsGiven, marketPrice, type PageId, PAGES, type Request, REPAIR_ENERGY, REPAIR_IDS, type RepairId, REPAIRS, REQUEST_POINTS, requestOn, shipIsIn, SUPPER, supperTime, TALK_POINTS } from './hamlet';
 import { BUFFALO_CARE, type Crock, CROCKS, DRAW_HOUR, EGGS, harvestHome, HEN_FOOD, MORE_CROCKS, nightsLeft, type RecipeId, RECIPES } from './homestead';
+import { bond, HELPS_FROM, NEIGHBOUR_IDS, type NeighbourId, NEIGHBOURHOOD, PRESENT_POINTS, WORD_POINTS } from './neighbours';
 import { catchOf, type FishId, lottery, TICKET_PRICE, type TrapId, BOAT_PRICE, floatPrice, NOODLES, wildOn } from './river';
 
 export const SAVE_VERSION = 2;
@@ -213,6 +214,8 @@ export const stillThere = (id: GoodId | null, hour: number): boolean => id !== n
 
 /** The day starts at a quarter past six and the clock stops at half past ten in the evening. */
 export const [WAKE, LATEST] = [6 * 60 + 15, 22 * 60 + 30];
+/** Anh Hai Lúa waters the first bed for a friend. */
+const WATERED_BY_FRIEND = 12;
 /** Metres through water that cost one strength. */
 const WADE = 3.5;
 /** Nobody sells a neighbour more hope than this in a day. */
@@ -414,6 +417,44 @@ export class FarmState {
     return true;
   }
 
+  /** How close the player has grown to the rest of the hamlet, and whom they have talked to and given something today. */
+  bonds = counts(NEIGHBOUR_IDS);
+  chatted: NeighbourId[] = [];
+  given: NeighbourId[] = [];
+  /** True once somebody is close enough to do their favour. */
+  helps(id: NeighbourId): boolean { return bond(this.bonds[id]) >= HELPS_FROM; }
+  /** Returns true when the friendship takes a step. */
+  private grow(id: NeighbourId, points: number): boolean {
+    const before = bond(this.bonds[id]);
+    this.bonds[id] += points;
+    return bond(this.bonds[id]) > before;
+  }
+  /** The first word of the day counts. */
+  chat(id: NeighbourId): boolean {
+    if (this.chatted.includes(id)) return false;
+    this.chatted.push(id);
+    return this.grow(id, WORD_POINTS);
+  }
+  /** What the player could give them now: something they like that is not put aside, the cheapest first. */
+  presentFor(id: NeighbourId): Wanted | null {
+    if (this.given.includes(id)) return null;
+    const likes: readonly Wanted[] = NEIGHBOURHOOD[id].likes;
+    return likes.filter((want) => this.spare(want) > 0).sort((a, b) => sellPrice(a) - sellPrice(b))[0] ?? null;
+  }
+  present(id: NeighbourId): { want: Wanted; closer: boolean } | null {
+    const want = this.presentFor(id);
+    if (!want) return null;
+    this.take(want, 1);
+    this.given.push(id);
+    return { want, closer: this.grow(id, PRESENT_POINTS) };
+  }
+  /** What friends have done by the time the player gets up. */
+  private favours(): void {
+    if (this.helps('di-tu')) this.goods.ca_phe += 1;
+    if (this.helps('be-men')) this.goods[this.day % 2 ? 'dua_xiem' : 'chuoi'] += 1;
+    if (this.helps('anh-lua')) for (const plot of this.plots.slice(0, WATERED_BY_FRIEND)) if (plot.crop) plot.watered = true;
+  }
+
   crocks: Crock[] = Array(CROCKS).fill(null);
   /** What the next crock costs; null when the kitchen is full of them. */
   get crockPrice(): number | null { return MORE_CROCKS[this.crocks.length - CROCKS] ?? null; }
@@ -431,10 +472,12 @@ export class FarmState {
     this.crocks[this.crocks.indexOf(null)] = { recipe: id, day: this.day };
     return true;
   }
+  /** Nights until a crock can be opened; bà Bảy knows how to save one. */
+  nightsLeft(crock: NonNullable<Crock>): number { return Math.max(0, nightsLeft(crock, this.day) - (this.helps('ba-bay') && RECIPES[crock.recipe].nights > 1 ? 1 : 0)); }
   /** Opens a crock whose time has come. */
   openCrock(index: number): RecipeId | null {
     const crock = this.crocks[index];
-    if (!crock || nightsLeft(crock, this.day)) return null;
+    if (!crock || this.nightsLeft(crock)) return null;
     this.crocks[index] = null;
     this.goods[crock.recipe] += 1;
     this.note(crock.recipe);
@@ -571,16 +614,19 @@ export class FarmState {
         Object.assign(plot, EMPTY);
       }
     }
-    if (this.hensFed === this.day) this.eggs = Math.min(EGGS.most, this.eggs + EGGS.each);
+    if (this.hensFed === this.day) this.eggs = Math.min(EGGS.most, this.eggs + EGGS.each + (this.helps('chu-hau') ? 2 : 0));
     this.day += 1;
     const season = this.closeSeason();
+    this.chatted = [];
+    this.given = [];
     this.minute = WAKE;
-    this.energy = this.maxEnergy + (this.supper === this.day - 1 ? SUPPER.morning : 0);
+    this.energy = this.maxEnergy + (this.supper === this.day - 1 ? SUPPER.morning + (this.helps('thay-sau') ? SUPPER.song : 0) : 0);
     this.foraged = [];
     this.gathered = [];
     this.greeted = [];
     const wet = isWet(this.weather);
     for (const plot of this.plots) plot.watered = wet && plot.crop !== null;
+    this.favours();
     return { eaten, pests: this.newPests(wet), won, season };
   }
 
@@ -684,11 +730,13 @@ export class FarmState {
     const wish = Math.min(this.owned(id), request?.want === id ? request.amount : 0);
     return { request: wish, order: Math.min(this.owned(id) - wish, order?.items.find(({ want }) => want === id)?.amount ?? 0) };
   }
-  /** How many can be sold, cooked or given away. */
-  sellable(id: Wanted): number {
+  /** How many are left when everything put aside is taken off. */
+  private spare(id: Wanted): number {
     const { request, order } = this.kept(id);
-    return sellPrice(id) ? this.owned(id) - request - order : 0;
+    return this.owned(id) - request - order;
   }
+  /** How many can be sold or cooked. */
+  sellable(id: Wanted): number { return sellPrice(id) ? this.spare(id) : 0; }
 
   /** What one of these brings: bác Ba always pays the same, the market by the day. */
   price(id: Wanted, place: Place = 'home'): number {
@@ -715,13 +763,14 @@ export class FarmState {
     const { request } = this;
     if (!request || !this.canDeliver(to)) return null;
     this.take(request.want, request.amount);
-    this.money += request.money;
-    this.earned += request.money;
+    const money = this.helps('co-thao') ? Math.round(request.money * 1.2) : request.money;
+    this.money += money;
+    this.earned += money;
     if (request.gift) this.goods[request.gift[0]] += request.gift[1];
     if (this.quest < QUESTS.length) this.quest += 1;
     // Finishing the last of the first wishes does not bring the next one on the same day.
     this.helped = this.day;
-    return { request, closer: this.warm(to, REQUEST_POINTS) };
+    return { request: { ...request, money }, closer: this.warm(to, REQUEST_POINTS) };
   }
 
   /** True when a player has no seed, no crop, nothing to sell and too little money for the cheapest seed. */
@@ -783,7 +832,7 @@ export class FarmState {
   get hour(): number { return this.minute / 60; }
 
   toJSON() {
-    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom } = this;
-    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom };
+    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom, bonds, chatted, given } = this;
+    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom, bonds, chatted, given };
   }
 }

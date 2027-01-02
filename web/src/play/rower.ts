@@ -60,7 +60,7 @@ export class Rower {
       const off = Math.atan2(Math.sin(wish - boat.turn), Math.cos(wish - boat.turn));
       // A boat turns slowly, and gathers way only once it points where it should.
       boat.turn += Math.sign(off) * Math.min(Math.abs(off), delta * 1.25);
-      const aim = (s.input.running ? PUSH.hard : PUSH.calm) * size * Math.max(0.15, Math.cos(off)) * (s.state.weary ? 0.6 : 1);
+      const aim = (s.input.running ? PUSH.hard : PUSH.calm) * (s.state.helps('ong-nam') ? 1.25 : 1) * size * Math.max(0.15, Math.cos(off)) * (s.state.weary ? 0.6 : 1);
       this.speed += (aim - this.speed) * (1 - Math.exp(-0.9 * delta));
       const before = this.stroke;
       this.stroke = (this.stroke + (delta / STROKE) * (s.input.running ? 1.35 : 1)) % 1;

@@ -8,6 +8,7 @@ import { KEY, store } from './core/storage';
 import { pressWithAnyFinger } from './core/tap';
 import { keepUpdated } from './core/update';
 import { Actor } from './people/actor';
+import { NEIGHBOUR_IDS } from './rules/neighbours';
 import { callCast } from './people/cast';
 import { forgeTools } from './people/tools';
 import { Game } from './play/game';
@@ -90,6 +91,9 @@ async function boot(): Promise<void> {
     void fetchArt((path) => path.startsWith('sound/'));
     for (const seller of SELLERS) {
       if (carries(`characters/${seller.file}.glb`)) void models.loadAsync(`characters/${seller.file}.glb`).then(({ scene }) => playing.addSeller(new Actor(scene, clips, 'neutral_idle'), seller));
+    }
+    for (const id of NEIGHBOUR_IDS) {
+      if (carries(`characters/${id}.glb`)) void models.loadAsync(`characters/${id}.glb`).then(({ scene }) => playing.villagers.add(id, new Actor(scene, clips, 'neutral_idle')));
     }
     await playing.start();
   } catch (error) {

@@ -1,6 +1,7 @@
 import { carries } from '../core/art';
 import { DECOR, DECOR_IDS, type DecorId, hotGoods, PAGE_IDS, type PageId, PAGES, rankOf, REPAIR_ENERGY, REPAIRS, shipIsIn, WEEKDAY, weekday } from '../rules/hamlet';
-import { nightsLeft, RECIPE_IDS, type RecipeId, RECIPES } from '../rules/homestead';
+import { RECIPE_IDS, type RecipeId, RECIPES } from '../rules/homestead';
+import { isNeighbour, NEIGHBOURHOOD, type NeighbourId } from '../rules/neighbours';
 import { NOODLES } from '../rules/river';
 import { DECOR_NOTE, dishName, GOOD_NOTE, HELP, hint, itemNote, MARKET, REPAIR_NOTE, SELLING, SPEAKER, SUPPER_TEXT, FLOAT, HOME } from './words';
 import {
@@ -220,16 +221,16 @@ export class Hud {
     (stick.firstElementChild as HTMLElement).style.transform = `translate(${at.dx * 42}px, ${at.dy * 42}px)`;
   }
 
-  private speaker: Person | null = null;
+  private speaker: Person | NeighbourId | null = null;
   /** Called for every few letters that appear. */
-  onLetters: ((who: Person) => void) | null = null;
+  onLetters: ((who: Person | NeighbourId) => void) | null = null;
   /** Who is saying something right now; null once the sentence is out. */
-  get speaking(): Person | null { return !$('#talk').hidden && $('#line i')?.textContent ? this.speaker : null; }
+  get speaking(): Person | NeighbourId | null { return !$('#talk').hidden && $('#line i')?.textContent ? this.speaker : null; }
 
   /** A talk: portrait, name and words that appear as they are spoken. */
-  talk(who: Person, line: string, onClose?: () => void, hearts = ''): void {
+  talk(who: Person | NeighbourId, line: string, onClose?: () => void, hearts = ''): void {
     this.speaker = who;
-    $('#speaker').replaceChildren(SPEAKER[who], ...(hearts ? [h('i', {}, ` ${hearts}`)] : []));
+    $('#speaker').replaceChildren(isNeighbour(who) ? NEIGHBOURHOOD[who].name : SPEAKER[who], ...(hearts ? [h('i', {}, ` ${hearts}`)] : []));
     $<HTMLImageElement>('#portrait').src = `portraits/${who}.webp`;
     const shown = $('#line');
     // Screen readers get the whole sentence at once.
@@ -385,7 +386,7 @@ export class Hud {
   kitchen(state: FarmState, line: string, on: { cook(id: RecipeId): void; open(index: number): void; crock(): void }): void {
     const standing = state.crocks.flatMap((crock, index) => {
       if (!crock) return [];
-      const left = nightsLeft(crock, state.day);
+      const left = state.nightsLeft(crock);
       return [this.card(crock.recipe, `Khạp ${index + 1}: ${itemName(crock.recipe)}`, left ? `Còn ${left} đêm` : 'Tới ngày rồi', [h('button', { className: 'wood gold', key: `crock-${index}`, disabled: left > 0, onclick: () => on.open(index) }, left ? 'Đang ủ' : 'Giở ra')])];
     });
     const room = state.crocks.includes(null);

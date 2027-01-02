@@ -1,5 +1,5 @@
 import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOpen, rankOf, type RepairId, type Request, shipIsIn, weekday } from '../rules/hamlet';
-import { BUFFALO_CARE, EGGS, nightsLeft, type RecipeId } from '../rules/homestead';
+import { BUFFALO_CARE, EGGS, type RecipeId } from '../rules/homestead';
 import { BOAT_PRICE, floatOpen, TICKET_PRICE, wildOn } from '../rules/river';
 import type { SpotId } from '../world/layout';
 import { CLEARING, inSeason, seasonOn, SEASON_DAYS,
@@ -224,7 +224,7 @@ export function goal(state: FarmState): Goal {
   const wanted = state.day > 2 && marketOpen(state.hour) ? hotGoods(state.day, state.earned).find((id) => state.sellable(id) > 1) : undefined;
   if (wanted) return { text: `Chợ sáng đang hút ${low(wanted)}, đem ra bán đi`, at: 'market' };
   if (state.hour >= 17 && plots.some((p) => p.crop !== null)) return { text: 'Chiều tối rồi, vô nhà ngủ cho cây lớn', at: 'home' };
-  if (state.crocks.some((c) => c && !nightsLeft(c, state.day))) return { text: 'Khạp trong bếp tới ngày rồi, giở ra coi', at: 'kitchen' };
+  if (state.crocks.some((c) => c && !state.nightsLeft(c))) return { text: 'Khạp trong bếp tới ngày rồi, giở ra coi', at: 'kitchen' };
   if (state.eggs) return { text: 'Gà đẻ rồi, ra ổ lượm trứng', at: 'nest' };
   if (quest && state.day > 1 && plots.some((p) => p.crop !== null)) return { text: `${SPEAKER[quest.from]} đang cần ${low(quest.want)} (${Math.min(state.owned(quest.want), quest.amount)}/${quest.amount})`, at: quest.from };
   const bare = which((i) => plots[i].tilled && !plots[i].crop);

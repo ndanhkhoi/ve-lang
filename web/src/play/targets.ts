@@ -1,10 +1,12 @@
 import type { Seller } from '../people/seller';
 import { CLEARING, forageOn, isTool, stillThere } from '../rules/farm-state';
 import { marketOpen } from '../rules/hamlet';
-import { nightsLeft } from '../rules/homestead';
 import { BOAT_PRICE, floatOpen, wildOn } from '../rules/river';
 import { actionPicture } from '../ui/hud';
 import { ACTION_LABEL, ANGLE, CO_SAU, CURE_LABEL, FORAGE_LABEL, goal, MARKET, SPOT_LABEL, SUPPER_TEXT, takeLabel, TRAP_LABEL, BOAT, FLOAT, WILD_LABEL, HOME } from '../ui/words';
+import { presentLabel } from '../ui/neighbour-words';
+import type { Villagers } from '../people/villagers';
+import type { NeighbourId } from '../rules/neighbours';
 import { ANGLING, BUFFALO, COOKING, NEST, FORAGE_PLACES, onDock, PLOTS, type Point, type SpotId, SPOTS, STALLS, TRAPS } from '../world/layout';
 import { BERTH, FLOAT_BOATS, WILD_PLACES } from '../world/waterways';
 import { Rower } from './rower';
@@ -13,7 +15,8 @@ import { Session } from './session';
 /** What the player could do right here, what the big button says about it, and where the arrows lead. */
 export type Target = { kind: 'angle'; index: number } | { kind: 'trap'; index: number } | { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | { kind: 'seller' } | { kind: 'market' }
   | { kind: 'boat' } | { kind: 'ashore'; to: Point } | { kind: 'float' } | { kind: 'wild'; index: number }
-  | { kind: 'nest' } | { kind: 'buffalo' } | { kind: 'kitchen' } | null;
+  | { kind: 'nest' } | { kind: 'buffalo' } | { kind: 'kitchen' }
+  | { kind: 'neighbour'; id: NeighbourId } | null;
 
 /** What can be done from the boat: trade, gather, or step ashore. */
 export function findFromBoat(s: Session, rower: Rower): Target {
@@ -27,7 +30,7 @@ export function findFromBoat(s: Session, rower: Rower): Target {
 }
 
 /** The thing within reach. */
-export function findTarget(s: Session, seller: Seller, rower: Rower): Target {
+export function findTarget(s: Session, seller: Seller, villagers: Villagers, rower: Rower): Target {
   if (rower.aboard) return findFromBoat(s, rower);
   // Look a little ahead, so the plot in front wins over the one underfoot.
   const ahead = { x: s.at.x + Math.sin(s.facing) * 0.65, z: s.at.z + Math.cos(s.facing) * 0.65 };
@@ -45,6 +48,8 @@ export function findTarget(s: Session, seller: Seller, rower: Rower): Target {
   if (gap(COOKING) < Math.min(best, 1)) { best = gap(COOKING); found = { kind: 'kitchen' }; }
   if (gap(BUFFALO) < 2.1 && !found) found = { kind: 'buffalo' };
   if (seller.here && gap(seller.at) < Math.min(best, 1.5)) { best = gap(seller.at) - 0.3; found = { kind: 'seller' }; }
+  const neighbour = villagers.near(ahead, Math.min(best, 1.5));
+  if (neighbour) { best = neighbour.gap - 0.3; found = { kind: 'neighbour', id: neighbour.id }; }
   for (const stall of STALLS) if (gap(stall) < 3.1 && !found) found = { kind: 'market' };
   const finds = forageOn(s.state.day);
   FORAGE_PLACES.forEach((place, index) => {
@@ -73,9 +78,14 @@ export function showTarget(s: Session, found: Target): void {
   if (found.kind === 'spot' && found.id === 'ma' && s.state.canDine) return s.hud.prompt(SUPPER_TEXT.label, '../portraits/ma');
   if (found.kind === 'spot') return s.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : found.id === 'home' ? '' : `../portraits/${found.id}`);
   if (found.kind === 'boat') return s.state.boat ? s.hud.prompt(BOAT.board, 'xuong') : s.hud.prompt(BOAT.mend, 'xuong', s.state.money >= BOAT_PRICE);
+  if (found.kind === 'neighbour') {
+    // First a word; then there may be something to give.
+    const want = s.state.chatted.includes(found.id) ? s.state.presentFor(found.id) : null;
+    return want ? s.hud.prompt(presentLabel(want), want) : s.hud.prompt('Nói chuyện', `../portraits/${found.id}`);
+  }
   if (found.kind === 'nest') { const { eggs, hensFed, day, henFood } = s.state; return s.hud.prompt(eggs ? HOME.eggs : HOME.feed, eggs || !henFood ? 'trung' : henFood, eggs > 0 || (hensFed !== day && !!henFood)); }
   if (found.kind === 'buffalo') return s.hud.prompt(HOME.grass, 'sickle', s.state.buffaloFed !== s.state.day);
-  if (found.kind === 'kitchen') return s.hud.prompt(s.state.crocks.some((c) => c && !nightsLeft(c, s.state.day)) ? HOME.ready : HOME.cook, 'mam_ca_linh');
+  if (found.kind === 'kitchen') return s.hud.prompt(s.state.crocks.some((c) => c && !s.state.nightsLeft(c)) ? HOME.ready : HOME.cook, 'mam_ca_linh');
   if (found.kind === 'ashore') return s.hud.prompt(BOAT.ashore, '');
   if (found.kind === 'float') { s.hud.expect('cho-noi'); return s.hud.prompt(FLOAT.label, 'tien'); }
   if (found.kind === 'wild') { const id = wildOn(s.state.day)[found.index]!; return s.hud.prompt(WILD_LABEL[id], id); }

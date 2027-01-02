@@ -92,7 +92,7 @@ export const WEEKDAY = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
 const weekOf = (day: number): number => Math.floor((day - 1) / 7);
 
 /** Mâm cơm chiều: one dish from the garden or the water, eaten with ba má. */
-export const SUPPER = { from: 17, to: 21.5, energy: 10, morning: 5, points: 4, loved: 8, treatEvery: 5 } as const;
+export const SUPPER = { from: 17, to: 21.5, energy: 10, morning: 5, song: 3, points: 4, loved: 8, treatEvery: 5 } as const;
 export const supperTime = (hour: number): boolean => hour >= SUPPER.from && hour < SUPPER.to;
 
 /** What a big order pays, in times the usual price, after so many filled before it; the best suppliers are asked for a fourth thing. */

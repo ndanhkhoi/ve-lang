@@ -2,14 +2,17 @@ import { Seller } from '../people/seller';
 import { type GoodId, isCrop, isWet, itemName, MOST_TICKETS, QUESTS } from '../rules/farm-state';
 import { CLOSER, DECOR, type Friend, giftsGiven, REPAIR_ENERGY, REPAIRS } from '../rules/hamlet';
 import { BAC_BA, CLOSER_TEXT, CO_SAU, dishName, friendship, MA_GIVES, SPEAKER, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, story, SUPPER_TEXT, tiIdle, BOAT, FLOAT } from '../ui/words';
+import type { Villagers } from '../people/villagers';
+import { NEIGHBOURHOOD, type NeighbourId } from '../rules/neighbours';
+import { neighbourHearts, neighbourLine, neighbourStep, neighbourThanks } from '../ui/neighbour-words';
 import { type SpotId, SPOTS } from '../world/layout';
 import { Session } from './session';
 
 /** Talking, trading, eating and sleeping: everything that happens with other people. */
 export class Visits {
-  private turns = { ma: 0, ba: 0, ti: 0 };
+  private turns: Record<'ma' | 'ba' | 'ti', number> & Partial<Record<NeighbourId, number>> = { ma: 0, ba: 0, ti: 0 };
 
-  constructor(private s: Session, private seller: () => Seller) {}
+  constructor(private s: Session, private seller: () => Seller, private villagers: Villagers) {}
 
   visit(id: SpotId): void {
     this.s.input.release();
@@ -54,6 +57,33 @@ export class Visits {
         this.s.hud.notice(eaten.treat ? SUPPER_TEXT.treat : eaten.loved ? SUPPER_TEXT.loved : SUPPER_TEXT.gain, eaten.treat ? 'ca_phe' : 'suc');
         for (const { who, gift } of eaten.closer) this.befriended(who, gift);
       });
+    });
+  }
+
+  /** A word with somebody of the hamlet, or a present when they have already talked today. */
+  neighbour(id: NeighbourId): void {
+    const { s } = this;
+    const { state } = s;
+    const actor = this.villagers.actor(id)!;
+    s.input.release();
+    s.sound.tap();
+    s.face(actor.root.position);
+    const gift = state.chatted.includes(id) ? state.present(id) : null;
+    const closer = gift ? gift.closer : state.chat(id);
+    actor.once(gift ? 'thankful' : closer ? 'waving' : 'head_nod_yes', 1.8);
+    if (gift) { s.sound.good(); s.hud.notice(`Biếu ${NEIGHBOURHOOD[id].name} 1 ${itemName(gift.want).toLowerCase()}`, gift.want); }
+    s.changed();
+    const turn = (this.turns[id] = (this.turns[id] ?? -1) + 1);
+    const say = (line: string, then?: () => void) => s.hud.talk(id, line, then, neighbourHearts(state, id));
+    say(gift ? neighbourThanks(state, id) : neighbourLine(state, id, turn), () => {
+      if (!closer) return;
+      const { lines, help } = neighbourStep(state, id);
+      const tell = (k: number): void => {
+        if (lines[k]) return say(lines[k], () => setTimeout(() => tell(k + 1), 60));
+        s.sound.good();
+        s.hud.notice(help ? `♥ ${NEIGHBOURHOOD[id].name} giúp con: ${help.toLowerCase()}` : `♥ Thân với ${NEIGHBOURHOOD[id].name} hơn rồi`, `../portraits/${id}`);
+      };
+      setTimeout(() => tell(0), 60);
     });
   }
 
