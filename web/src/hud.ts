@@ -1,7 +1,6 @@
 import {
-  type Action, CROP_IDS, CROPS, type CropId, type FarmState, type Gender, type GoodId, GOOD_IDS, GOODS, type Held, isCrop, itemName, type Person, PESTS, type PestId, sellPrice, SUPPLY_IDS,
-  type SupplyId, TOOL_IDS, TOOLS, type ToolId, WEATHER, weatherOn,
-} from './farm-state';
+  type Action, CROP_IDS, CROPS, type CropId, type FarmState, type Gender, type GoodId, GOOD_IDS, GOODS, type Held, isCrop, isTool, itemName, type Person, PESTS, type PestId, sellPrice, SUPPLY_IDS,
+  type SupplyId, TOOL_IDS, TOOLS, type ToolId, WEATHER, weatherOn, type Wanted } from './farm-state';
 import { carries } from './art';
 import { DECOR, DECOR_IDS, type DecorId, hotGoods, PAGE_IDS, type PageId, PAGES, REPAIR_ENERGY, REPAIRS, shipIsIn, WEEKDAY, weekday } from './hamlet';
 import { DECOR_NOTE, dishName, GOOD_NOTE, HELP, hint, itemNote, MARKET, REPAIR_NOTE, SELLING, SPEAKER, SUPPER_TEXT } from './words';
@@ -34,6 +33,14 @@ export type ShopActions = { sell(id: CropId | GoodId, amount: number): void; see
 
 export type MarketActions = { sell(id: CropId | GoodId, amount: number): void; decor(id: DecorId): void; ship(): void; repair(): void };
 
+type Stall = 'sell' | 'order' | 'decor';
+
+/** Paintings that fill the screen beside a board, and which part of their height matters most. */
+const BACKDROPS = { 'ghe-hang': '8%', 'cho-rau': '70%', 'ghe-lon': '30%' };
+type Backdrop = keyof typeof BACKDROPS;
+/** How a board is laid out: beside a painting, as the basket, as the menu, or plain. */
+type Look = Backdrop | 'bag' | 'menu' | '';
+
 /** Something the player can turn on and off in the menu. */
 export type Switch = { name: string; note: string; on(): boolean; flip(): void };
 
@@ -47,7 +54,7 @@ export class Hud {
   private onClose: (() => void) | null = null;
   private typing = 0;
   private tab: Tab = 'seeds';
-  private stall: 'sell' | 'order' | 'decor' = 'sell';
+  private stall: Stall = 'sell';
   private chosen: { id: CropId | GoodId; seed: boolean } | null = null;
   private barKey = '';
 
@@ -74,8 +81,21 @@ export class Hud {
   }
 
   show(): void { $('#hud').hidden = false; }
+
+  /** Reads the paintings of a shop while the player walks up to it, so its board opens at once. Kept nowhere: the browser holds them as long as it likes. */
+  expect(...paintings: Backdrop[]): void {
+    for (const name of paintings) {
+      if (this.expected.has(name)) continue;
+      this.expected.add(name);
+      void Object.assign(new Image(), { src: `story/${name}.webp` }).decode().catch(() => this.expected.delete(name));
+    }
+  }
+  private expected = new Set<Backdrop>();
   /** True while a talk or a board covers the game. */
   get busy(): boolean { return !$('#talk').hidden || !$('#board').hidden; }
+
+  /** True while a board lies over the game: nothing moves behind it. */
+  get boarded(): boolean { return !$('#board').hidden; }
 
   /** The clock, in steps of ten minutes. */
   time(hour: number): void {
@@ -119,8 +139,8 @@ export class Hud {
 
   /** The row of seeds and supplies the player owns; digits pick from it. */
   barItems(state: FarmState, held: Held): Held[] {
-    const owned = (id: Held) => (isCrop(id) ? state.seeds[id] : state.goods[id]) > 0;
-    return [...CROP_IDS, ...SUPPLY_IDS].filter((id) => owned(id) || id === held);
+    const owned = (id: Held) => (isTool(id) ? id !== 'can_cau' || state.tools.can_cau : (isCrop(id) ? state.seeds[id] : state.goods[id]) > 0);
+    return [...TOOL_IDS, ...CROP_IDS, ...SUPPLY_IDS].filter((id) => owned(id) || id === held);
   }
 
   private drawBar(state: FarmState, held: Held): void {
@@ -130,7 +150,7 @@ export class Hud {
     if (key !== this.barKey) {
       this.barKey = key;
       bar.replaceChildren(...items.map((id, i) => {
-        const slot = h('button', { className: 'slot', key: id }, picture(seedPicture(id)), h('b'), i < 9 && h('kbd', {}, String(i + 1)));
+        const slot = h('button', { className: isTool(id) ? 'slot tool' : 'slot', key: id }, picture(seedPicture(id)), !isTool(id) && h('b'), i < 9 && h('kbd', {}, String(i + 1)));
         slot.setAttribute('role', 'radio');
         slot.addEventListener('click', () => this.on.choose(id));
         return slot;
@@ -138,10 +158,10 @@ export class Hud {
     }
     for (const slot of bar.children as HTMLCollectionOf<HTMLElement>) {
       const id = slot.dataset.key as Held;
-      const count = isCrop(id) ? state.seeds[id] : state.goods[id];
-      slot.querySelector('b')!.textContent = String(count);
+      const count = isTool(id) ? null : isCrop(id) ? state.seeds[id] : state.goods[id];
+      if (count !== null) slot.querySelector('b')!.textContent = String(count);
       slot.setAttribute('aria-checked', String(id === held));
-      slot.setAttribute('aria-label', `${isCrop(id) ? 'Giống ' : ''}${itemName(id)}: ${count}`);
+      slot.setAttribute('aria-label', `${isCrop(id) ? 'Giống ' : ''}${itemName(id)}${count === null ? '' : `: ${count}`}`);
       slot.classList.toggle('empty', count === 0);
       if (id === held && key) slot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
@@ -240,8 +260,17 @@ export class Hud {
     done?.();
   }
 
+  /** The tabs of a board; picking one starts its list from the top. */
+  private tabs<T extends string>(all: readonly (readonly [T, string])[], now: T, pick: (id: T) => void): HTMLElement[] {
+    return all.map(([id, name]) => {
+      const tab = h('button', { className: 'tab', key: `tab-${id}`, onclick: () => { $('#board-list').scrollTop = 0; pick(id); } }, name);
+      tab.setAttribute('aria-pressed', String(id === now));
+      return tab;
+    });
+  }
+
   /** Fills the big board and keeps the place of somebody using the keyboard. */
-  private board(title: string, state: FarmState, tabs: HTMLElement[], cards: HTMLElement[], foot: Children, boat = false, bag = false): void {
+  private board(title: string, state: FarmState, tabs: HTMLElement[], cards: HTMLElement[], foot: Children, look: Look = ''): void {
     const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
     const list = $('#board-list');
     const scroll = $('#board').hidden ? 0 : list.scrollTop;
@@ -250,26 +279,20 @@ export class Hud {
     $('#board-tabs').replaceChildren(...tabs);
     list.replaceChildren(...cards);
     $('#board-foot').replaceChildren(...foot.filter((f): f is Node | string => !!f));
-    $('#board').classList.toggle('boat', boat);
-    $('#board').classList.remove('menu');
+    const scenic = look in BACKDROPS;
+    $('#board').className = scenic ? 'scenic' : look;
+    $('#backdrop').hidden = !scenic;
+    if (scenic) $('#backdrop').style.backgroundImage = `url(story/${look}.webp)`;
+    if (scenic) $('#backdrop').style.backgroundPositionY = BACKDROPS[look as Backdrop];
     if ($('#board').hidden) this.open('#board');
-    $('#board').classList.toggle('bag', bag);
     list.scrollTop = scroll;
     this.fade('#board-list');
     if (focused) $('#board').querySelector<HTMLElement>(`[data-key="${focused}"]:not(:disabled)`)?.focus({ preventScroll: true });
   }
 
   /** The menu of the running game. The clock stands still while it is open. */
-  menu(state: FarmState, switches: Switch[], leave: () => void, help = false): void {
-    const again = (help: boolean) => () => {
-      $('#board-list').scrollTop = 0;
-      this.menu(state, switches, leave, help);
-    };
-    const tabs = ([['Tạm nghỉ', false], ['Cách chơi', true]] as const).map(([name, on]) => {
-      const tab = h('button', { className: 'tab', key: name, onclick: again(on) }, name);
-      tab.setAttribute('aria-pressed', String(on === help));
-      return tab;
-    });
+  menu(state: FarmState, switches: Switch[], leave: () => void, page: 'rest' | 'help' = 'rest'): void {
+    const tabs = this.tabs([['rest', 'Tạm nghỉ'], ['help', 'Cách chơi']], page, (id) => this.menu(state, switches, leave, id));
     const rows = switches.map(({ name, note, on, flip }) => {
       const row = h('button', { className: 'switch', key: name, onclick: () => { flip(); this.menu(state, switches, leave); } }, h('span', { className: 'about' }, h('b', {}, name), h('small', {}, note)), h('i'));
       row.setAttribute('role', 'switch');
@@ -278,12 +301,11 @@ export class Hud {
     });
     const fine = matchMedia('(pointer: fine)').matches;
     const pages = HELP.map(({ image, name, touch, keys }) => this.card(image, name, fine ? keys : touch, []));
-    this.board('Menu', state, tabs, help ? pages : rows, [
+    this.board('Menu', state, tabs, page === 'help' ? pages : rows, [
       h('p', {}, h('b', {}, `Vườn của ${state.playerName}, ngày ${state.day}`), 'Vườn tự lưu sau mỗi việc.'),
       h('button', { className: 'wood', key: 'leave', onclick: leave }, 'Về màn hình đầu'),
       h('button', { className: 'wood green', key: 'go', onclick: () => this.close() }, 'Chơi tiếp'),
-    ]);
-    $('#board').classList.add('menu');
+    ], 'menu');
   }
 
   private card(image: string, name: string, note: string, side: Children, locked = false): HTMLElement {
@@ -291,21 +313,12 @@ export class Hud {
   }
 
   shop(state: FarmState, line: string, on: ShopActions): void {
-    const again = (tab: Tab) => () => {
-      this.tab = tab;
-      $('#board-list').scrollTop = 0;
-      this.shop(state, line, on);
-    };
-    const tabs = TABS.map(([id, name]) => {
-      const tab = h('button', { className: 'tab', key: id, onclick: again(id) }, name);
-      tab.setAttribute('aria-pressed', String(id === this.tab));
-      return tab;
-    });
+    const tabs = this.tabs(TABS, this.tab, (tab) => { this.tab = tab; this.shop(state, line, on); });
     const buy = (key: string, cost: number, action: () => void, owned?: number) => [
       owned !== undefined && h('small', { className: 'owned' }, `Có ${owned}`),
       h('button', { className: 'wood green', key, disabled: state.money < cost, onclick: action }, 'Mua', price(cost)),
     ];
-    this.board('Ghe bác Ba', state, tabs, this.shopCards(state, on, buy), [h('img', { src: 'portraits/bac-ba.webp', alt: '' }), h('p', {}, this.tab === 'sell' ? SELLING : line)], true);
+    this.board('Ghe bác Ba', state, tabs, this.shopCards(state, on, buy), [h('img', { src: 'portraits/bac-ba.webp', alt: '' }), h('p', {}, this.tab === 'sell' ? SELLING : line)], 'ghe-hang');
   }
 
   private shopCards(state: FarmState, on: ShopActions, buy: (key: string, cost: number, action: () => void, owned?: number) => Children): HTMLElement[] {
@@ -345,15 +358,10 @@ export class Hud {
 
   /** The morning market: today's prices, and things for the yard. */
   market(state: FarmState, line: string, on: MarketActions): void {
-    const again = (stall: 'sell' | 'order' | 'decor') => () => { this.stall = stall; $('#board-list').scrollTop = 0; this.market(state, line, on); };
     const { order } = state;
     if (!order && this.stall === 'order') this.stall = 'sell';
-    const stalls = [['sell', 'Bán hàng'], ...(order ? [['order', 'Ghe lớn']] : []), ['decor', 'Sắm đồ']] as ['sell' | 'order' | 'decor', string][];
-    const tabs = stalls.map(([id, name]) => {
-      const tab = h('button', { className: 'tab', key: id, onclick: again(id) }, name);
-      tab.setAttribute('aria-pressed', String(id === this.stall));
-      return tab;
-    });
+    const stalls: [Stall, string][] = [['sell', 'Bán hàng'], ...(order ? [['order', 'Ghe lớn'] as [Stall, string]] : []), ['decor', 'Sắm đồ']];
+    const tabs = this.tabs(stalls, this.stall, (stall) => { this.stall = stall; this.market(state, line, on); });
     const mend = state.nextRepair;
     const repair = mend && this.card(`sua-${mend}`, `Sửa nhà: ${REPAIRS[mend].name}`, `${REPAIR_NOTE[mend]}. +${REPAIR_ENERGY} sức mỗi ngày`, [h('button', { className: 'wood gold', key: 'repair', disabled: state.money < REPAIRS[mend].price, onclick: on.repair }, 'Làm', price(REPAIRS[mend].price))]);
     const wanted = this.stall === 'order' && order ? [
@@ -363,11 +371,11 @@ export class Hud {
     const cards = wanted ?? (this.stall === 'sell' ? this.sellCards(state, on.sell, true) : [...(repair ? [repair] : []), ...DECOR_IDS.filter((id) => carries(`models/${id}.glb`)).map((id) => this.card(id, DECOR[id].name, DECOR_NOTE[id], state.decor.includes(id)
       ? [h('span', { className: 'owned' }, 'Đã có')]
       : [h('button', { className: 'wood green', key: id, disabled: state.money < DECOR[id].price, onclick: () => on.decor(id) }, price(DECOR[id].price))]))]);
-    this.board('Chợ trên bến', state, tabs, cards, [h('p', {}, this.stall === 'sell' ? line : this.stall === 'order' && order ? MARKET.order(order, shipIsIn(state.day), state.gender) : MARKET.decor)], true);
+    this.board('Chợ trên bến', state, tabs, cards, [h('p', {}, this.stall === 'sell' ? line : this.stall === 'order' && order ? MARKET.order(order, shipIsIn(state.day), state.gender) : MARKET.decor)], this.stall === 'order' ? 'ghe-lon' : 'cho-rau');
   }
 
   /** Mâm cơm chiều: what is in the basket, by the name of the dish it would make. */
-  supper(state: FarmState, pick: (id: Parameters<typeof itemName>[0]) => void): void {
+  supper(state: FarmState, pick: (id: Wanted) => void): void {
     const cards = state.dishes.map((id) => this.card(id, dishName(id), `${itemName(id)}, đang có ${state.owned(id)}`, [h('button', { className: 'wood green', key: id, onclick: () => pick(id) }, 'Nấu')]));
     this.board(SUPPER_TEXT.title, state, [], cards, [h('img', { src: 'portraits/ma.webp', alt: '' }), h('p', {}, SUPPER_TEXT.ask)]);
   }
@@ -392,10 +400,10 @@ export class Hud {
   }
 
   private bagTabs(state: FarmState, now: 'bag' | 'book'): HTMLElement[] {
-    return ([['bag', 'Giỏ', () => this.bag(state)], ['book', 'Sổ', () => { this.on.turn(); this.book(state); }]] as const).map(([id, name, open]) => {
-      const tab = h('button', { className: 'tab', key: `tab-${id}`, onclick: open }, name);
-      tab.setAttribute('aria-pressed', String(id === now));
-      return tab;
+    return this.tabs([['bag', 'Giỏ'], ['book', 'Sổ']], now, (id) => {
+      if (id === 'bag') return this.bag(state);
+      this.on.turn();
+      this.book(state);
     });
   }
 
@@ -435,7 +443,7 @@ export class Hud {
     this.board('Giỏ đồ', state, this.bagTabs(state, 'bag'), [
       ...sections.filter(([, some]) => some.length).map(([name, some]) => h('section', { className: 'page' }, h('b', {}, name), h('div', { className: 'grid' }, ...some))),
       ...(things.length ? [] : [h('p', { className: 'none' }, 'Giỏ trống trơn.')]),
-    ], foot, false, true);
+    ], foot, 'bag');
   }
 
   /**

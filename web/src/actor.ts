@@ -3,7 +3,8 @@ import { share } from './look';
 import { clearView } from './materials';
 import { FarmPoser, type Job } from './farm-moves';
 import { teachGrip } from './grip';
-import { TOOLS } from './tools';
+import type { ToolId } from './farm-state';
+import { CARRIED, TOOLS } from './tools';
 
 export type Gait = 'breathing_idle' | 'neutral_idle' | 'standing_idle' | 'happy_idle' | 'bored_idle' | 'standard_walk' | 'slow_run';
 export type Move = 'waving' | 'cheering' | 'thankful' | 'head_nod_yes';
@@ -139,6 +140,31 @@ export class Actor {
     this.gait.reset().setEffectiveWeight(1).fadeIn(0.2).play();
   }
 
+  /** What this person walks about with in the right hand; null for empty hands. */
+  take(tool: ToolId | null): void {
+    if (this.carried) CARRIED[this.carried].tool.removeFromParent();
+    this.carried = tool;
+  }
+  private carried: ToolId | null = null;
+
+  /** Keeps the tool in the palm while the arm swings. During a job the job decides where its own tool is. */
+  private bear(): void {
+    if (!this.carried) return;
+    const { tool, pitch, behind } = CARRIED[this.carried];
+    const busy = this.job && TOOLS[this.job.action];
+    if (this.job && busy !== tool) return void tool.removeFromParent();
+    if (busy === tool && tool.visible && tool.scale.x > 0.5) return;
+    if (tool.parent !== this.root) this.root.add(tool);
+    tool.visible = true;
+    tool.scale.setScalar(1);
+    tool.rotation.set(-pitch, 0, 0);
+    this.palm ??= this.root.getObjectByName('mixamorigRightHand') ?? this.root.getObjectByName('mixamorig:RightHand')!;
+    this.root.worldToLocal(this.palm.getWorldPosition(tool.position));
+    tool.position.y -= 0.07 + Math.sin(pitch) * behind;
+    tool.position.z -= Math.cos(pitch) * behind;
+  }
+  private palm: Object3D | null = null;
+
   /** Shows farm work at a moment from 0 to 1; null puts the tool away. */
   work(action: Job | null, t = 0): void {
     const tool = this.job && TOOLS[this.job.action];
@@ -219,10 +245,11 @@ export class Actor {
     }
     if (this.body) {
       const tool = this.job && TOOLS[this.job.action] !== null;
-      const want = [tool || (this.rail && this.rail.right), (tool && this.job!.action !== 'water' && this.job!.action !== 'harvest') || (this.rail && !this.rail.right)];
+      const want = [tool || this.carried !== null || (this.rail && this.rail.right), (tool && this.job!.action !== 'water' && this.job!.action !== 'harvest') || (this.rail && !this.rail.right)];
       this.closed = this.closed.map((now, i) => now + ((want[i] ? 1 : 0.12) - now) * (1 - Math.exp(-10 * delta)));
       this.body.morphTargetInfluences = this.closed;
     }
     if (this.job) this.poser.apply(this.job.action, this.job.t, TOOLS[this.job.action]);
+    this.bear();
   }
 }

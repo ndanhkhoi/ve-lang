@@ -125,8 +125,11 @@ export type Trap = { kind: TrapId; day: number } | null;
 export const TRAP_SPOTS = 4;
 export type Gender = 'nu' | 'nam';
 export type Blocked = 'watered' | 'tired' | 'no-seed' | 'not-seed' | 'no-feed' | 'fed' | 'pest';
-/** What the player holds ready: seeds for an empty plot, or something to put on a growing one. */
-export type Held = CropId | SupplyId;
+/** What the player holds: a tool, seeds for an empty plot, or something to put on a growing one. */
+export type Held = CropId | SupplyId | ToolId;
+/** Everybody has a plain hoe, can and sickle; bác Ba sells better ones, and the rod. */
+export const HAND_TOOLS: Record<ToolId, string> = { hoe: 'Cuốc', can: 'Bình tưới', sickle: 'Liềm', can_cau: 'Cần câu' };
+const TOOL_FOR: Partial<Record<Action, ToolId>> = { till: 'hoe', water: 'can', harvest: 'sickle' };
 export type Plot = { tilled: boolean; crop: CropId | null; growth: number; watered: boolean; fed: FeedId | null; pest: PestId | null; pestNights: number };
 export type Person = 'ti' | 'ma' | 'ba' | 'bac-ba' | 'co-sau';
 export type Wanted = CropId | GoodId;
@@ -142,7 +145,8 @@ export const QUESTS: Request[] = [
 ];
 
 export const isCrop = (id: string): id is CropId => Object.hasOwn(CROPS, id);
-export const itemName = (id: Wanted): string => (isCrop(id) ? CROPS[id].name : GOODS[id].name);
+export const isTool = (id: string): id is ToolId => Object.hasOwn(TOOLS, id);
+export const itemName = (id: Wanted | ToolId): string => (isCrop(id) ? CROPS[id].name : isTool(id) ? HAND_TOOLS[id] : GOODS[id].name);
 export const sellPrice = (id: Wanted): number => (isCrop(id) ? CROPS[id].sellPrice : GOODS[id].sellPrice);
 
 /** The name a player typed, tidied up. Empty when there is nothing usable in it. */
@@ -326,6 +330,15 @@ export class FarmState {
     if (plot.pest) return PESTS[plot.pest].cure ? 'cure' : 'catch';
     if (isFeed(held) && !plot.fed) return 'feed';
     return plot.watered ? null : 'water';
+  }
+
+  /** What has to be taken up first to do the next job on a plot; null when the right thing is already in the hand. */
+  toTake(index: number, held: Held): Held | null {
+    const action = this.nextAction(index, held);
+    if (!action) return null;
+    if (action === 'plant') return isCrop(held) ? null : CROP_IDS.find((id) => this.seeds[id] > 0) ?? null;
+    const tool = TOOL_FOR[action];
+    return tool && tool !== held ? tool : null;
   }
 
   cost(action: Action): number {

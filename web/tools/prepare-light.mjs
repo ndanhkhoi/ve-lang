@@ -23,7 +23,7 @@ for (const folder of ['models', 'characters']) {
     const name = file.slice(0, -4);
     const model = await io.read(from + file);
     const before = triangles(model);
-    const wanted = folder === 'characters' ? (LEADS.includes(name) ? 11000 : 6500) : Math.max(700, before * (LEAFY.includes(name) ? 0.55 : 0.3));
+    const wanted = folder === 'characters' ? (LEADS.includes(name) ? 11000 : 6500) : Math.max(700, before * (LEAFY.includes(name) ? 0.55 : name === 'ghe-bac-ba' ? 0.2 : 0.3));
     const picture = folder === 'characters' ? (LEADS.includes(name) ? 1024 : 512) : 512;
     const ratio = Math.min(1, wanted / before);
     await model.transform(dequantize(), weld(), simplify({ simplifier: MeshoptSimplifier, ratio, error: folder === 'characters' ? 0.004 : name === 'luc-binh' ? 0.12 : 0.02 }), prune({ keepLeaves: true }),

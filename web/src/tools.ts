@@ -1,6 +1,7 @@
 import { Color, Group, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Job } from './farm-moves';
+import type { ToolId } from './farm-state';
 import { Shape } from './shapes';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -31,5 +32,9 @@ rod.castShadow = true;
 export const ROD_TIP = V(0, -0.07, 2.55);
 
 export const TOOLS: Record<Job, Object3D | null> = { till: hoe, plant: null, feed: null, water: can, harvest: sickle, catch: null, cure: null, angle: rod };
+/** How a tool is carried between jobs: which one, how far its front points up, and how far behind the hand it reaches. */
+export const CARRIED: Record<ToolId, { tool: Object3D; pitch: number; behind: number }> = {
+  hoe: { tool: hoe, pitch: 0.22, behind: 0.5 }, can: { tool: can, pitch: 0, behind: 0 }, sickle: { tool: sickle, pitch: -0.5, behind: 0 }, can_cau: { tool: rod, pitch: 0.75, behind: 0.1 },
+};
 /** Where water leaves the can, in the can's own space. */
 export const SPOUT = V(0, -0.1, 0.3);

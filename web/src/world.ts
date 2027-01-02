@@ -5,7 +5,7 @@ import {
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId, stillThere } from './farm-state';
 import {
-  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
+  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, GOODS_BOAT, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
@@ -142,6 +142,13 @@ export class World {
   rustles(p: Point): boolean {
     return this.brush.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 0.55)
       || PLOTS.some((q, i) => this.crops[i].visible && this.tall[i] && Math.abs(q.x - p.x) < 0.85 && Math.abs(q.z - p.z) < 0.85);
+  }
+
+  /** Where bác Ba stands on the deck of his boat, which rocks and rises with the tide. */
+  deck(into: Vector3): Vector3 {
+    const [goods] = this.boats;
+    goods.updateMatrixWorld();
+    return goods.localToWorld(into.set(-0.1, 0.45, -0.3));
   }
 
   /** Moves what floats. */
@@ -330,6 +337,8 @@ export class World {
       plant.position.set(p.x, y + 0.07, p.z);
       plant.rotation.y = (i % 4) * (Math.PI / 2);
       this.soil.push(soil);
+      // A seedling is small, but it is what the player comes to look at.
+      plant.userData.always = true;
       this.crops.push(plant);
       for (const list of [this.pests, this.fedMarks]) {
         const extra = this.add(grain, plain);
@@ -375,9 +384,9 @@ export class World {
       this.scene.add(boat);
       return boat;
     };
-    // Bác Ba's goods boat lies at the landing with its painted bow towards the yard; the plain ones are the neighbours'.
-    const goods = moor(-11.9, 3.9, 0.06);
-    this.model(this.light ? 'ghe-cho' : 'ghe-bac-ba', goods, -0.42);
+    // The plain ones are the neighbours'.
+    const goods = moor(GOODS_BOAT.x, GOODS_BOAT.z, GOODS_BOAT.turn);
+    this.model('ghe-bac-ba', goods, -0.42);
     const tied = [moor(12.6, -3.5, 1.35), moor(-13.2, -9, -1.5)];
     for (const boat of tied) this.model('xuong-cot', boat, -0.26);
     this.boats = [goods, ...tied, ...MARKET_BOATS.map(({ x, z, turn, file }) => {
@@ -672,7 +681,7 @@ export class World {
     put('weed_plant_02', edge(this.light ? 8 : 26), (o) => o.children.slice(1).forEach((extra) => extra.removeFromParent()), true);
     put('shrub_03', [...edge(8), { x: 1.1, z: 5.2 }, { x: 8.5, z: 9.9 }], undefined, true);
     put('calathea_orbifolia_01', [{ x: 1.25, z: 8.8, scale: 1.2 }, { x: 1.2, z: 9.7, scale: 1 }, { x: 8.35, z: 9.2, scale: 1.2 }], undefined, true);
-    if (!this.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: SPOTS['bac-ba'].x + 0.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
+    if (!this.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: -9.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
     put('wooden_bucket_02', [{ x: 1.5, z: 7.3, scale: 1 }, { x: -9.9, z: 8.5, y: 0.1, scale: 1 }]);
     // Lu nước catch the rain from every roof, and each yard has its altar to heaven.
     put('jar', JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })));

@@ -385,3 +385,20 @@ it('keeps the hour in the save and wakes up in the morning', () => {
   state.sleep();
   expect(state.hour).toBe(6.25);
 });
+
+describe('what has to be in the hand', () => {
+  it('asks for the hoe, seeds, the can and the sickle in turn, and never twice', () => {
+    const state = new FarmState('Út');
+    expect(state.toTake(0, 'lua')).toBe('hoe');
+    expect(state.toTake(0, 'hoe')).toBeNull();
+    state.work(0, 'hoe');
+    expect(state.toTake(0, 'hoe')).toBe('lua');
+    state.work(0, 'lua');
+    expect(state.toTake(0, 'lua')).toBe('can');
+    state.work(0, 'can');
+    expect(state.plots[0].watered).toBe(true);
+    expect(state.toTake(0, 'can')).toBeNull();
+    state.plots[0].growth = CROPS.lua.days;
+    expect(state.toTake(0, 'can')).toBe('sickle');
+  });
+});

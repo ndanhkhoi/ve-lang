@@ -104,7 +104,9 @@ export const CLOTHES: Point = { x: -7.7, z: 6.5 };
 export const TRELLIS: Point = { x: -3.3, z: 4.7 };
 /** Trunks of the fruit garden between the houses. */
 export const ORCHARD: Point[] = [{ x: -8.5, z: 22.5 }, { x: -4, z: 24.5 }, { x: 1.2, z: 22.6 }, { x: 5.6, z: 24.6 }, { x: 10.2, z: 22.4 }, { x: 20, z: 12 }, { x: 25.5, z: 10.5 }, { x: 22, z: 6 }, { x: 27, z: 5 }];
-export const DOCK = box(-12.4, -8.8, 8.2, 9.8);
+export const DOCK = box(-14.2, -8.8, 8.2, 9.8);
+/** Bác Ba's goods boat lies along the landing, its painted bow against the bank. */
+export const GOODS_BOAT = { x: -12.9, z: 6.72, turn: Math.PI / 2 };
 export const START: Point = { x: -0.6, z: 11.6 };
 
 export const SPOTS = {
@@ -112,7 +114,8 @@ export const SPOTS = {
   ma: { x: 2.95, z: 9.34 },
   ba: { x: 6.95, z: 9.8 },
   ti: { x: -2.6, z: 7 },
-  'bac-ba': { x: -9.2, z: 9 },
+  // On the landing, where his customers stand; he himself is aboard.
+  'bac-ba': { x: -13.1, z: 8.55 },
 } satisfies Record<string, Point>;
 export type SpotId = keyof typeof SPOTS;
 
@@ -136,12 +139,12 @@ const ROUND: (Point & { r: number })[] = [
   ...JARS.map((p) => ({ ...p, r: 0.4 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
   ...[-1.25, 1.25].map((d) => ({ x: CLOTHES.x, z: CLOTHES.z + d, r: 0.25 })), { ...CLOTHES, r: 0.45 }, ...[[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]].map(([dx, dz]) => ({ x: TRELLIS.x + dx, z: TRELLIS.z + dz, r: 0.22 })),
   ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.95 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.3 })), { ...BASINS, r: 0.8 }, ...BICYCLES.flatMap((p) => [-0.5, 0.4].map((d) => ({ x: p.x + d * Math.cos(p.turn), z: p.z - d * Math.sin(p.turn), r: 0.42 }))), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
-  ...(['ma', 'ba', 'ti', 'bac-ba'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
+  ...(['ma', 'ba', 'ti'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })), { x: -9.5, z: GOODS_BOAT.z, r: 0.9 },
 ];
 
 /** Good places to sit with a rod, and which way the water lies. */
 export const ANGLING: (Point & { face: number })[] = [
-  { x: -12, z: 8.9, face: -Math.PI / 2 }, { x: 9.2, z: 10.4, face: Math.PI / 2 }, { x: 2, z: -15.3, face: Math.PI }, { x: 13.2, z: 15.4, face: Math.PI },
+  { x: -10.8, z: 9.5, face: 0 }, { x: 9.2, z: 10.4, face: Math.PI / 2 }, { x: 2, z: -15.3, face: Math.PI }, { x: 13.2, z: 15.4, face: Math.PI },
 ];
 /** Where a set hook or a net can stand overnight; each is in the water, an arm's length from the bank. */
 export const TRAPS: Point[] = [{ x: 3.2, z: 2.2 }, { x: 5.6, z: -3.8 }, { x: -1.6, z: -9.8 }, { x: -13.4, z: 14.6 }];
@@ -184,6 +187,9 @@ export function shore(p: Point): number {
   const far = Math.min(...FAR_BANKS.map((b) => edge(b, p))) + 6 * wobble;
   return Math.min(near + wobble * 0.6, far);
 }
+
+/** On the planks beside bác Ba's boat. */
+export const onDock = (p: Point) => inside(DOCK, p, -0.1);
 
 /** In the rice fields: how far inside a flooded square, in metres; negative on the walls between them and outside. */
 export function paddy(p: Point): number {

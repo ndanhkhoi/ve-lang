@@ -25,6 +25,8 @@ export class Far {
     const eye = camera.position;
     for (const mesh of this.things) {
       let near: number;
+      // Crops change their shape as they grow, and a new shape has not been measured yet.
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
       let radius = mesh.geometry.boundingSphere!.radius;
       if (mesh instanceof InstancedMesh) {
         // A square full of plants counts from its nearest edge, and each plant by its own size.
@@ -37,8 +39,10 @@ export class Far {
         radius = this.sphere.radius;
         near = this.sphere.center.distanceTo(eye) - radius;
       }
-      if (near < 6 || radius / near > this.limit) mesh.layers.enable(0);
-      else mesh.layers.disable(0);
+      const size = near < 6 ? 1 : radius / near;
+      // A little slack between showing and hiding, so nothing blinks at the border.
+      if (size > this.limit) mesh.layers.enable(0);
+      else if (size < this.limit * 0.8) mesh.layers.disable(0);
     }
   }
 
@@ -46,7 +50,7 @@ export class Far {
     this.things = [];
     this.scene.traverse((node: Object3D) => {
       // People decide for themselves; they move, and their shape says nothing about where they are.
-      if (!(node instanceof Mesh) || 'isSkinnedMesh' in node || !node.frustumCulled) return;
+      if (!(node instanceof Mesh) || 'isSkinnedMesh' in node || !node.frustumCulled || node.userData.always) return;
       if (!node.geometry.boundingSphere) node.geometry.computeBoundingSphere();
       if (Number.isFinite(node.geometry.boundingSphere?.radius)) this.things.push(node);
     });

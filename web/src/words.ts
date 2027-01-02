@@ -1,6 +1,5 @@
 import {
-  type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn,
-} from './farm-state';
+  type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn, type Wanted } from './farm-state';
 import type { SpotId } from './layout';
 import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOpen, type RepairId, type Request, shipIsIn, weekday } from './hamlet';
 import { TICKET_PRICE } from './river';
@@ -10,6 +9,8 @@ import { TICKET_PRICE } from './river';
 export const ACTION_LABEL: Record<Action, string> = {
   till: 'Cuốc đất', plant: 'Gieo', feed: 'Bón phân', water: 'Tưới', harvest: 'Thu hoạch', catch: 'Bắt ốc', cure: 'Trị sâu rầy',
 };
+/** The big button when the job here takes something that is not in the hand yet. */
+export const takeLabel = (id: Held): string => (isCrop(id) ? 'Cầm hột giống' : `Cầm ${itemName(id).toLowerCase()}`);
 export const CURE_LABEL: Record<PestId, string> = { oc: 'Bắt ốc', ray: 'Xịt thuốc rầy', sau: 'Xịt thuốc sâu', chuot: 'Đặt bẫy' };
 /** What bác Ba says when it is the player who has something to sell. */
 export const SELLING = 'Đồ nhà mình trồng hả con? Đưa bác coi, bác trả giá đàng hoàng.';
@@ -23,7 +24,7 @@ export const CO_SAU = {
   enough: 'Mua vậy được rồi con, để dành tiền mua giống nữa.',
   poor: 'Chưa có tiền thì thôi, bữa khác mua giúp cô cũng được.',
 };
-const low = (id: Parameters<typeof itemName>[0]) => itemName(id).toLowerCase();
+const low = (id: Held | Wanted) => itemName(id).toLowerCase();
 
 export function blockedText(reason: Blocked, held: Held, pest: PestId | null): string {
   if (reason === 'pest') return `${PESTS[pest!].name} phá rồi! Ra bác Ba mua ${low(PESTS[pest!].cure!)}`;
@@ -157,7 +158,7 @@ export const GOOD_NOTE: Record<GoodId, string> = {
   cau_cam: 'Cắm dưới mương, sáng mai thăm', luoi: 'Giăng ngang mương, sáng mai kéo. Nước rong thì đầy cá', ve_so: 'Chiều xổ, sáng mai biết',
   banh_it: 'Ăn hồi 10 sức', ca_phe: 'Uống tỉnh người, hồi 16 sức',
 };
-export function itemNote(id: Parameters<typeof itemName>[0], seed = false): string {
+export function itemNote(id: Wanted, seed = false): string {
   if (!isCrop(id)) return GOOD_NOTE[id];
   const { days, again, sellPrice } = CROPS[id];
   if (!seed) return `Bán ${sellPrice} đồng`;
@@ -207,13 +208,13 @@ export const FORAGE_LABEL: Partial<Record<GoodId, string>> = { dua_xiem: 'Lượ
 export const foodText = (id: GoodId) => `${GOODS[id].name}: +${GOODS[id].energy} sức`;
 
 /** Mâm cơm chiều: what má makes of whatever is brought in. */
-const DISHES: Partial<Record<Parameters<typeof itemName>[0], string>> = {
+const DISHES: Partial<Record<Wanted, string>> = {
   muong: 'Rau muống xào tỏi', lua: 'Cơm gạo mới, kho quẹt', cai: 'Canh cải nấu gừng', sa: 'Gà xào sả ớt', khoai: 'Khoai lang luộc, mắm đường', dua: 'Dưa hấu ướp lạnh tráng miệng', dua_leo: 'Dưa leo bóp giấm',
   ot: 'Cá kho ớt cay xè', ca_chua: 'Trứng chưng cà chua', dau_bap: 'Đậu bắp luộc chấm chao', bap: 'Canh bắp nấu tôm khô', khom: 'Khóm xào lòng', bi: 'Canh bí đỏ đậu phộng', ca: 'Cà tím nướng mỡ hành',
   oc: 'Ốc luộc lá ổi', dua_xiem: 'Thịt kho nước dừa', chuoi: 'Chuối chưng nước cốt dừa', dien_dien: 'Canh chua bông điên điển', bong_sung: 'Lẩu mắm bông súng', cua: 'Canh riêu cua đồng', nam_rom: 'Nấm rơm kho tiêu',
   ca_ro: 'Cá rô kho tộ', ca_loc: 'Cá lóc nướng trui', ca_tre: 'Cá trê chiên, mắm gừng', ca_linh: 'Cá linh kho lạt', tom: 'Tôm càng kho tàu',
 };
-export const dishName = (id: Parameters<typeof itemName>[0]): string => DISHES[id] ?? itemName(id);
+export const dishName = (id: Wanted): string => DISHES[id] ?? itemName(id);
 export const SUPPER_TEXT = {
   label: 'Dọn cơm', title: 'Mâm cơm chiều', ask: 'Má: Chiều nay ăn gì con? Chọn một món, má nấu cho.',
   bare: 'Nhà hổng còn gì nấu con ơi. Kiếm mớ rau hay con cá về đây, má làm bữa cơm cho cả nhà.',

@@ -11,14 +11,14 @@ import { Angler, type Strike } from './angler';
 import { Animals } from './animals';
 import { carries, fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, followScreen, guardViewport, scaleInterface, view } from './device';
-import { type Person, type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isWet, itemName, QUESTS, stillThere } from './farm-state';
+import { type Person, type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isTool, isWet, itemName, QUESTS, stillThere } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
 import { Far, GRASS_ENDS } from './far';
 import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
-import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, hidden, LOG_BRIDGE, logHeight, onLane, PLOTS, type Point, SELLERS, shore, smoothstep, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
+import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, hidden, LOG_BRIDGE, logHeight, onDock, onLane, PLOTS, type Point, SELLERS, shore, smoothstep, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
 import { nature, setLook } from './look';
 import { clock } from './clock';
 import { thinNear } from './materials';
@@ -31,7 +31,7 @@ import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
 import { forgeTools, SPOUT, TOOLS } from './tools';
-import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, CLOSER_TEXT, dishName, CO_SAU, CURE_LABEL, foodText, FORAGE_LABEL, friendship, goal, intro, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, SPOT_LABEL, STOPPED, story, SUPPER_TEXT, tiIdle, TRAP_LABEL, WADING } from './words';
+import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, takeLabel, CLOSER_TEXT, dishName, CO_SAU, CURE_LABEL, foodText, FORAGE_LABEL, friendship, goal, intro, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, SPOT_LABEL, STOPPED, story, SUPPER_TEXT, tiIdle, TRAP_LABEL, WADING } from './words';
 import { keepUpdated } from './update';
 import { World } from './world';
 
@@ -77,7 +77,7 @@ function loadGame(): FarmState | null {
 
 class Game {
   private state = new FarmState('');
-  private held: Held = 'lua';
+  private held: Held = 'hoe';
   private target: Target = null;
   private at: Point = { ...START };
   private facing = Math.PI;
@@ -119,6 +119,8 @@ class Game {
   /** A device that holds itself to 30 pictures a second gains nothing from giving things up. */
   private capped = false;
   private frames = 0;
+  /** Pictures still to be drawn behind an open board, after something in the world has changed. */
+  private fresh = 0;
   private last = 0;
   private hud: Hud;
   private splashes: Splashes;
@@ -178,7 +180,7 @@ class Game {
     for (const id of ['ma', 'ba', 'ti', 'bac-ba'] as const) {
       const { root } = people[id];
       root.position.set(SPOTS[id].x, floorHeight(SPOTS[id]), SPOTS[id].z);
-      root.rotation.y = { ma: 0.12, ba: 0.1, ti: 0.5, 'bac-ba': 1.2 }[id];
+      root.rotation.y = { ma: 0.12, ba: 0.1, ti: 0.5, 'bac-ba': 0 }[id];
       scene.add(root);
     }
     // Ba má rest on the porch: she on the plank bed, he in the hammock.
@@ -197,8 +199,10 @@ class Game {
   /** Puts the chosen lead on the stage. */
   private become(gender: Gender): void {
     const { people } = this;
+    people.player.take(null);
     people.player.root.removeFromParent();
     people.player = this.players[gender];
+    this.hold(this.held);
     this.scene.add(people.player.root);
     for (const id of ['ma', 'ba', 'ti', 'bac-ba', 'co-sau'] as const) people[id].watching = people.player.root;
     people['co-sau'].restless = false;
@@ -253,6 +257,7 @@ class Game {
 
   /** Redraws and saves after anything happened on the farm. */
   private changed(): void {
+    this.fresh = 3;
     this.world.refresh(this.state);
     this.hud.refresh(this.state, this.held);
     this.sky.set(this.state.weather);
@@ -263,10 +268,16 @@ class Game {
     }
   }
 
+  /** Takes something up; a tool is then seen in the hand. */
   private choose(id: Held): void {
-    this.held = id;
+    this.hold(id);
     this.sound.tap();
     this.hud.refresh(this.state, id);
+  }
+
+  private hold(id: Held): void {
+    this.held = id;
+    this.people.player.take(isTool(id) ? id : null);
   }
 
   private openBag(): void {
@@ -329,6 +340,8 @@ class Game {
 
   private startWork(index: number): void {
     const { state, held } = this;
+    const take = state.toTake(index, held);
+    if (take) return this.choose(take);
     const reason = state.blockedReason(index, held);
     if (reason) {
       this.sound.no();
@@ -345,6 +358,7 @@ class Game {
   private cast(index: number): void {
     if (!this.state.cast()) { this.sound.no(); return this.hud.notice(ANGLE.tired); }
     const { face } = ANGLING[index];
+    this.choose('can_cau');
     this.facing = face;
     // Hungry fish come soon, lazy ones keep a person waiting.
     const hungry = appetite(this.state.day, this.state.hour);
@@ -586,7 +600,7 @@ class Game {
     };
     this.hud.shop(state, line, {
       seed: (id) => {
-        if (!isCrop(this.held) || !state.seeds[this.held]) this.held = id;
+        if (!isCrop(this.held) || !state.seeds[this.held]) this.hold(id);
         bought(state.buySeed(id));
       },
       good: (id) => bought(state.buyGood(id)),
@@ -618,7 +632,9 @@ class Game {
     let best = 1.5;
     let found: Target = null;
     for (const id of Object.keys(SPOTS) as SpotId[]) {
-      if (gap(SPOTS[id]) < best) { best = gap(SPOTS[id]); found = { kind: 'spot', id }; }
+      // Anywhere along the landing will do to buy from the boat beside it.
+      const away = id === 'bac-ba' && onDock(ahead) ? 0.9 : gap(SPOTS[id]);
+      if (away < best) { best = away; found = { kind: 'spot', id }; }
     }
     if (this.seller.here && gap(this.seller.at) < Math.min(best, 1.5)) { best = gap(this.seller.at) - 0.3; found = { kind: 'seller' }; }
     for (const stall of STALLS) if (gap(stall) < 3.1 && !found) found = { kind: 'market' };
@@ -644,6 +660,8 @@ class Game {
   private show(found: Target, finds: (GoodId | null)[]): void {
     this.world.highlight(found?.kind === 'plot' ? found.index : null);
     if (!found) return this.hud.prompt(null);
+    if (found.kind === 'market') this.hud.expect('cho-rau', 'ghe-lon');
+    if (found.kind === 'spot' && found.id === 'bac-ba') this.hud.expect('ghe-hang');
     if (found.kind === 'spot' && found.id === 'ma' && this.state.canDine) return this.hud.prompt(SUPPER_TEXT.label, '../portraits/ma');
     if (found.kind === 'spot') return this.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : found.id === 'home' ? '' : `../portraits/${found.id}`);
     if (found.kind === 'market') { const open = marketOpen(this.state.hour); return this.hud.prompt(open ? MARKET.label : MARKET.closed, 'tien', open); }
@@ -656,6 +674,8 @@ class Game {
     }
     if (found.kind === 'find') return this.hud.prompt(FORAGE_LABEL[finds[found.index]!]!, finds[found.index]!);
     const { pest } = this.state.plots[found.index];
+    const take = this.state.toTake(found.index, this.held);
+    if (take) return this.hud.prompt(takeLabel(take), isTool(take) ? take : `giong-${take}`);
     const action = this.state.nextAction(found.index, this.held);
     if (!action) return this.hud.prompt('Ướt rồi', '', false);
     this.hud.prompt(pest && (action === 'cure' || action === 'catch') ? CURE_LABEL[pest] : ACTION_LABEL[action], actionPicture(action, this.held, pest));
@@ -796,6 +816,7 @@ class Game {
   }
 
   private resize(): void {
+    this.fresh = 3;
     this.renderer.setSize(view.width, view.height, false);
     this.camera.aspect = view.width / view.height;
     this.camera.updateProjectionMatrix();
@@ -835,6 +856,9 @@ class Game {
     const delta = Math.min(raw, 0.1);
     // Turned upright or squeezed too small: the game waits behind the sheet.
     if (blocked()) return;
+    // Behind a board the clock stands still, so the picture already there is kept: the phone has only the board to draw.
+    if (!this.hud.boarded) this.fresh = 3;
+    else if (this.fresh-- <= 0) { this.fresh = 0; return; }
     clock.value += delta;
     water.level = WATER_LEVEL + tideAt(this.state.day, this.state.hour);
     if (this.playing) {
@@ -861,6 +885,7 @@ class Game {
       this.called = this.state.day;
       this.hud.notice(CO_SAU.call, 've_so');
     }
+    this.world.deck(this.people['bac-ba'].root.position);
     for (const [id, person] of Object.entries(this.people)) {
       if (id !== 'player') person.root.visible = this.worthDrawing(person.root.position) && (id !== 'co-sau' || this.seller.here);
       if (!person.root.visible) continue;
