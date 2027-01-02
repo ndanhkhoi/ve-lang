@@ -1,9 +1,10 @@
-import { cleanName, FarmState, LATEST, PEST_NIGHTS, type Plot, PLOT_COUNT, QUESTS, SAVE_VERSION, type Trap, TRAP_SPOTS, WAKE } from './farm-state';
+import { cleanName, FarmState, LATEST, PEST_NIGHTS, type Plot, QUESTS, SAVE_VERSION, type Trap, TRAP_SPOTS, WAKE } from './farm-state';
 import { CROP_IDS, type CropId, CROPS, FEEDS, GOOD_IDS, isCrop, PEST_IDS, TOOL_IDS, type Wanted } from './goods';
 import { CLOSER, DECOR_IDS, FRIENDS, PAGE_IDS, PAGES, REPAIR_ENERGY, REPAIR_IDS, SUPPER } from './hamlet';
 import { CROCKS, EGGS, MORE_CROCKS, RECIPE_IDS } from './homestead';
 import { NEIGHBOUR_IDS } from './neighbours';
 import { FISH_IDS, TRAP_IDS, WILD_SPOTS } from './river';
+import { LEASE, PLOT_COUNT } from './land';
 import { MAX_ENERGY } from './weather';
 import { FORAGE_SPOTS } from './wild';
 
@@ -33,6 +34,8 @@ export function parseFarm(text: string): FarmState | null {
     typeof plot?.tilled === 'boolean' && typeof plot.watered === 'boolean' &&
     (plot.fed === null || FEEDS.includes(plot.fed)) && (plot.pest === null || PEST_IDS.includes(plot.pest)) && count(plot.pestNights, PEST_NIGHTS - 1) &&
     (plot.crop === null ? plot.growth === 0 && plot.fed === null && plot.pest === null : typeof plot.crop === 'string' && isCrop(plot.crop) && plot.tilled && count(plot.growth, CROPS[plot.crop as CropId].days));
+  // Farms from before there was more land to open have none of it dug.
+  if (Array.isArray(data.plots) && data.plots.length === 36) data.plots.push(...new FarmState(name).plots.slice(36));
   if (!Array.isArray(data.plots) || data.plots.length !== PLOT_COUNT || !data.plots.every(plotOk)) return null;
 
   const state = new FarmState(name);
@@ -61,6 +64,8 @@ export function parseFarm(text: string): FarmState | null {
   if (count(data.heard?.week) && count(data.heard?.earned)) state.heard = { week: data.heard.week, earned: data.heard.earned };
   // Farms from before there was anything to clear keep all their land.
   state.cleared = data.cleared !== false;
+  if (Array.isArray(data.widened)) state.widened = state.widened.map((_, bed) => data.widened[bed] === true);
+  if (count(data.leasedUntil, data.day + LEASE.days)) state.leasedUntil = data.leasedUntil;
   if (count(data.deliveries, data.day)) state.deliveries = data.deliveries;
   state.boat = data.boat === true;
   if (Array.isArray(data.gathered)) state.gathered = data.gathered.filter((v: unknown) => count(v, WILD_SPOTS - 1));

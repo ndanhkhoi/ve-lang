@@ -6,7 +6,6 @@ import { Input } from '../core/input';
 import { Sound } from '../core/sound';
 import { KEY, store } from '../core/storage';
 import { Contacts } from '../gfx/contact';
-import { Detail } from '../gfx/detail';
 import { Mirror } from '../gfx/mirror';
 import { Quality } from '../gfx/quality';
 import { Sky } from '../gfx/sky';
@@ -17,13 +16,13 @@ import { Animals } from '../people/animals';
 import { Crew } from '../people/crew';
 import { Seller } from '../people/seller';
 import { Villagers } from '../people/villagers';
-import { cleanName, FarmState, type Gender, type Person, WILD_FROM } from '../rules/farm-state';
+import { cleanName, FarmState, type Gender, type Person } from '../rules/farm-state';
 import type { GoodId } from '../rules/goods';
 import { marketOpen, type PageId, PAGES } from '../rules/hamlet';
 import type { NeighbourId } from '../rules/neighbours';
 import { floatOpen, springOn, TIDE_NAME, tideAt, tideName } from '../rules/river';
 import { Hud } from '../ui/hud';
-import { blockedText, CO_SAU, DRAW, foodText, intro, MARKET } from '../ui/words';
+import { blockedText, CO_SAU, DRAW, foodText, intro, LAND, MARKET } from '../ui/words';
 import { CONTACTS, floorHeight, PLOTS, SELLERS, shore, smoothstep, SPOTS, underRoof, water, WATER_LEVEL } from '../world/layout';
 import { CameraRig } from './camera';
 import { FieldWork } from './field-work';
@@ -59,7 +58,6 @@ export class Game {
   private animals: Animals;
   private contacts: Contacts;
   private guide: Guide;
-  private detail: Detail;
   private seller: Seller;
   private sellers: Actor[] = [];
   private target: Target = null;
@@ -104,7 +102,6 @@ export class Game {
     this.visits = new Visits(this.s, () => this.seller, this.villagers);
     this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1, light);
     this.guide = new Guide(scene, stage.arrow);
-    this.detail = new Detail(world.lawns);
     this.contacts = new Contacts(scene, CONTACTS, people);
     for (const id of ['ma', 'ba', 'ti', 'bac-ba'] as const) {
       const { root } = people[id];
@@ -199,10 +196,10 @@ export class Game {
     s.sound.tap();
     this.pause();
     s.hud.menu(s.state, [
-      { name: 'Nhạc nền', note: 'Nhạc chơi lúc làm vườn', on: () => s.sound.music, flip: () => { s.sound.setMusic(!s.sound.music); store.turn(KEY.music, s.sound.music); } },
-      { name: 'Âm thanh', note: 'Tiếng chim, tiếng nước, cả nhạc', on: () => !s.sound.muted, flip: () => { s.sound.setMuted(!s.sound.muted); store.turn(KEY.muted, s.sound.muted); } },
-      { name: 'Đồ hoạ nhẹ', note: 'Cho máy yếu: chạy mượt, đỡ nóng máy', on: () => quality.plain, flip: () => { quality.plain = !quality.plain; } },
-      { name: 'Mũi tên chỉ đường', note: 'Dẫn tới chỗ cần làm', on: () => this.guiding, flip: () => { this.guiding = !this.guiding; store.turn(KEY.guide, this.guiding); } },
+      { name: 'Nhạc nền', on: () => s.sound.music, flip: () => { s.sound.setMusic(!s.sound.music); store.turn(KEY.music, s.sound.music); } },
+      { name: 'Âm thanh', on: () => !s.sound.muted, flip: () => { s.sound.setMuted(!s.sound.muted); store.turn(KEY.muted, s.sound.muted); } },
+      { name: 'Đồ hoạ nhẹ', on: () => quality.plain, flip: () => { quality.plain = !quality.plain; } },
+      { name: 'Mũi tên chỉ đường', on: () => this.guiding, flip: () => { this.guiding = !this.guiding; store.turn(KEY.guide, this.guiding); } },
     ], () => {
       // The farm is saved after everything that happens; only the hour has moved on since.
       s.changed();
@@ -264,13 +261,13 @@ export class Game {
     this.pressed = s.hud.pressed || s.input.working ? this.pressed + delta : 0;
     if (this.pressed < 0.45 || this.working || s.hud.busy || target?.kind !== 'plot') return;
     const { index } = target;
-    if (s.state.isWild(index) || (!s.state.toTake(index, s.held, s.seed) && s.state.blockedReason(index, s.held))) return;
+    if (s.state.shut(index) || (!s.state.toTake(index, s.held, s.seed) && s.state.blockedReason(index, s.held))) return;
     this.startWork(index);
   }
 
   private startWork(index: number): void {
     const { s } = this;
-    if (s.state.isWild(index)) return this.clearBed();
+    if (s.state.shut(index)) return this.openLand(index);
     const take = s.state.toTake(index, s.held, s.seed);
     if (take) return s.choose(take);
     const reason = s.state.blockedReason(index, s.held);
@@ -282,14 +279,16 @@ export class Game {
     this.fieldWork.start(s.state, index, s.held);
   }
 
-  /** The third bed: weeds and bushes come down all at once. */
-  private clearBed(): void {
+  /** Wild, poor or somebody else's: once paid for, the weeds come down all at once. */
+  private openLand(index: number): void {
     const { s } = this;
-    if (!s.state.clear()) return s.sound.no();
+    const before = PLOTS.map((_, i) => s.state.shut(i) !== null);
+    const was = s.state.openLand(index);
+    if (!was) return s.sound.no();
     s.sound.harvest();
     s.sound.coin();
-    for (const { x, z } of PLOTS.slice(WILD_FROM)) s.bits.throw('leaf', 12, new Vector3(x, floorHeight({ x, z }) + 0.5, z), new Vector3(0, 1.6, 0), 1.2, floorHeight({ x, z }));
-    s.hud.notice('Dọn xong liếp ba: thêm mười hai ô đất', 'hoe');
+    PLOTS.forEach((p, i) => { if (before[i] && !s.state.shut(i)) s.bits.throw('leaf', 12, new Vector3(p.x, floorHeight(p) + 0.5, p.z), new Vector3(0, 1.6, 0), 1.2, floorHeight(p)); });
+    s.hud.notice(LAND[was.kind].done, 'hoe');
     s.changed();
   }
 
@@ -412,7 +411,7 @@ export class Game {
 
   private draw(): void {
     const { stage: { renderer, scene }, rig: { camera } } = this;
-    this.detail.update(camera);
+    this.s.world.see(camera, this.rig.focus);
     if (this.quality.extras) this.mirror.render(renderer, scene, camera, shore(this.s.at) < -11);
     // On a phone the shadows are redrawn every fourth frame, never in the same one as the mirror, so no frame takes much longer than the others.
     if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = this.frames++ % 4 === 2;

@@ -46,7 +46,7 @@ type Backdrop = keyof typeof BACKDROPS;
 type Look = Backdrop | 'bag' | 'menu' | '';
 
 /** Something the player can turn on and off in the menu. */
-export type Switch = { name: string; note: string; on(): boolean; flip(): void };
+export type Switch = { name: string; on(): boolean; flip(): void };
 
 /** One picture of the story with the words under it. */
 export type Scene = { picture: string; words: string };
@@ -312,8 +312,8 @@ export class Hud {
   /** The menu of the running game. The clock stands still while it is open. */
   menu(state: FarmState, switches: Switch[], leave: () => void, page: 'rest' | 'help' = 'rest'): void {
     const tabs = this.tabs([['rest', 'Tạm nghỉ'], ['help', 'Cách chơi']], page, (id) => this.menu(state, switches, leave, id));
-    const rows = switches.map(({ name, note, on, flip }) => {
-      const row = h('button', { className: 'switch', key: name, onclick: () => { flip(); this.menu(state, switches, leave); } }, h('span', { className: 'about' }, h('b', {}, name), h('small', {}, note)), h('i'));
+    const rows = switches.map(({ name, on, flip }) => {
+      const row = h('button', { className: 'switch', key: name, onclick: () => { flip(); this.menu(state, switches, leave); } }, h('span', { className: 'about' }, h('b', {}, name)), h('i'));
       row.setAttribute('role', 'switch');
       row.setAttribute('aria-checked', String(on()));
       return row;
@@ -444,7 +444,7 @@ export class Hud {
         : h('button', { className: 'wood green', key: page, disabled: found < ids.length, onclick: () => this.on.claim(page) }, 'Thưởng', price(reward));
       return h('section', { className: 'page' }, h('div', { className: 'head' }, h('b', {}, name), h('small', {}, `${found}/${ids.length}`), side), h('div', { className: 'grid' }, ...slots));
     });
-    this.board('Sổ miệt vườn', state, this.bagTabs(state, 'book'), pages, [h('p', {}, 'Trồng, câu, lượm được món nào là ghi vô sổ món đó. Đủ một trang thì có thưởng.')]);
+    this.board('Sổ miệt vườn', state, this.bagTabs(state, 'book'), pages, [h('p', {}, 'Má: Có món gì mới, con ghi vô đây nghen. Đầy một trang là má thưởng.')]);
   }
 
   private bagTabs(state: FarmState, now: 'bag' | 'book'): HTMLElement[] {

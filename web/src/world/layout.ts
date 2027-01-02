@@ -45,9 +45,11 @@ const FAR_BANKS: Box[] = [box(RIVER_EAST, -17, -200, 200), box(17, 200, -200, 20
 /** Little islands in the forest, where lotus and bees are. */
 export const ISLETS: (Point & { r: number })[] = [{ x: -48, z: -38, r: 3.4 }, { x: -72, z: -44, r: 4.2 }, { x: -58, z: -58, r: 4.6 }, { x: -82, z: -62, r: 3.2 }];
 
-export const PLOTS: Point[] = BEDS.flatMap((bed) =>
-  [0.95, -0.85].flatMap((dz) =>
-    Array.from({ length: 6 }, (_, column) => ({ x: -3.9 + column * 1.8, z: (bed.z0 + bed.z1) / 2 + dz }))));
+/** Rows of plots, evenly spaced: along the beds, two more at the east end of each, and bà Bảy's field across the lane. See rules/land.ts for the order. */
+const APART = 1.8;
+const ROWS = BEDS.flatMap((bed) => [APART / 2, -APART / 2].map((dz) => (bed.z0 + bed.z1) / 2 + dz));
+const row = (x: number, z: number): Point[] => Array.from({ length: 6 }, (_, column) => ({ x: x + column * APART, z }));
+export const PLOTS: Point[] = [...ROWS.flatMap((z) => row(-3.9, z)), ...ROWS.map((z) => ({ x: -3.9 + 6 * APART, z })), ...[22.3, 24.1].flatMap((z) => row(-4.5, z))];
 
 export const BRIDGE = { x: -6.5, width: 1.5 };
 export const BRIDGE_SPANS = BEDS.map((bed) => ({ z0: bed.z1 - 0.45, z1: bed.z1 + CANAL + 0.45 }));
@@ -120,7 +122,7 @@ export const HEDGE: Point[] = Array.from({ length: 72 }, (_, i) => ({ x: -29 + i
 export const CLOTHES: Point = { x: -8.5, z: 13.2 };
 export const TRELLIS: Point = { x: -3.3, z: 4.7 };
 /** Trunks of the fruit garden between the houses. */
-export const ORCHARD: Point[] = [{ x: -8.5, z: 22.5 }, { x: -4, z: 24.5 }, { x: 1.2, z: 22.6 }, { x: 5.6, z: 24.6 }, { x: 10.2, z: 22.4 }, { x: 20, z: 12 }, { x: 25.5, z: 10.5 }, { x: 22, z: 6 }, { x: 27, z: 5 }];
+export const ORCHARD: Point[] = [{ x: -8.5, z: 22.5 }, { x: -15.6, z: 24.4 }, { x: 15.2, z: 24.2 }, { x: 7.4, z: 24.9 }, { x: 10.2, z: 22.4 }, { x: 20, z: 12 }, { x: 25.5, z: 10.5 }, { x: 22, z: 6 }, { x: 27, z: 5 }];
 export const DOCK = box(-14.2, -8.8, 8.2, 9.8);
 /** Bác Ba's goods boat lies along the landing, its painted bow against the bank. */
 export const GOODS_BOAT = { x: -12.9, z: 6.72, turn: Math.PI / 2 };

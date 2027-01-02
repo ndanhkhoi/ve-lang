@@ -23,6 +23,10 @@ type Track = 'garden' | 'fields' | 'rain';
 
 export type Ground = 'grass' | 'wood' | 'mud' | 'water' | 'lane';
 
+/** Opus is a third smaller. Safari plays it but does not always decode it for mixing, so it gets the MP3 files. */
+export const OPUS = new Audio().canPlayType('audio/webm; codecs="opus"') !== '' && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+const address = (name: string) => (OPUS ? `sound-opus/${name}.webm` : `sound/${name}.mp3`);
+
 export class Sound {
   private context: AudioContext | null = null;
   private out!: GainNode;
@@ -75,7 +79,7 @@ export class Sound {
   private clip(name: string): Promise<AudioBuffer | null> {
     let clip = this.clips.get(name);
     if (!clip) {
-      clip = fetch(`sound/${name}.mp3`).then((answer) => answer.arrayBuffer()).then((data) => this.context!.decodeAudioData(data)).catch(() => null);
+      clip = fetch(address(name)).then((answer) => answer.arrayBuffer()).then((data) => this.context!.decodeAudioData(data)).catch(() => null);
       this.clips.set(name, clip);
     }
     return clip;
@@ -188,7 +192,7 @@ export class Sound {
   private async playTune(track: Track): Promise<void> {
     try {
       // Read whole: a service worker answers Safari's requests for parts of a file badly.
-      const music = await (await fetch(`sound/music-${track}.mp3`)).blob();
+      const music = await (await fetch(address(`music-${track}`))).blob();
       if (this.player!.src) URL.revokeObjectURL(this.player!.src);
       this.player!.src = URL.createObjectURL(music);
       await this.player!.play();

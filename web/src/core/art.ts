@@ -8,7 +8,7 @@ type File = [path: string, bytes: number, revision: string];
 
 const CACHE = 'art';
 const REVISION = 'x-art-rev';
-const TYPES: Record<string, string> = { webp: 'image/webp', glb: 'model/gltf-binary', hdr: 'application/octet-stream', mp3: 'audio/mpeg' };
+const TYPES: Record<string, string> = { webp: 'image/webp', glb: 'model/gltf-binary', hdr: 'application/octet-stream', mp3: 'audio/mpeg', webm: 'audio/webm' };
 const address = (path: string) => new URL(path, document.baseURI).href;
 
 async function openCache(): Promise<Cache | null> {

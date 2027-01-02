@@ -16,7 +16,7 @@ export class Fields {
     surface.receiveShadow = true;
     scene.add(surface);
 
-    const picture = textures.load('../plants/crops', true);
+    const picture = textures.load('plants/crops', true);
     const look = (color: string) => leaves(0.13, 0.8, { map: picture, alphaTest: 0.42, roughness: 0.9, color });
     // The same drawn rice, tinted for its age.
     const kinds = [look('#5d8c33'), look('#789a3c'), look('#c2b184')];

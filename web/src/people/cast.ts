@@ -9,6 +9,7 @@ import { ticketTray } from './seller';
 const ROLES = {
   'player-nu': 'standing_idle', 'player-nam': 'standing_idle', ma: 'breathing_idle', ba: 'neutral_idle', ti: 'happy_idle', 'bac-ba': 'bored_idle', 'co-sau': 'standing_idle',
 } as const;
+export const CAST = Object.keys(ROLES);
 const HEIGHTS = { 'player-nu': 1.6, 'player-nam': 1.7, ti: 1.32, 'bac-ba': 1.66 } as const;
 
 export type Troupe = { leads: Record<Gender, Actor>; people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba' | 'co-sau', Actor>; clips: Map<string, AnimationClip>; rainHats: Object3D[] };

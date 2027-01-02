@@ -87,23 +87,11 @@ export function rooted(material: MeshStandardMaterial): MeshStandardMaterial {
   return material;
 }
 
-/** Replaces a picture by one of half the width and height, which takes a quarter of the graphics memory. */
-function halve(texture: Texture): void {
-  const image = texture.image as HTMLImageElement | ImageBitmap;
-  const canvas = document.createElement('canvas');
-  canvas.width = image.width / 2;
-  canvas.height = image.height / 2;
-  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-  if ('close' in image) image.close();
-  texture.source.data = canvas as unknown as HTMLImageElement;
-  texture.needsUpdate = true;
-}
-
 export class Textures {
   private loader: TextureLoader;
   private sources = new Map<string, Texture>();
 
-  /** `small` halves every picture: a phone has room for about a quarter of the graphics memory. */
+  /** On a `small` device the loader swaps in pictures of half the size (tools/prepare-light.mjs). */
   constructor(manager: LoadingManager, private small: boolean) {
     this.loader = new TextureLoader(manager);
   }
@@ -112,10 +100,7 @@ export class Textures {
   load(file: string, color = false): Texture {
     let first = this.sources.get(file);
     if (!first) {
-      first = this.loader.load(`textures/${file}.webp`, (texture) => {
-        if (!this.small) return;
-        halve(texture);
-      });
+      first = this.loader.load(`${file.includes('/') ? '' : 'textures/'}${file}.webp`);
       first.wrapS = first.wrapT = RepeatWrapping;
       first.anisotropy = this.small ? 2 : 8;
       if (color) first.colorSpace = SRGBColorSpace;

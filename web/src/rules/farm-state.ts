@@ -1,5 +1,6 @@
 /** All farming rules, with no graphics, so they can be tested alone and saved as JSON. */
 
+import { beside, CLEARING, LEASE, PLOT_COUNT, type Shut, shutBy, WIDENING } from './land';
 import { CROP_IDS, type CropId, CROPS, type FeedId, FEEDS, GOOD_IDS, type GoodId, GOODS, isCrop, isCut, isDug, PEST_IDS, type PestId, PESTS, priceOn, sellPrice, type SupplyId, type ToolId, TOOLS, type Wanted } from './goods';
 import { BIG_POINTS, type BigOrder, bigOrder, closeness, DECOR, type DecorId, type Friend, FRIENDS, giftOf, giftsGiven, marketPrice, type PageId, PAGES, type Request, REPAIR_ENERGY, REPAIR_IDS, type RepairId, REPAIRS, REQUEST_POINTS, requestOn, shipIsIn, SUPPER, supperTime, TALK_POINTS } from './hamlet';
 import { BUFFALO_CARE, type Crock, CROCKS, DRAW_HOUR, EGGS, harvestHome, HEN_FOOD, MORE_CROCKS, nightsLeft, type RecipeId, RECIPES } from './homestead';
@@ -8,8 +9,6 @@ import { catchOf, type FishId, lottery, TICKET_PRICE, type TrapId, BOAT_PRICE, f
 import { isWet, luck, MAX_ENERGY, maxEnergyOn, SEASON_DAYS, type WeatherId, weatherOn } from './weather';
 import { forageOn, stillThere } from './wild';
 
-export const PLOT_COUNT = 36;
-export const PLOTS_PER_ROW = 6;
 export const MAX_NAME_LENGTH = 16;
 export const SAVE_VERSION = 2;
 
@@ -41,10 +40,6 @@ export const QUESTS: Request[] = [
 
 /** Who is buying: bác Ba at home, the stalls on the lane, or the boats of the floating market. */
 export type Place = 'home' | 'lane' | 'float';
-
-/** The third bed lies wild until somebody pays for clearing it. */
-export const WILD_FROM = 24;
-export const CLEARING = 150;
 
 /** The name a player typed, tidied up. Empty when there is nothing usable in it. */
 export function cleanName(raw: string): string {
@@ -211,11 +206,21 @@ export class FarmState {
   }
 
   cleared = false;
-  isWild(index: number): boolean { return index >= WILD_FROM && !this.cleared; }
-  /** Pays for cutting back the third bed: twelve plots more. */
-  clear(): boolean {
-    if (this.cleared || !this.pay(CLEARING)) return false;
-    return (this.cleared = true);
+  /** Which beds have been widened, and the last day bà Bảy's field is rented for. */
+  widened = WIDENING.map(() => false);
+  leasedUntil = 0;
+  /** Why a plot can't be worked now; null for open land. */
+  shut(index: number): Shut | null { return shutBy(index, this); }
+  get rent(): number { return this.helps('ba-bay') ? LEASE.friendly : LEASE.rent; }
+  priceOf(shut: Shut): number { return shut.kind === 'wild' ? CLEARING : shut.kind === 'poor' ? WIDENING[shut.bed] : this.rent; }
+  /** Pays for opening the land this plot belongs to. Returns what it was, or null when nothing was bought. */
+  openLand(index: number): Shut | null {
+    const shut = this.shut(index);
+    if (!shut || !this.pay(this.priceOf(shut))) return null;
+    if (shut.kind === 'wild') this.cleared = true;
+    else if (shut.kind === 'poor') this.widened[shut.bed] = true;
+    else this.leasedUntil = this.day + LEASE.days - 1;
+    return shut;
   }
 
   /** What ba má would love to eat tonight, out of what the player can get. */
@@ -352,7 +357,7 @@ export class FarmState {
   /** What working on this plot would do now, or null when it only needs time. */
   nextAction(index: number, held: Held): Action | null {
     const plot = this.plots[index];
-    if (this.isWild(index)) return null;
+    if (this.shut(index)) return null;
     if (!plot.tilled) return 'till';
     if (!plot.crop) return 'plant';
     if (this.isRipe(index)) return 'harvest';
@@ -377,7 +382,7 @@ export class FarmState {
   blockedReason(index: number, held: Held): Blocked | null {
     const action = this.nextAction(index, held);
     const { pest } = this.plots[index];
-    if (this.isWild(index)) return 'wild';
+    if (this.shut(index)) return 'wild';
     if (!action) return isFeed(held) ? 'fed' : 'watered';
     if (action === 'plant' && !isCrop(held)) return 'not-seed';
     if (action === 'plant' && this.seeds[held as CropId] <= 0) return 'no-seed';
@@ -388,9 +393,7 @@ export class FarmState {
 
   /** The plot itself, and with a better tool those left and right of it that need the same work. */
   private reach(index: number, wide: boolean, fits: (i: number) => boolean): number[] {
-    const row = Math.floor(index / PLOTS_PER_ROW);
-    const beside = wide ? [index - 1, index + 1].filter((i) => i >= 0 && Math.floor(i / PLOTS_PER_ROW) === row && i < PLOT_COUNT && fits(i)) : [];
-    return [index, ...beside];
+    return [index, ...(wide ? beside(index).filter((i) => !this.shut(i) && fits(i)) : [])];
   }
 
   /** Does the work. Returns what was gathered, which is empty for anything but a harvest, or null when it can't be done. */
@@ -445,8 +448,9 @@ export class FarmState {
     this.goods.ve_so = 0;
     this.money += won ?? 0;
     const eaten: CropId[] = [];
-    for (const plot of this.plots) {
-      if (!plot.crop) continue;
+    for (const [index, plot] of this.plots.entries()) {
+      // On land whose lease has run out everything waits for the next one.
+      if (!plot.crop || this.shut(index)) continue;
       if (!plot.pest) {
         if (plot.watered) plot.growth = Math.min(plot.growth + 1, CROPS[plot.crop].days);
       } else if (++plot.pestNights >= PEST_NIGHTS) {
@@ -493,7 +497,7 @@ export class FarmState {
     for (const [index, plot] of this.plots.entries()) {
       if (came.length >= MOST_NEW_PESTS) break;
       const { crop } = plot;
-      if (!crop || plot.pest || plot.fed === 'kali' || this.isRipe(index) || this.guarded(index)) continue;
+      if (!crop || this.shut(index) || plot.pest || plot.fed === 'kali' || this.isRipe(index) || this.guarded(index)) continue;
       const fond = PEST_IDS.filter((id) => (PESTS[id].likes as readonly CropId[]).includes(crop) && (id !== 'oc' || wet));
       if (!fond.length || luck(this.day, index, 3) > (wet ? 0.14 : 0.08)) continue;
       plot.pest = fond[Math.floor(luck(this.day, index, 5) * fond.length)];
@@ -672,7 +676,7 @@ export class FarmState {
   get hour(): number { return this.minute / 60; }
 
   toJSON() {
-    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom, bonds, chatted, given } = this;
-    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom, bonds, chatted, given };
+    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom, bonds, chatted, given, widened, leasedUntil } = this;
+    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom, bonds, chatted, given, widened, leasedUntil };
   }
 }

@@ -54,7 +54,7 @@ export function showInstallGate(): void {
   $('#install').hidden = false;
   redraw = () => {
     const inApp = here === 'in-app';
-    $('#install-lead').textContent = inApp ? 'Trình duyệt bên trong ứng dụng này không cài được game.' : 'Thêm vào màn hình chính để chơi toàn màn hình, mượt hơn và không cần mạng.';
+    $('#install-lead').textContent = inApp ? 'Trình duyệt bên trong ứng dụng này không cài được game.' : 'Thêm Về Làng vào màn hình chính, rồi mở game từ đó nghen.';
     $('#install-now').hidden = !waiting;
     $('#install-tabs').replaceChildren(...(inApp ? [] : (['ios', 'android'] as const).map((id) => {
       const tab = document.createElement('button');

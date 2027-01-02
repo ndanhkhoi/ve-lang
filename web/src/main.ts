@@ -1,19 +1,21 @@
-import { LoadingManager } from 'three';
+import { type AnimationClip, LoadingManager } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { carries, fetchArt } from './core/art';
 import { feelNative, guardViewport, scaleInterface } from './core/device';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './core/install';
+import { OPUS } from './core/sound';
 import { KEY, store } from './core/storage';
 import { pressWithAnyFinger } from './core/tap';
 import { keepUpdated } from './core/update';
 import { Actor } from './people/actor';
-import { NEIGHBOUR_IDS } from './rules/neighbours';
-import { callCast } from './people/cast';
+import { callCast, CAST } from './people/cast';
 import { forgeTools } from './people/tools';
 import { Game } from './play/game';
 import { buildStage, openRenderer } from './play/stage';
+import { NEIGHBOUR_IDS } from './rules/neighbours';
 import { SELLERS } from './world/layout';
+
 import './ui/style.css';
 
 const progress = {
@@ -33,11 +35,15 @@ function fail(message: string): void {
   box.textContent = message;
 }
 
-/** Which files this device needs before the game can begin: one of the two sets of models, one of the two skies. */
-const needed = (light: boolean) => (path: string): boolean => {
-  if (path.startsWith('sound/') || ['ui/banner.webp', 'ui/nen-doc.webp', light ? 'sky/sky.webp' : 'sky/sky-small.webp'].includes(path)) return false;
-  return light ? path === 'characters/moves.glb' || !/^(models|characters)\//.test(path) : !/-nhe\//.test(path);
+/** Which files this device ever uses: one of the two sets of models, pictures and sounds, one of the two skies. */
+const used = (light: boolean) => (path: string): boolean => {
+  if (path.startsWith(OPUS ? 'sound/' : 'sound-opus/') || ['ui/banner.webp', 'ui/nen-doc.webp', light ? 'sky/sky.webp' : 'sky/sky-small.webp'].includes(path)) return false;
+  return light ? path === 'characters/moves.glb' || !HEAVY.test(path) : !/-nhe\//.test(path);
 };
+/** What has a light copy for phones. */
+const HEAVY = /^(models|characters|textures|plants)\//;
+/** What can follow once the garden is up: sounds, paintings of later days, and everybody who does not live in it. */
+const later = (path: string): boolean => /^(sound|portraits)/.test(path) || (path.startsWith('story/') && !path.startsWith('story/ve-que')) || (/^characters/.test(path) && ![...CAST, 'moves'].some((name) => path.endsWith(`/${name}.glb`)));
 
 /** The device has run out of graphics memory: come back by itself with a lighter picture. The farm was saved after the last change. */
 function recover(game: Game, ease: number): void {
@@ -46,6 +52,21 @@ function recover(game: Game, ease: number): void {
   if (ease === 2) return game.failed('Máy này hết bộ nhớ đồ họa. Vườn đã lưu rồi, bạn đóng bớt ứng dụng khác rồi mở lại game nghen.');
   store.set(KEY.ease, String(ease + 1));
   location.reload();
+}
+
+/** Brings in everybody who lives outside the garden, then the sounds and the paintings of later days, while the player is already at the title. */
+async function callHamlet(playing: Game, models: GLTFLoader, clips: Map<string, AnimationClip>, light: boolean): Promise<void> {
+  await fetchArt((path) => used(light)(path) && !/^sound/.test(path));
+  void fetchArt(used(light));
+  for (const seller of SELLERS) {
+    if (carries(`characters/${seller.file}.glb`)) void models.loadAsync(`characters/${seller.file}.glb`).then(({ scene }) => {
+      playing.crew.enlist(seller.file, scene, clips);
+      playing.addSeller(new Actor(scene, clips, 'neutral_idle'), seller);
+    });
+  }
+  for (const id of NEIGHBOUR_IDS) {
+    if (carries(`characters/${id}.glb`)) void models.loadAsync(`characters/${id}.glb`).then(({ scene }) => playing.villagers.add(id, new Actor(scene, clips, 'neutral_idle')));
+  }
 }
 
 async function boot(): Promise<void> {
@@ -68,7 +89,7 @@ async function boot(): Promise<void> {
   }
 
   progress.show(0);
-  await fetchArt(needed(light), (got, total) => progress.show(got / total, `Đang tải ${megabytes(got)}/${megabytes(total)} MB`));
+  await fetchArt((path) => used(light)(path) && !later(path), (got, total) => progress.show(got / total, `Đang tải ${megabytes(got)}/${megabytes(total)} MB`));
   progress.show(0, 'Đang dựng vườn');
   const manager = new LoadingManager();
   const ready = new Promise<void>((done, stop) => {
@@ -77,7 +98,7 @@ async function boot(): Promise<void> {
     manager.onError = (url) => stop(new Error(`could not load ${url}`));
   });
   // Phones load copies with fewer triangles and smaller pictures (tools/prepare-light.mjs).
-  if (light) manager.setURLModifier((url) => url.replace(/^(models|characters)\/(?!moves)/, '$1-nhe/'));
+  if (light) manager.setURLModifier((url) => url.replace(/^(models|characters|textures|plants)\/(?!moves)/, '$1-nhe/'));
   const models = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
 
   try {
@@ -87,17 +108,7 @@ async function boot(): Promise<void> {
     if (import.meta.env.DEV) (await import('./dev')).expose(playing, stage);
     renderer.setAnimationLoop((now) => playing.frame(now));
     renderer.domElement.addEventListener('webglcontextlost', () => { renderer.setAnimationLoop(null); recover(playing, ease); });
-    // Sounds and the people at the market follow once the village is up.
-    void fetchArt((path) => path.startsWith('sound/'));
-    for (const seller of SELLERS) {
-      if (carries(`characters/${seller.file}.glb`)) void models.loadAsync(`characters/${seller.file}.glb`).then(({ scene }) => {
-        playing.crew.enlist(seller.file, scene, clips);
-        playing.addSeller(new Actor(scene, clips, 'neutral_idle'), seller);
-      });
-    }
-    for (const id of NEIGHBOUR_IDS) {
-      if (carries(`characters/${id}.glb`)) void models.loadAsync(`characters/${id}.glb`).then(({ scene }) => playing.villagers.add(id, new Actor(scene, clips, 'neutral_idle')));
-    }
+    void callHamlet(playing, models, clips, light);
     await playing.start();
   } catch (error) {
     console.error(error);

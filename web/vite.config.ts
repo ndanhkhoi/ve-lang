@@ -4,12 +4,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig, type Plugin } from 'vite';
 
-const ART_FOLDERS = ['characters', 'characters-nhe', 'items', 'models', 'models-nhe', 'plants', 'portraits', 'sky', 'sound', 'story', 'textures', 'ui'];
+const ART_FOLDERS = ['characters', 'characters-nhe', 'items', 'models', 'models-nhe', 'plants', 'plants-nhe', 'portraits', 'sky', 'sound', 'sound-opus', 'story', 'textures', 'textures-nhe', 'ui'];
 
 /** `virtual:art-manifest`: every picture and model with its size and a revision of its content, for src/core/art.ts. */
 function artManifest(): Plugin {
   const id = 'virtual:art-manifest';
-  const files = () => ART_FOLDERS.flatMap((folder) => readdirSync(`public/${folder}`).filter((name) => /\.(webp|glb|hdr|mp3)$/.test(name)).sort().map((name) => {
+  const files = () => ART_FOLDERS.flatMap((folder) => readdirSync(`public/${folder}`).filter((name) => /\.(webp|glb|hdr|mp3|webm)$/.test(name)).sort().map((name) => {
     const content = readFileSync(`public/${folder}/${name}`);
     return [`${folder}/${name}`, content.length, createHash('sha1').update(content).digest('hex').slice(0, 10)];
   }));
@@ -57,7 +57,7 @@ export default defineConfig({
       // the worker only serves it, and lets the loader's own requests (?rev=) through to the network.
       globPatterns: ['*.{html,png,svg}', 'assets/*.{js,css,woff2}'],
       runtimeCaching: [{
-        urlPattern: new RegExp(`/(${ART_FOLDERS.join('|')})/[^/?]+\\.(webp|glb|hdr|mp3)$`),
+        urlPattern: new RegExp(`/(${ART_FOLDERS.join('|')})/[^/?]+\\.(webp|glb|hdr|mp3|webm)$`),
         handler: 'CacheFirst',
         options: { cacheName: 'art' },
       }],

@@ -1,9 +1,10 @@
-import { parseFarm } from '../src/rules/save';
-import { describe, expect, it } from 'vitest';
-import { CLEARING, FarmState, PLOT_COUNT, QUESTS, WILD_FROM } from '../src/rules/farm-state';
+import { FarmState, QUESTS } from '../src/rules/farm-state';
 import { inSeason, priceOn, sellPrice } from '../src/rules/goods';
-import { isWet, seasonOn, weatherOn } from '../src/rules/weather';
 import { bigOrder, rankOf, RANKS, SUPPER } from '../src/rules/hamlet';
+import { CLEARING, WILD_FROM } from '../src/rules/land';
+import { parseFarm } from '../src/rules/save';
+import { isWet, seasonOn, weatherOn } from '../src/rules/weather';
+import { describe, expect, it } from 'vitest';
 
 describe('seasons', () => {
   it('turn every two weeks, and the rainy one is the wetter', () => {
@@ -24,9 +25,9 @@ describe('the third bed', () => {
     const farm = Object.assign(new FarmState('Út'), { money: CLEARING });
     expect(farm.work(WILD_FROM, 'hoe')).toBeNull();
     expect(farm.blockedReason(WILD_FROM, 'hoe')).toBe('wild');
-    expect(farm.clear()).toBe(true);
-    expect([farm.money, farm.clear()]).toEqual([0, false]);
-    expect(farm.work(PLOT_COUNT - 1, 'hoe')).not.toBeNull();
+    expect(farm.openLand(WILD_FROM)).toEqual({ kind: 'wild' });
+    expect([farm.money, farm.openLand(WILD_FROM)]).toEqual([0, null]);
+    expect(farm.work(WILD_FROM + 11, 'hoe')).not.toBeNull();
   });
   it('stays open for farms from before', () => {
     const { cleared: _, ...old } = JSON.parse(JSON.stringify(new FarmState('Út')));

@@ -1,8 +1,9 @@
+import { LEASE, type Shut } from '../rules/land';
 import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOpen, rankOf, type RepairId, type Request, shipIsIn, weekday } from '../rules/hamlet';
 import { BUFFALO_CARE, EGGS, type RecipeId } from '../rules/homestead';
 import { BOAT_PRICE, floatOpen, TICKET_PRICE, wildOn } from '../rules/river';
 import type { SpotId } from '../world/layout';
-import { type Action, type Blocked, CLEARING, FarmState, type Gender, type Held, type Person, QUESTS, type SeasonEnd } from '../rules/farm-state';
+import { type Action, type Blocked, FarmState, type Gender, type Held, type Person, QUESTS, type SeasonEnd } from '../rules/farm-state';
 import { CROP_IDS, CROPS, GOOD_IDS, type GoodId, GOODS, inSeason, isCrop, itemName, type PestId, PESTS, type Wanted } from '../rules/goods';
 import { isWet, SEASON_DAYS, seasonOn, WEATHER, weatherOn } from '../rules/weather';
 
@@ -31,7 +32,7 @@ const low = (id: Held | Wanted) => itemName(id).toLowerCase();
 export function blockedText(reason: Blocked, held: Held, pest: PestId | null): string {
   if (reason === 'pest') return `${PESTS[pest!].name} phá rồi! Ra bác Ba mua ${low(PESTS[pest!].cure!)}`;
   return {
-    wild: `Liếp này còn rậm lắm, dọn hết ${CLEARING} đồng`,
+    wild: 'Đất này chưa mở, chưa trồng được',
     watered: 'Ướt rồi, chờ tới mai',
     tired: 'Mệt rồi, ăn gì đó hoặc vô nhà ngủ',
     'no-seed': `Hết giống ${low(held)}, ra bác Ba mua thêm`,
@@ -44,7 +45,7 @@ export function blockedText(reason: Blocked, held: Held, pest: PestId | null): s
 export const intro = (name: string, gender: Gender): { picture: string; words: string }[] => [
   { picture: `sai-gon-${gender}`, words: 'Làm ở Sài Gòn riết, người cũng đuối.' },
   { picture: 'ba-ma', words: 'Ba má có tuổi rồi mà ngày nào cũng còn ra vườn.' },
-  { picture: `ve-que-${gender}`, words: `Vậy là ${name} gói đồ về quê. Từ nay vườn để con lo, ba má nghỉ ngơi cho khỏe.` },
+  { picture: `ve-que-${gender}`, words: `${name} gói đồ, bắt chuyến xe đêm về quê.` },
 ];
 
 /** The screen between two days: date, weather, and what the night did. */
@@ -200,6 +201,13 @@ export function itemNote(id: Wanted, seed = false): string {
   return `${days} ngày, bán ${sellPrice} đồng${again ? `, hái lại sau ${again} ngày` : ''}${id === 'sa' ? ', đuổi sâu rầy' : ''}`;
 }
 
+/** Land that is not open yet: the button, its picture, what is said when it is, and the hint towards it. */
+export const LAND: Record<Shut['kind'], { label: string; picture: string; done: string; hint: string }> = {
+  wild: { label: 'Dọn liếp hoang', picture: 'sickle', done: 'Sạch cỏ rồi, liếp ba trồng được rồi đó', hint: 'Liếp ba còn rậm, dọn ra mà trồng' },
+  poor: { label: 'Cải tạo đất', picture: 'hoe', done: 'Đất tơi rồi, trồng được thêm hai ô', hint: 'Đầu liếp còn hai ô đất xấu, cải tạo lại đi con' },
+  lease: { label: `Thuê ${LEASE.days} ngày`, picture: 'tien', done: `Bà Bảy: Con cứ trồng đi, ${LEASE.days} ngày nữa bà cháu mình tính tiếp`, hint: 'Đất bà Bảy bên kia lộ đang cho thuê' },
+};
+
 /** What to do next, worked out from the farm itself. */
 /** What to do next, and where: a person or place, or the plots it can be done on. */
 export type Goal = { text: string; at?: SpotId | 'market' | 'boat' | 'nest' | 'kitchen'; plots?: number[] };
@@ -210,7 +218,7 @@ export function goal(state: FarmState): Goal {
   // Supper waits for nobody: it comes before everything else while it lasts.
   if (state.canDine && state.dishes.length) return { text: `Dọn cơm chiều, ba má thèm ${low(state.craving)}`, at: 'ma' };
   const quest = state.request;
-  const which = (test: (i: number) => boolean) => plots.flatMap((_, i) => (test(i) ? [i] : []));
+  const which = (test: (i: number) => boolean) => plots.flatMap((_, i) => (!state.shut(i) && test(i) ? [i] : []));
   if (quest && state.canDeliver(quest.from)) return { text: `Đem ${low(quest.want)} cho ${SPEAKER[quest.from]}`, at: quest.from };
   const sick = which((i) => plots[i].pest !== null && !state.isRipe(i));
   if (sick.length) return { text: `${PESTS[plots[sick[0]].pest!].name} đang phá vườn!`, plots: sick };
@@ -230,13 +238,17 @@ export function goal(state: FarmState): Goal {
   if (quest && state.day > 1 && plots.some((p) => p.crop !== null)) return { text: `${SPEAKER[quest.from]} đang cần ${low(quest.want)} (${Math.min(state.owned(quest.want), quest.amount)}/${quest.amount})`, at: quest.from };
   const bare = which((i) => plots[i].tilled && !plots[i].crop);
   if (!state.boat && state.money >= BOAT_PRICE * 1.3 && state.day > 4) return { text: 'Xuồng ông nội còn dưới bến, sửa lại đi con', at: 'boat' };
-  // Two beds in use and money in hand: time for the third.
-  if (!state.cleared && state.money >= CLEARING * 1.5 && plots.filter((p) => p.tilled).length >= 16) return { text: 'Liếp ba còn rậm, dọn ra là có thêm mười hai ô', plots: which((i) => state.isWild(i)) };
+  // Most of the open land in use and money in hand: time for more.
+  const expired = plots.findIndex((p, i) => p.crop && state.shut(i)?.kind === 'lease');
+  if (expired >= 0 && state.money >= state.rent) return { text: 'Đất thuê hết hạn, trả thêm để cây lớn tiếp', plots: [expired] };
+  const open = plots.filter((_, i) => !state.shut(i));
+  const offer = open.filter((p) => p.tilled).length >= open.length * 0.65 ? plots.findIndex((_, i) => { const shut = state.shut(i); return shut && state.money >= state.priceOf(shut) * 1.5; }) : -1;
+  if (offer >= 0) return { text: LAND[state.shut(offer)!.kind].hint, plots: [offer] };
   const seeds = CROP_IDS.some((id) => state.seeds[id] > 0);
   if (plots.some((p) => p.crop !== null)) return bare.length && seeds ? { text: 'Gieo thêm giống, hoặc ngủ cho cây lớn', plots: bare } : { text: 'Cuốc thêm đất, hoặc ngủ cho cây lớn', at: 'home' };
   if (!seeds) return { text: 'Ra bến gặp bác Ba mua giống', at: 'bac-ba' };
   if (bare.length) return { text: 'Gieo giống xuống ô đất đã cuốc', plots: bare };
-  return { text: 'Qua cầu ván, lại gần một ô đất rồi cuốc', plots: which((i) => !plots[i].tilled && !state.isWild(i)) };
+  return { text: 'Qua cầu ván, lại gần một ô đất rồi cuốc', plots: which((i) => !plots[i].tilled) };
 }
 
 /** Fishing. */
@@ -263,7 +275,7 @@ export const SUPPER_TEXT = {
   label: 'Dọn cơm', title: 'Mâm cơm chiều', ask: (dish: string) => `Má: Chiều nay ba má thèm ${low2(dish)} quá. Mà con muốn ăn gì cứ chọn, má nấu cho.`, loved: 'Trúng món ba má thèm! Cả nhà vui quá trời',
   bare: 'Nhà hổng còn gì nấu con ơi. Kiếm mớ rau hay con cá về đây, má làm bữa cơm cho cả nhà.',
   eaten: (dish: string, turn: number): string => [
-    `${dish}, cơm nóng, cả nhà quây quần. Ngày dài mấy cũng hết mệt.`, `Ba gắp cho con miếng ngon nhất. ${dish} má nấu, đi đâu cũng nhớ.`, `${dish} vừa dọn ra là thơm nức hiên nhà. Má cười hoài.`, `Đèn vừa lên, gió sông mát rượi. Cả nhà ngồi ăn ${low2(dish)}, kể chuyện hồi xưa.`,
+    `Má dọn ${low2(dish)}, cơm còn bốc khói. Ba xới cho con chén đầu.`, `Ba gắp cho con miếng ngon nhất. ${dish} hết trước nồi cơm.`, `${dish} vừa dọn ra là thơm nức hiên nhà. Má cười hoài.`, `Đèn vừa lên. Cả nhà ngồi ăn ${low2(dish)}, ba kể chuyện hồi xưa.`,
   ][turn % 4],
   gain: '+10 sức, sáng mai khỏe thêm 5', treat: 'Má pha sẵn ly cà phê sữa đá cho con',
 };

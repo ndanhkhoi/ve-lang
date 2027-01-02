@@ -3,6 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { giveSway, inMetres, Textures, weathered } from '../gfx/materials';
 import { random } from '../gfx/shapes';
 import { Craft } from './craft';
+import { Herd } from './herd';
 import { groundHeight, type Point } from './layout';
 
 export const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -10,6 +11,9 @@ export const UP = V(0, 1, 0);
 export type Spot = Point & { scale?: number; turn?: number; y?: number };
 
 export const place = (x: number, y: number, z: number, turn = 0) => new Matrix4().makeRotationY(turn).setPosition(x, y, z);
+
+/** Plants are handed to the graphics chip by squares this wide, in metres. */
+const SQUARE = 14;
 
 /** What every part of the world is built with: things put into the scene one by one or in crowds, and lists of those that float, hide from the mirror or give way. */
 export class Builder {
@@ -23,6 +27,7 @@ export class Builder {
   readonly brush: Point[] = [];
   /** The paper lanterns in the yard, once they have arrived. */
   lantern: MeshStandardMaterial | null = null;
+  readonly herds: Herd[] = [];
   private made = new Map<string, Promise<Group>>();
 
   constructor(readonly scene: Scene, manager: LoadingManager, readonly models: GLTFLoader, readonly light: boolean) { 
@@ -38,33 +43,33 @@ export class Builder {
     return mesh;
   }
 
-  scatter(geometry: BufferGeometry, material: Material, spots: Spot[], cast = true, lean = 0): InstancedMesh[] {
-    // In squares, so what lies behind the camera is never drawn: small ones for what is heavy, large ones where one more call costs more than the leaves.
-    const nearby = (p: Point) => p.x > -30 && p.x < 31 && p.z > -18 && p.z < 27;
-    const size = (geometry.index?.count ?? geometry.attributes.position.count) > 2400 ? 24 : 60;
-    const squares = new Map<string, Spot[]>();
-    for (const p of spots) {
-      const key = `${nearby(p)},${Math.floor(p.x / size)},${Math.floor(p.z / size)}`;
-      if (!squares.has(key)) squares.set(key, []);
-      squares.get(key)!.push(p);
-    }
-    if (squares.size > 1) return [...squares.values()].flatMap((some) => this.scatter(geometry, material, some, cast, lean));
-    // Trees across the water are too far away for anybody to notice their shadows.
-    if (!spots.length) return [];
-    cast &&= spots.some(nearby);
-    const mesh = new InstancedMesh(geometry, material, spots.length);
+  /** One kind of plant in many places. `plain` is a simpler shape for those far away. */
+  scatter(geometry: BufferGeometry, material: Material, spots: Spot[], cast = true, lean = 0, plain?: BufferGeometry): InstancedMesh[] {
     const r = random(spots.length);
-    spots.forEach((p, i) => {
-      const turn = new Quaternion().setFromAxisAngle(UP, p.turn ?? r(0, 6.3));
-      if (lean) turn.multiply(new Quaternion().setFromAxisAngle(V(1, 0, 0), r(-lean, lean)));
-      mesh.setMatrixAt(i, new Matrix4().compose(V(p.x, p.y ?? groundHeight(p), p.z), turn, V(1, 1, 1).multiplyScalar(p.scale ?? r(0.85, 1.15))));
+    // Trees across the water are too far away for anybody to notice their shadows.
+    const nearby = (p: Point) => p.x > -30 && p.x < 31 && p.z > -18 && p.z < 27;
+    return [true, false].flatMap((close) => {
+      const squares = new Map<string, Matrix4[]>();
+      for (const p of spots) {
+        if ((cast && nearby(p)) !== close) continue;
+        const turn = new Quaternion().setFromAxisAngle(UP, p.turn ?? r(0, 6.3));
+        if (lean) turn.multiply(new Quaternion().setFromAxisAngle(V(1, 0, 0), r(-lean, lean)));
+        const key = `${Math.floor(p.x / SQUARE)},${Math.floor(p.z / SQUARE)}`;
+        if (!squares.has(key)) squares.set(key, []);
+        squares.get(key)!.push(new Matrix4().compose(V(p.x, p.y ?? groundHeight(p), p.z), turn, V(1, 1, 1).multiplyScalar(p.scale ?? r(0.85, 1.15))));
+      }
+      if (!squares.size) return [];
+      const herd = new Herd(geometry, material, [...squares.values()], plain);
+      this.herds.push(herd);
+      for (const mesh of herd.meshes) {
+        mesh.castShadow = close;
+        mesh.receiveShadow = true;
+        // Solid things first, then leaves: what a wall hides is never coloured in.
+        mesh.renderOrder = material.alphaTest ? 2 : 0;
+        this.scene.add(mesh);
+      }
+      return herd.meshes;
     });
-    mesh.castShadow = cast;
-    mesh.receiveShadow = true;
-    // Solid things first, then leaves: what a wall hides is never coloured in.
-    mesh.renderOrder = material.alphaTest ? 2 : 0;
-    this.scene.add(mesh);
-    return [mesh];
   }
 
   /** Puts one of the models made after the designer's pictures into the world; it appears when it has arrived. Copies share one picture. */

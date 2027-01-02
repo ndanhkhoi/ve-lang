@@ -1,0 +1,121 @@
+import { BufferAttribute, CanvasTexture, Color, type Group, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, SRGBColorSpace } from 'three';
+import { leaves } from '../gfx/materials';
+import { bush, grassTuft } from '../gfx/plants';
+import { random } from '../gfx/shapes';
+import type { FarmState } from '../rules/farm-state';
+import { type Builder, place, type Spot, V } from './builder';
+import { blank, hex, shade } from './craft';
+import { groundHeight, PLOTS, type Point, smoothstep } from './layout';
+
+/** Every plot has this size, with the same strip of grass to the next one. */
+const WIDE = 1.62;
+const FURROWS = 4;
+
+/** The ground of the plots: turned earth, land that waits for the hoe, and what is still overgrown, with a sign on it. */
+export class Land {
+  /** Dry earth, watered earth, and open land nobody has dug yet. */
+  private crowds: InstancedMesh[];
+  private tilled: boolean[] = PLOTS.map(() => false);
+  private overgrown: { plots: number[]; things: Object3D[] }[];
+
+  constructor(private b: Builder) {
+    const turned = { vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+    const earth = (color: string, roughness?: number) => b.textures.surface('soil', 1.5, { color, ...(roughness && { roughness }), ...turned });
+    const furrowed = patch(0.1);
+    this.crowds = ([[furrowed, earth('#d8b99c')], [furrowed, earth('#b0917a', 0.8)], [patch(0.012), b.textures.surface('soil', 1.5, { color: new Color(2.5, 2.75, 2.7), ...turned })]] as const).map(([shape, material]) => {
+      const crowd = new InstancedMesh(shape, material, PLOTS.length);
+      crowd.receiveShadow = true;
+      crowd.frustumCulled = false;
+      b.scene.add(crowd);
+      return crowd;
+    });
+    const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
+    this.overgrown = [
+      { plots: [...range(24, 12), 40, 41], things: [...this.weeds([...range(24, 12), 40, 41], 1), this.sign('ĐẤT HOANG', { x: 1.5, z: PLOTS[24].z + 1.15 })] },
+      ...[0, 1, 2].map((bed) => { const plots = range(36 + bed * 2, 2); return { plots, things: [...(bed < 2 ? this.weeds(plots, 0.7) : []), this.sign('ĐẤT XẤU', { x: PLOTS[plots[0]].x - 0.85, z: PLOTS[plots[0]].z + 1.1 })] }; }),
+      { plots: range(42, 12), things: [...this.weeds(range(42, 12), 0), this.sign('CHO THUÊ', { x: 1.5, z: PLOTS[42].z - 1.35 }, Math.PI)] },
+    ];
+  }
+
+  refresh(state: FarmState): void {
+    const open = PLOTS.map((_, i) => state.shut(i) === null);
+    this.tilled = state.plots.map((plot) => plot.tilled);
+    const shown = [(i: number) => this.tilled[i] && !state.plots[i].watered, (i: number) => this.tilled[i] && state.plots[i].watered, (i: number) => !this.tilled[i] && open[i]];
+    this.crowds.forEach((crowd, k) => {
+      const plots = PLOTS.filter((_, i) => shown[k](i));
+      plots.forEach((p, i) => crowd.setMatrixAt(i, place(p.x, groundHeight(p) + 0.01, p.z)));
+      crowd.count = plots.length;
+      crowd.visible = plots.length > 0;
+      crowd.instanceMatrix.needsUpdate = true;
+    });
+    for (const { plots, things } of this.overgrown) for (const thing of things) thing.visible = !open[plots[0]] && (state.cleared || plots[0] !== 40);
+  }
+
+  /** How high the turned earth is under somebody's feet. */
+  heap(p: Point): number {
+    return PLOTS.reduce((high, q, i) => (this.tilled[i] ? Math.max(high, 0.075 * smoothstep(0.85, 0.55, Math.max(Math.abs(q.x - p.x), Math.abs(q.z - p.z)))) : high), 0);
+  }
+
+  /** Tall grass, and with `bushes` as many shrubs on each plot. */
+  private weeds(plots: number[], bushes: number): Object3D[] {
+    const { b } = this;
+    const r = random(83 + plots[0]);
+    const over = (count: number, size: [number, number]): Spot[] => plots.flatMap((i) => Array.from({ length: count }, () => ({ x: PLOTS[i].x + r(-0.8, 0.8), z: PLOTS[i].z + r(-0.8, 0.8), scale: r(...size) })));
+    const shrub = bush(9);
+    return [
+      ...b.scatter(grassTuft(7, 0.75), leaves(0.09, 0.75, { roughness: 0.8 }), over(b.light ? 7 : 16, bushes ? [0.7, 1.3] : [0.45, 0.85]), false, 0.25),
+      ...(bushes ? b.scatter(shrub.leaves, leaves(0.05, 4, { map: b.textures.load('plants/twigs', true), alphaTest: 0.5, color: '#c9cf9a' }), over(1, [0.3 * bushes, 0.55 * bushes])) : []),
+    ];
+  }
+
+  /** A board on two stakes, painted by hand. It faces the way people come from. */
+  private sign(text: string, at: Point, turn = 0): Group {
+    const parts = blank();
+    for (const s of [-1, 1]) parts.timber.block(V(0.05, 0.85, 0.04), place(s * 0.3, 0.4, -0.02), shade(hex('#8a6440'), 0.8));
+    parts.timber.block(V(0.86, 0.3, 0.025), place(0, 0.72, 0), hex('#8a6440'));
+    const board = this.b.craft.stand(parts);
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [256, 88];
+    const picture = new CanvasTexture(canvas);
+    picture.colorSpace = SRGBColorSpace;
+    void document.fonts.load('700 44px "Be Vietnam Pro"', text).catch(() => undefined).then(() => {
+      const pen = canvas.getContext('2d')!;
+      pen.font = '700 44px "Be Vietnam Pro", sans-serif';
+      pen.textAlign = 'center';
+      pen.textBaseline = 'middle';
+      pen.fillStyle = '#f6ead0';
+      pen.fillText(text, 128, 46, 236);
+      picture.needsUpdate = true;
+    });
+    const words = new Mesh(new PlaneGeometry(0.82, 0.28), new MeshStandardMaterial({ map: picture, emissive: '#ffffff', emissiveMap: picture, emissiveIntensity: 0.3, transparent: true, roughness: 0.9 }));
+    words.position.set(0, 0.72, 0.016);
+    board.add(words);
+    board.position.set(at.x, groundHeight(at), at.z);
+    board.rotation.y = turn;
+    this.b.scene.add(board);
+    return board;
+  }
+}
+
+/** A square of bare earth with straight sides and soft corners; `high` is the height of its furrows, which run from front to back. */
+function patch(high: number): PlaneGeometry {
+  const shape = new PlaneGeometry(WIDE, WIDE, FURROWS * 8, 20).rotateX(-Math.PI / 2);
+  const r = random(9);
+  const at = shape.attributes.position;
+  const uv = shape.attributes.uv;
+  const color = new Float32Array(at.count * 4);
+  for (let i = 0; i < at.count; i++) {
+    const [x, z] = [at.getX(i), at.getZ(i)];
+    const out = ((Math.abs(x) * 2 / WIDE) ** 10 + (Math.abs(z) * 2 / WIDE) ** 10) ** 0.1;
+    const ridge = -Math.cos((x / WIDE + 0.5) * Math.PI * 2 * FURROWS);
+    at.setY(i, smoothstep(1, 0.82, out) * high * (1 + 0.5 * ridge + r(-0.07, 0.07)) + 0.006);
+    // Little light reaches the bottom of a furrow.
+    color.fill(high > 0.05 ? 0.84 + 0.22 * ridge : 1, i * 4, i * 4 + 3);
+    // Crumbs thin out into the grass.
+    color[i * 4 + 3] = smoothstep(1, 0.9, out);
+    uv.setXY(i, x, z);
+  }
+  shape.computeVertexNormals();
+  shape.setAttribute('color', new BufferAttribute(color, 4));
+  return shape;
+}

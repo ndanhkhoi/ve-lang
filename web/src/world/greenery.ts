@@ -1,5 +1,4 @@
 import { Color, DoubleSide, MeshStandardMaterial, Vector2 } from 'three';
-import type { Lawn } from '../gfx/detail';
 import { leaves, rooted, thinNear } from '../gfx/materials';
 import { type TreeId, treePicture } from '../gfx/pictures';
 import { bananaPlant, bush, coconutPalm, fruitTree, grassTuft, hyacinth, nipaPalm, paperbark } from '../gfx/plants';
@@ -33,8 +32,8 @@ export function plantTrees(b: Builder): void {
   const wood = thinNear(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
   const palmLeaf = leaves(0.16, 6);
   const lowLeaf = leaves(0.12, 3.4);
-  const bananaLeaf = leaves(0.12, 3.4, { map: b.textures.load('../plants/banana-leaf', true), alphaTest: 0.5 }, false);
-  const cards = leaves(0.05, 4, { map: b.textures.load('../plants/twigs', true), alphaTest: 0.5, color: '#d2d3a6' });
+  const bananaLeaf = leaves(0.12, 3.4, { map: b.textures.load('plants/banana-leaf', true), alphaTest: 0.5 }, false);
+  const cards = leaves(0.05, 4, { map: b.textures.load('plants/twigs', true), alphaTest: 0.5, color: '#d2d3a6' });
   const flower = leaves(0.03, 1, { roughness: 0.7 });
   const r = random(77);
 
@@ -55,11 +54,17 @@ export function plantTrees(b: Builder): void {
   }).filter((p) => wild(p));
   const behind = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-34, 34), z: r(from, to), scale: r(...scale) })).filter((p) => Math.abs(p.x - NEIGHBOURS.tin.x) > NEIGHBOURS.tin.w / 2 + 1.2 || p.z > 32);
   // Everything across the water comes from the designer's pictures: cheaper than modelled leaves, and truer.
-  const painted = leaves(0.1, 6, { map: b.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#d8d8d2' });
+  const painted = leaves(0.1, 6, { map: b.textures.load('plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#d8d8d2' });
   // Under a closed canopy less light comes down.
-  const shaded = rooted(leaves(0.1, 6, { map: b.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#b5b8a8' }));
+  const shaded = rooted(leaves(0.1, 6, { map: b.textures.load('plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#b5b8a8' }));
   const afloat = (p: Point) => p.x > FOREST.x0 - 3 && p.x < FOREST.x1 + 3 && p.z < FOREST.z1 + 3 && shore(p) > 0;
-  const grove = (tree: TreeId, high: number, spots: Spot[]) => void b.scatter(treePicture(tree, high), tree === 'tram' ? shaded : painted, tree === 'tram' ? spots : spots.filter((p) => !afloat(p)));
+  // Every kind is gathered first and planted in one go, so that each costs a single draw call.
+  const groves = new Map<TreeId, { high: number; spots: Spot[] }>();
+  const grove = (tree: TreeId, high: number, spots: Spot[]) => {
+    const grown = groves.get(tree) ?? { high, spots: [] };
+    grown.spots.push(...(tree === 'tram' ? spots : spots.filter((p) => !afloat(p))));
+    groves.set(tree, grown);
+  };
   grove('nipa', 3.6, bank(130, -0.6, 1.4, [0.75, 1.2]));
   grove('bank', 2.1, bank(60, -0.4, 0.8, [0.7, 1.2]));
   b.scatter(nipaPalm(4, false, b.light), lowLeaf, [
@@ -91,11 +96,8 @@ export function plantTrees(b: Builder): void {
   // Rừng tràm: slender paperbarks standing in the water.
   const barks = rooted(thinNear(b.textures.surface('palmbark', 1, { vertexColors: true, normalScale: new Vector2(0.45, 0.45), color: new Color(1.75, 1.7, 1.62) })));
   const kinds = [3, 8, 21].map((seed) => paperbark(seed, b.light));
-  const paperbarks = (spots: Spot[]) => kinds.forEach(({ trunk, crown }, k) => {
-    const mine = spots.filter((_, i) => i % kinds.length === k);
-    b.scatter(trunk, barks, mine);
-    b.scatter(crown, cards, mine);
-  });
+  const standing: Spot[] = [];
+  const paperbarks = (spots: Spot[]) => void standing.push(...spots);
   paperbarks(TRUNKS.map((p) => ({ ...p, y: WATER_LEVEL, turn: r(0, 6.3), scale: r(0.75, 1.2) })));
   // The forest goes on behind its edges, with thickets at its feet, so that no bare sky shows between the trunks.
   const edge = (count: number, deep: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
@@ -111,6 +113,12 @@ export function plantTrees(b: Builder): void {
   // One beside every place where bees may hang their comb.
   paperbarks(WILD_PLACES.map((p, i) => { const islet = ISLETS[i >> 1]; const d = Math.hypot(p.x - islet.x, p.z - islet.z); return { x: p.x + ((islet.x - p.x) / d) * 0.34, z: p.z + ((islet.z - p.z) / d) * 0.34, turn: i, scale: 1 }; }));
   grove('bank', 2.1, ISLETS.flatMap((i) => Array.from({ length: 9 }, (_, k) => ({ x: i.x + Math.cos(k * 0.7) * i.r * 0.95, z: i.z + Math.sin(k * 0.7) * i.r * 0.95, scale: r(0.5, 0.9) }))));
+  for (const [tree, { high, spots }] of groves) b.scatter(treePicture(tree, high), tree === 'tram' ? shaded : painted, spots);
+  kinds.forEach(({ trunk, crown }, k) => {
+    const mine = standing.filter((_, i) => i % kinds.length === k);
+    b.scatter(trunk, barks, mine);
+    b.scatter(crown, cards, mine);
+  });
   // Wide crowns would hang over the canal and the way into the forest, and boats pass there.
   const offCanal = (p: Point) => !inside(CANAL_WEST, p, -2.6) && !inside(FOREST_MOUTH, p, -2.4);
   const tree = fruitTree(12);
@@ -147,8 +155,7 @@ export function plantTrees(b: Builder): void {
   for (const some of [floating, still]) b.floats.push(...b.scatter(hyacinth(b.light), raft, some.map((p) => ({ ...p, y: p.y! + 0.1, scale: p.scale! * 1.25 })), false));
 }
 
-export function sowGrass(b: Builder): Lawn[] {
-  const lawns: Lawn[] = [];
+export function sowGrass(b: Builder): void {
   const r = random(31);
   const near: Spot[] = [];
   const tall: Spot[] = [];
@@ -174,27 +181,10 @@ export function sowGrass(b: Builder): Lawn[] {
     (gap > -0.45 && r() < 0.5 ? tall : near).push({ ...p, scale: r(0.6, 1.3) });
   }
   const blades = leaves(0.05, 0.3, { roughness: 0.8 });
-  // In squares, so only the grass in view is drawn.
-  const squares = new Map<string, { near: Spot[]; tall: Spot[] }>();
-  for (const [kind, spots] of [['near', near], ['tall', tall]] as const) {
-    for (const p of spots) {
-      const key = `${Math.floor(p.x / 14)},${Math.floor(p.z / 14)}`;
-      if (!squares.has(key)) squares.set(key, { near: [], tall: [] });
-      squares.get(key)![kind].push(p);
+  for (const [spots, seed, high, lean] of [[near, 1, 0.19, 0.15], [tall, 2, 0.5, 0.2]] as const) {
+    for (const mesh of b.scatter(grassTuft(seed, high), blades, spots, false, lean, grassTuft(seed, high, true))) {
+      b.unmirrored.push(mesh);
+      mesh.renderOrder = 1.5;
     }
   }
-  const low = { full: grassTuft(1, 0.19), plain: grassTuft(1, 0.19, true) };
-  const high = { full: grassTuft(2, 0.5), plain: grassTuft(2, 0.5, true) };
-  for (const { near, tall } of squares.values()) {
-    for (const [shape, spots, lean] of [[low, near, 0.15], [high, tall, 0.2]] as const) {
-      if (!spots.length) continue;
-      const middle = { x: spots.reduce((sum, p) => sum + p.x, 0) / spots.length, z: spots.reduce((sum, p) => sum + p.z, 0) / spots.length };
-      for (const mesh of b.scatter(shape.full, blades, spots, false, lean)) {
-        b.unmirrored.push(mesh);
-        mesh.renderOrder = 1.5;
-        lawns.push({ mesh, ...middle, ...shape });
-      }
-    }
-  }
-  return lawns;
 }

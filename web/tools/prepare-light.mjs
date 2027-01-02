@@ -32,3 +32,15 @@ for (const folder of ['models', 'characters']) {
     console.log(file, before, '->', triangles(model));
   }
 }
+
+// Scanned surfaces and painted leaves at half the size: a quarter of the download and of the graphics memory.
+for (const folder of ['textures', 'plants']) {
+  const [from, to] = [folder, `${folder}-nhe`].map((name) => new URL(`../public/${name}/`, import.meta.url).pathname);
+  rmSync(to, { recursive: true, force: true });
+  mkdirSync(to);
+  for (const file of readdirSync(from).filter((name) => name.endsWith('.webp'))) {
+    const picture = sharp(from + file);
+    const { width, height } = await picture.metadata();
+    await picture.resize(width / 2, height / 2).webp({ quality: file.includes('_normal') ? 78 : 82, alphaQuality: 90 }).toFile(to + file);
+  }
+}

@@ -1,15 +1,14 @@
 import type { Seller } from '../people/seller';
-import { CLEARING } from '../rules/farm-state';
-import { isTool } from '../rules/goods';
-import { forageOn, stillThere } from '../rules/wild';
-import { marketOpen } from '../rules/hamlet';
-import { BOAT_PRICE, floatOpen, wildOn } from '../rules/river';
-import { actionPicture } from '../ui/hud';
-import { ACTION_LABEL, ANGLE, CO_SAU, CURE_LABEL, FORAGE_LABEL, goal, MARKET, SPOT_LABEL, SUPPER_TEXT, takeLabel, TRAP_LABEL, BOAT, FLOAT, WILD_LABEL, HOME } from '../ui/words';
-import { presentLabel } from '../ui/neighbour-words';
 import type { Villagers } from '../people/villagers';
+import { isTool } from '../rules/goods';
+import { marketOpen } from '../rules/hamlet';
 import type { NeighbourId } from '../rules/neighbours';
-import { ANGLING, BUFFALO, COOKING, NEST, FORAGE_PLACES, onDock, PLOTS, type Point, type SpotId, SPOTS, STALLS, TRAPS } from '../world/layout';
+import { BOAT_PRICE, floatOpen, wildOn } from '../rules/river';
+import { forageOn, stillThere } from '../rules/wild';
+import { actionPicture } from '../ui/hud';
+import { presentLabel } from '../ui/neighbour-words';
+import { ACTION_LABEL, ANGLE, BOAT, CO_SAU, CURE_LABEL, FLOAT, FORAGE_LABEL, goal, HOME, LAND, MARKET, SPOT_LABEL, SUPPER_TEXT, takeLabel, TRAP_LABEL, WILD_LABEL } from '../ui/words';
+import { ANGLING, BUFFALO, COOKING, FORAGE_PLACES, NEST, onDock, PLOTS, type Point, type SpotId, SPOTS, STALLS, TRAPS } from '../world/layout';
 import { BERTH, FLOAT_BOATS, WILD_PLACES } from '../world/waterways';
 import { Rower } from './rower';
 import { Session } from './session';
@@ -101,7 +100,8 @@ export function showTarget(s: Session, found: Target): void {
   }
   if (found.kind === 'find') return s.hud.prompt(FORAGE_LABEL[forageOn(s.state.day)[found.index]!]!, forageOn(s.state.day)[found.index]!);
   const { pest } = s.state.plots[found.index];
-  if (s.state.isWild(found.index)) return s.hud.prompt(`Dọn liếp, ${CLEARING} đồng`, 'sickle', s.state.money >= CLEARING);
+  const shut = s.state.shut(found.index);
+  if (shut) { const price = s.state.priceOf(shut); return s.hud.prompt(`${LAND[shut.kind].label}, ${price} đồng`, LAND[shut.kind].picture, s.state.money >= price); }
   const take = s.state.toTake(found.index, s.held, s.seed);
   if (take) return s.hud.prompt(takeLabel(take), isTool(take) ? take : `giong-${take}`);
   const action = s.state.nextAction(found.index, s.held);

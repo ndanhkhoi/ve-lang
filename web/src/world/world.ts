@@ -1,25 +1,26 @@
-import { Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, type LoadingManager, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, Scene, Sphere, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, type LoadingManager, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, type PerspectiveCamera, PlaneGeometry, RepeatWrapping, Scene, Sphere, Vector3 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clock } from '../core/clock';
-import type { Lawn } from '../gfx/detail';
 import { nature } from '../gfx/look';
 import { bankMap, landMaterial, leaves, standingMap, waterMaterial } from '../gfx/materials';
 import { cropPicture } from '../gfx/pictures';
-import { bush, coconuts, cropGeometry, grassTuft, pestGeometry, sesbania } from '../gfx/plants';
+import { coconuts, cropGeometry, pestGeometry, sesbania } from '../gfx/plants';
 import { random, Shape } from '../gfx/shapes';
 import { ring, touch } from '../gfx/touch';
 import { anotherTrap } from '../people/tools';
-import { FarmState, WILD_FROM } from '../rules/farm-state';
+import { FarmState } from '../rules/farm-state';
 import { type CropId, CROPS, type GoodId } from '../rules/goods';
 import type { DecorId } from '../rules/hamlet';
 import { CROCKS } from '../rules/homestead';
 import { isWet } from '../rules/weather';
 import { forageOn, stillThere } from '../rules/wild';
 import { Boatyard, DECK_PLACE, type Fleet } from './boats';
-import { Builder, place, type Spot, V } from './builder';
+import { Builder, place, V } from './builder';
 import { Fields } from './fields';
 import { nearPath, plantTrees, plotGap, sowGrass } from './greenery';
+import { viewOf } from './herd';
 import { buildHouse } from './house';
+import { Land } from './land';
 import { BRIDGE, BRIDGE_SPANS, DECOR_SPOTS, DOCK, FORAGE_PLACES, GOODS_BOAT, groundHeight, lilyBeside, MARKET_BOATS, paddy, PADDY_LEVEL, placed, PLOTS, type Point, shore, smoothstep, TRAPS, water, WATER_LEVEL } from './layout';
 import { Nest } from './nest';
 import { Passing } from './passing';
@@ -33,14 +34,12 @@ import { FLOAT_BOATS, STANDING, TIED } from './waterways';
 
 export class World {
   private b: Builder;
-  private soil: Mesh[] = [];
+  private land!: Land;
   private crops: Mesh[] = [];
   private tall: boolean[] = [];
   private pests: Mesh[] = [];
   private finds: Partial<Record<GoodId, Object3D>>[] = [];
   private fedMarks: Mesh[] = [];
-  private dry: MeshStandardMaterial;
-  private wet: MeshStandardMaterial;
   private marker: Mesh;
   private boats: Group[] = [];
   private fleets: Fleet[] = [];
@@ -60,9 +59,7 @@ export class World {
     this.nest = new Nest(scene);
     this.yard = new Boatyard(scene, this.b.craft, light);
     this.river = new RiverLife(scene, this.yard, this.b.craft, (file, into, y) => this.b.model(file, into, y));
-    this.dry = this.b.textures.surface('soil', 1.5, { color: '#d8b99c', vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.wet = this.b.textures.surface('soil', 1.5, { color: '#b0917a', roughness: 0.8, vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.ripe = leaves(0.05, 0.8, { map: this.b.textures.load('../plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
+    this.ripe = leaves(0.05, 0.8, { map: this.b.textures.load('plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
     this.marker = this.buildMarker();
     this.buildLand();
     this.buildWater();
@@ -71,11 +68,10 @@ export class World {
     this.village = new Village(scene, this.b.textures, buildHouse(scene, this.b.textures, light).shell, light);
     this.buildBoat();
     plantTrees(this.b);
-    this.lawns = sowGrass(this.b);
+    sowGrass(this.b);
     this.moreCrocks = furnish(this.b);
     this.washing = buildTrades(scene, this.b.craft);
     this.buildFinds();
-    this.buildWild();
     this.buildTraps();
   }
 
@@ -105,10 +101,8 @@ export class World {
     this.nest.show(state.eggs);
     this.washing.visible = !isWet(state.weather);
     this.moreCrocks.forEach((crock, i) => { crock.visible = state.crocks.length > CROCKS + i; });
-    for (const thing of this.wild) thing.visible = !state.cleared;
+    this.land.refresh(state);
     state.plots.forEach((plot, i) => {
-      this.soil[i].visible = plot.tilled;
-      this.soil[i].material = plot.watered ? this.wet : this.dry;
       this.crops[i].visible = plot.crop !== null;
       this.tall[i] = plot.growth > 1;
       if (plot.crop) {
@@ -145,10 +139,14 @@ export class World {
   }
   private set: { thing: Object3D; day: number }[] = [];
 
-  /** How high the turned earth is under somebody's feet. */
-  heap(p: Point): number {
-    return PLOTS.reduce((high, q, i) => (this.soil[i].visible ? Math.max(high, 0.075 * smoothstep(0.85, 0.55, Math.max(Math.abs(q.x - p.x), Math.abs(q.z - p.z)))) : high), 0);
+  /** Hands the graphics chip the plants in view; call before drawing. `focus` is where the camera looks. */
+  see(camera: PerspectiveCamera, focus: Vector3): void {
+    const view = viewOf(camera);
+    for (const herd of this.b.herds) herd.update(view, camera.position, focus);
   }
+
+  /** How high the turned earth is under somebody's feet. */
+  heap(p: Point): number { return this.land.heap(p); }
 
   /** True where leaves brush against a person: in a bush, or between grown crops. */
   rustles(p: Point): boolean {
@@ -239,7 +237,7 @@ export class World {
     const squares = new Map<string, number[]>();
     for (let i = 0; i < index.length; i += 6) {
       const k = index[i + 1];
-      const key = `${Math.floor(position[k * 3] / 32)},${Math.floor(position[k * 3 + 2] / 32)}`;
+      const key = `${Math.floor(position[k * 3] / 64)},${Math.floor(position[k * 3 + 2] / 64)}`;
       if (!squares.has(key)) squares.set(key, []);
       squares.get(key)!.push(...index.slice(i, i + 6));
     }
@@ -290,41 +288,19 @@ export class World {
   }
 
   private buildPlots(): void {
-    // A low heap of turned earth with three furrows.
-    const heap = new PlaneGeometry(1.9, 1.62, 36, 30).rotateX(-Math.PI / 2);
     const r = random(9);
-    const at = heap.attributes.position;
-    const shade = new Float32Array(at.count * 4);
-    for (let i = 0; i < at.count; i++) {
-      const x = at.getX(i);
-      const z = at.getZ(i);
-      // The hoe never leaves a ruler's edge: rounded corners, and a rim that runs in and out.
-      const out = (Math.abs(x * 0.84) ** 5 + Math.abs(z) ** 5) ** 0.2 + 0.035 * Math.sin(x * 9 + z * 3) + 0.03 * Math.sin(z * 13 - x * 5);
-      const rim = smoothstep(0.8, 0.56, out);
-      const ridge = Math.cos((x / 1.5) * Math.PI * 6 + 0.35 * Math.sin(z * 4));
-      at.setXYZ(i, x, rim * (0.085 + 0.05 * ridge + r(-0.014, 0.014)) + 0.004, z);
-      // Little light reaches the bottom of a furrow.
-      shade.fill(0.84 + 0.24 * ridge, i * 4, i * 4 + 3);
-      // Crumbs thin out into the grass.
-      shade[i * 4 + 3] = smoothstep(0.84, 0.7, out);
-    }
-    heap.computeVertexNormals();
-    heap.setAttribute('color', new BufferAttribute(shade, 4));
-    const uv = heap.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, at.getX(i), at.getZ(i));
+    const none = new BufferGeometry();
     // Grains of fertiliser left on top of the earth.
     const grains = new Shape();
     for (let i = 0; i < 70; i++) grains.fruit(V(r(-0.66, 0.66), 0.115, r(-0.66, 0.66)), V(0.011, 0.009, 0.011), () => new Color('#e4dcc6'), undefined, 5, 4);
     const grain = grains.build();
     const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: DoubleSide });
+    this.land = new Land(this.b);
     PLOTS.forEach((p, i) => {
       const y = groundHeight(p);
-      const soil = this.b.add(heap, this.dry, { cast: false });
-      soil.position.set(p.x, y + 0.01, p.z);
-      const plant = this.b.add(heap, this.crop, { cast: !this.b.light });
+      const plant = this.b.add(none, this.crop, { cast: !this.b.light });
       plant.position.set(p.x, y + 0.07, p.z);
       plant.rotation.y = (i % 4) * (Math.PI / 2);
-      this.soil.push(soil);
       this.crops.push(plant);
       for (const list of [this.pests, this.fedMarks]) {
         const extra = this.b.add(grain, plain);
@@ -390,20 +366,6 @@ export class World {
   private repairs: Repairs;
   private decorated = new Set<DecorId>();
 
-  /** The grass in squares, for `Detail`. */
-  readonly lawns: Lawn[];
-
-  /** The third bed, grown over until somebody clears it. */
-  private wild: Object3D[] = [];
-  private buildWild(): void {
-    const r = random(83);
-    const over = (count: number, size: [number, number]): Spot[] => PLOTS.slice(WILD_FROM).flatMap((p) => Array.from({ length: count }, () => ({ x: p.x + r(-0.8, 0.8), z: p.z + r(-0.8, 0.8), scale: r(...size) })));
-    const shrub = bush(9);
-    this.wild = [
-      ...this.b.scatter(grassTuft(7, 0.75), leaves(0.09, 0.75, { roughness: 0.8 }), over(this.b.light ? 7 : 16, [0.7, 1.3]), false, 0.25),
-      ...this.b.scatter(shrub.leaves, leaves(0.05, 4, { map: this.b.textures.load('../plants/twigs', true), alphaTest: 0.5, color: '#c9cf9a' }), over(1, [0.3, 0.55])),
-    ];
-  }
 
   private buildFinds(): void {
     const fruit = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: DoubleSide });
