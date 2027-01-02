@@ -1,5 +1,6 @@
 import { type Object3D, Vector3 } from 'three';
-import { type Action, type CropId, type FeedId, isCut, isDug, type Plot } from '../rules/farm-state';
+import type { Action, Plot } from '../rules/farm-state';
+import { type CropId, type FeedId, isCut, isDug } from '../rules/goods';
 import type { Splash, Splashes } from '../gfx/splash';
 
 /** What the body does. One kind of farm work can be several: rice is cut, tomatoes are picked, sweet potatoes are dug up. */

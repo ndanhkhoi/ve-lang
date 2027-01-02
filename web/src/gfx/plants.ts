@@ -1,5 +1,5 @@
 import { BufferGeometry, Color, Vector3 } from 'three';
-import { CROPS, type CropId, type PestId } from '../rules/farm-state';
+import { type CropId, CROPS, type PestId } from '../rules/goods';
 import { random, Shape } from './shapes';
 
 const hex = (value: string) => new Color(value);

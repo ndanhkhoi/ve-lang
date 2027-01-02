@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { FORAGE_SPOTS, PLOT_COUNT } from '../src/rules/farm-state';
+import { PLOT_COUNT } from '../src/rules/farm-state';
+import { FORAGE_SPOTS } from '../src/rules/wild';
 import { canStand, FORAGE_PLACES, groundHeight, LOG_BRIDGE, NEIGHBOURS, PLOTS, SPOTS, START, wading, walk, WATER_LEVEL } from '../src/world/layout';
 
 /** Every half-metre cell that can be walked to from the start. */

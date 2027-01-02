@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { ring, touch, walkThrough } from '../gfx/touch';
-import { isWet } from '../rules/farm-state';
+import { isWet } from '../rules/weather';
 import { STOPPED, WADING } from '../ui/words';
 import { balancing, centred, floorHeight, LOG_BRIDGE, logHeight, onLane, wading, walk, water, WATER_LEVEL, whyNot } from '../world/layout';
 import { Angler } from './angler';

@@ -1,7 +1,7 @@
 import { Color, DoubleSide, Group, Mesh, MeshStandardMaterial, type Object3D, type Scene, Vector3 } from 'three';
 import { clock } from '../core/clock';
 import { Shape } from '../gfx/shapes';
-import { type FarmState } from '../rules/farm-state';
+import { FarmState } from '../rules/farm-state';
 import { floatOpen, wildOn } from '../rules/river';
 import { groundHeight, water } from './layout';
 import { Signs } from './signs';

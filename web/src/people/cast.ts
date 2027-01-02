@@ -1,7 +1,7 @@
 import { type AnimationClip, type LoadingManager, Mesh } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { thinNear } from '../gfx/materials';
-import { type Gender } from '../rules/farm-state';
+import type { Gender } from '../rules/farm-state';
 import { Actor } from './actor';
 import { ticketTray } from './seller';
 

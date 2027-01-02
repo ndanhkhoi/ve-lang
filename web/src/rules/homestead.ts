@@ -1,4 +1,4 @@
-import type { GoodId, Wanted } from './farm-state';
+import type { GoodId, Wanted } from './goods';
 
 /** Work around the house: hens that lay, the neighbour's buffalo, and what the kitchen makes out of a harvest. */
 

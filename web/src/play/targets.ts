@@ -1,5 +1,7 @@
 import type { Seller } from '../people/seller';
-import { CLEARING, forageOn, isTool, stillThere } from '../rules/farm-state';
+import { CLEARING } from '../rules/farm-state';
+import { isTool } from '../rules/goods';
+import { forageOn, stillThere } from '../rules/wild';
 import { marketOpen } from '../rules/hamlet';
 import { BOAT_PRICE, floatOpen, wildOn } from '../rules/river';
 import { actionPicture } from '../ui/hud';

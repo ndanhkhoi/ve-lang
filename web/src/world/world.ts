@@ -3,7 +3,9 @@ import {
   Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, Sphere, Vector3,
 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CROPS, type CropId, type FarmState, forageOn, type GoodId, stillThere, WILD_FROM } from '../rules/farm-state';
+import { FarmState, WILD_FROM } from '../rules/farm-state';
+import { type CropId, CROPS, type GoodId } from '../rules/goods';
+import { forageOn, stillThere } from '../rules/wild';
 import {
   ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FOREST, FOREST_MOUTH, FORAGE_PLACES, GOODS_BOAT, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, ISLETS, CROCK_PLACES, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL, CANAL_WEST, inside
 } from './layout';
@@ -488,7 +490,7 @@ export class World {
       this.scatter(palm.crown, palmLeaf, spots);
     }
     // Trees stay out of the hamlet and off the house across the river.
-    const wild = ({ x, z }: Point) => shore({ x, z }) < 0.3 && !(x > 15 && z > 1.5 && z < 27.5) && !(x > 29.5) && !(x < -33 && z < 27.5) && !(x < -15 && x > -30 && z > 13.5 && z < 27.5) && !(x < -13 && x > -25 && z > -4.6 && z < 5.4);
+    const wild = ({ x, z }: Point) => shore({ x, z }) < 0.3 && !(x > 15 && z > 1.5 && z < 27.5) && !(x > 29.5) && !(x < -27 && z > 13.5 && z < 27.5) && !(x < -33 && z < 27.5) && !(x < -15 && x > -30 && z > 13.5 && z < 27.5) && !(x < -13 && x > -25 && z > -4.6 && z < 5.4);
     // The far banks: nipa at the waterline, bananas and coconuts behind, leafy trees to close the view.
     const few = (count: number) => Math.round(count * (this.light ? 0.5 : 1));
     const bank = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
@@ -499,8 +501,10 @@ export class World {
     const behind = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-34, 34), z: r(from, to), scale: r(...scale) })).filter((p) => Math.abs(p.x - NEIGHBOURS.tin.x) > NEIGHBOURS.tin.w / 2 + 1.2 || p.z > 32);
     // Everything across the water comes from the designer's pictures: cheaper than modelled leaves, and truer.
     const painted = leaves(0.1, 6, { map: this.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#d8d8d2' });
+    // Under a closed canopy less light comes down.
+    const shaded = leaves(0.1, 6, { map: this.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#b5b8a8' });
     const afloat = (p: Point) => p.x > FOREST.x0 - 3 && p.x < FOREST.x1 + 3 && p.z < FOREST.z1 + 3 && shore(p) > 0;
-    const grove = (tree: TreeId, high: number, spots: Spot[]) => void this.scatter(treePicture(tree, high), painted, tree === 'tram' ? spots : spots.filter((p) => !afloat(p)));
+    const grove = (tree: TreeId, high: number, spots: Spot[]) => void this.scatter(treePicture(tree, high), tree === 'tram' ? shaded : painted, tree === 'tram' ? spots : spots.filter((p) => !afloat(p)));
     grove('nipa', 3.6, bank(130, -0.6, 1.4, [0.75, 1.2]));
     grove('bank', 2.1, bank(60, -0.4, 0.8, [0.7, 1.2]));
     this.scatter(nipaPalm(4, false, this.light), lowLeaf, [

@@ -1,6 +1,6 @@
 import { type Scene } from 'three';
 import { ring } from '../gfx/touch';
-import { itemName } from '../rules/farm-state';
+import { itemName } from '../rules/goods';
 import { appetite, bite } from '../rules/river';
 import { ANGLE, TRAP_LABEL } from '../ui/words';
 import { ANGLING, FORAGE_PLACES, TRAPS } from '../world/layout';

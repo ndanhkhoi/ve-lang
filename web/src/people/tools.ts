@@ -1,7 +1,7 @@
 import { Color, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Job } from '../play/jobs';
-import type { ToolId } from '../rules/farm-state';
+import type { ToolId } from '../rules/goods';
 import { Shape } from '../gfx/shapes';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);

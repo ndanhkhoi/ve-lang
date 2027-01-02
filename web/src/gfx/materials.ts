@@ -221,7 +221,14 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         float blink = pow(saturate(dot(inverseTransformDirection(normalize(mix(nonPerturbedNormal, normal, 2.2)), viewMatrix), half_)), 420.0);
         reflectedLight.directSpecular += glow * blink * 2.6 * (1.0 - raining) * smoothstep(0.05, 0.3, sunWay.y);
         reflectedLight.indirectDiffuse *= 1.0 - 0.45 * glance;
-      } else reflectedLight.indirectSpecular *= mix(vec3(0.25, 0.25, 0.14), vec3(0.96, 0.96, 0.94), smoothstep(0.1, 0.42, bounced.y));`;
+      } else {
+        // Without a mirror the water still knows what stands round it: dark trees low down, the bright haze of the sky above them.
+        float glance = pow(1.0 - saturate(dot(geometryViewDir, normal)), 3.0);
+        float crowns = 0.16 + 0.05 * sin(vFogPlace.x * 0.7 + bounced.x * 9.0) + 0.04 * sin(vFogPlace.z * 0.9 + bounced.z * 13.0);
+        vec3 image = mix(fogColor * vec3(0.2, 0.27, 0.13), fogColor * vec3(0.52, 0.56, 0.58), smoothstep(crowns - 0.1, crowns + 0.5, bounced.y));
+        reflectedLight.indirectSpecular = image * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow);
+        reflectedLight.indirectDiffuse *= 1.0 - 0.45 * glance;
+      }`;
     // Four readings at sizes and turns that never line up, bent by slow swells, hide the repeats; far away the ripples flatten out.
     shader.fragmentShader = `uniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\nuniform float raining;\nuniform vec4 body, boat, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}${DROPLETS}
       float fromBank(vec2 p) {

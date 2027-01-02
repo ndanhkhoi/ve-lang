@@ -1,5 +1,7 @@
 import { Seller } from '../people/seller';
-import { type GoodId, isCrop, isWet, itemName, MOST_TICKETS, QUESTS } from '../rules/farm-state';
+import { MOST_TICKETS, QUESTS } from '../rules/farm-state';
+import { type GoodId, isCrop, itemName } from '../rules/goods';
+import { isWet } from '../rules/weather';
 import { CLOSER, DECOR, type Friend, giftsGiven, REPAIR_ENERGY, REPAIRS } from '../rules/hamlet';
 import { BAC_BA, CLOSER_TEXT, CO_SAU, dishName, friendship, MA_GIVES, SPEAKER, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, story, SUPPER_TEXT, tiIdle, BOAT, FLOAT } from '../ui/words';
 import type { Villagers } from '../people/villagers';

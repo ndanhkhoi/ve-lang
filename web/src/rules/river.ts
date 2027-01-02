@@ -1,6 +1,7 @@
-import { isWet, luck, weatherOn, type GoodId, priceOn, type Wanted } from './farm-state';
-
 /** The river: when it rises and falls, and what swims in it. The same for everybody on the same day. */
+
+import { type GoodId, priceOn, type Wanted } from './goods';
+import { isWet, luck, weatherOn } from './weather';
 
 /** Days from one spring tide to the next, as the moon fills and empties. */
 const HALF_MOON = 15;

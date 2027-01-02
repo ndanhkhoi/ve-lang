@@ -1,4 +1,4 @@
-import type { Wanted } from './farm-state';
+import type { Wanted } from './goods';
 
 /** The rest of the hamlet: when each of them is where, what they like to be given, and how they help a friend. */
 

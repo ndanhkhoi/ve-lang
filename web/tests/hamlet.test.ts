@@ -1,6 +1,8 @@
 import { parseFarm } from '../src/rules/save';
 import { describe, expect, it } from 'vitest';
-import { CROP_IDS, CROPS, FarmState, forageOn, isCrop, priceOn, QUESTS, sellPrice } from '../src/rules/farm-state';
+import { FarmState, QUESTS } from '../src/rules/farm-state';
+import { CROP_IDS, CROPS, isCrop, priceOn, sellPrice } from '../src/rules/goods';
+import { forageOn } from '../src/rules/wild';
 import { CLOSER, DECOR, DECOR_IDS, hotGoods, marketOpen, marketPrice, PAGES, REPAIR_IDS, requestOn } from '../src/rules/hamlet';
 import { FISH_IDS } from '../src/rules/river';
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FarmState, sellPrice } from '../src/rules/farm-state';
+import { FarmState } from '../src/rules/farm-state';
+import { sellPrice } from '../src/rules/goods';
 import { CLOSER, giftsGiven } from '../src/rules/hamlet';
 import { EGGS, RECIPE_IDS, RECIPES } from '../src/rules/homestead';
 import { ticketsSoldOn } from '../src/rules/river';

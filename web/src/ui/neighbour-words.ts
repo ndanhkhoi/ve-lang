@@ -1,4 +1,6 @@
-import { type FarmState, isWet, itemName, type Wanted } from '../rules/farm-state';
+import { FarmState } from '../rules/farm-state';
+import { itemName, type Wanted } from '../rules/goods';
+import { isWet } from '../rules/weather';
 import { bond, BONDS, type NeighbourId } from '../rules/neighbours';
 
 /** What the rest of the hamlet says. `chat` goes round; `steps` are told one after another as a friendship grows, the second with an offer of help. */

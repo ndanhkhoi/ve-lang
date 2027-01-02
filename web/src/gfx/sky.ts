@@ -2,7 +2,7 @@ import {
   BackSide, BufferAttribute, Color, type DirectionalLight, DoubleSide, type FogExp2, type HemisphereLight, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, type Scene,
   ShaderMaterial, SphereGeometry, type Texture, Vector3,
 } from 'three';
-import { isWet, type WeatherId } from '../rules/farm-state';
+import { isWet, type WeatherId } from '../rules/weather';
 import { nature, share } from './look';
 import { clock } from '../core/clock';
 import type { Point } from '../world/layout';

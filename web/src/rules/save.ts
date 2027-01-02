@@ -1,11 +1,11 @@
-import {
-  cleanName, CROP_IDS, type CropId, CROPS, FarmState, FEEDS, FORAGE_SPOTS, GOOD_IDS, isCrop, MAX_ENERGY, PEST_IDS, PEST_NIGHTS, type Plot, PLOT_COUNT, QUESTS, LATEST, SAVE_VERSION, TOOL_IDS, type Trap,
-  TRAP_SPOTS, WAKE, type Wanted,
-} from './farm-state';
+import { cleanName, FarmState, LATEST, PEST_NIGHTS, type Plot, PLOT_COUNT, QUESTS, SAVE_VERSION, type Trap, TRAP_SPOTS, WAKE } from './farm-state';
+import { CROP_IDS, type CropId, CROPS, FEEDS, GOOD_IDS, isCrop, PEST_IDS, TOOL_IDS, type Wanted } from './goods';
 import { CLOSER, DECOR_IDS, FRIENDS, PAGE_IDS, PAGES, REPAIR_ENERGY, REPAIR_IDS, SUPPER } from './hamlet';
 import { CROCKS, EGGS, MORE_CROCKS, RECIPE_IDS } from './homestead';
 import { NEIGHBOUR_IDS } from './neighbours';
 import { FISH_IDS, TRAP_IDS, WILD_SPOTS } from './river';
+import { MAX_ENERGY } from './weather';
+import { FORAGE_SPOTS } from './wild';
 
 /** Returns null when the data is not a usable save. */
 export function parseFarm(text: string): FarmState | null {

@@ -4,7 +4,7 @@ import { clearView } from '../gfx/materials';
 import { FarmPoser } from './farm-moves';
 import type { Job } from '../play/jobs';
 import { teachGrip } from './grip';
-import type { ToolId } from '../rules/farm-state';
+import type { ToolId } from '../rules/goods';
 import { BASKETS, CARRIED, TOOLS } from './tools';
 
 export type Gait = 'breathing_idle' | 'neutral_idle' | 'standing_idle' | 'happy_idle' | 'bored_idle' | 'standard_walk' | 'slow_run';

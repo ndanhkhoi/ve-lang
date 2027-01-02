@@ -38,7 +38,7 @@ export class Village {
   light(dark: number): void {
     const on = Math.min(1, Math.max(0, (dark - 0.15) * 2));
     this.panes.emissiveIntensity = on * 1.6;
-    for (const lamp of this.lamps) lamp.intensity = on * 13;
+    for (const lamp of this.lamps) lamp.intensity = on * 17;
   }
 
   private add(geometry: BufferGeometry, material: Material, cast = true): Mesh {

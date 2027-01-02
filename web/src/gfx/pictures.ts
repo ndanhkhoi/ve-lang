@@ -1,6 +1,6 @@
 import type { BufferGeometry } from 'three';
 import { Color, Vector3 } from 'three';
-import type { CropId } from '../rules/farm-state';
+import type { CropId } from '../rules/goods';
 import atlas from './plant-atlas.json';
 import { random, Shape } from './shapes';
 

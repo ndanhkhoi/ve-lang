@@ -1,5 +1,5 @@
 import { BUFFALO_CARE, RECIPES, type RecipeId } from '../rules/homestead';
-import { itemName } from '../rules/farm-state';
+import { itemName } from '../rules/goods';
 import { HOME } from '../ui/words';
 import { BUFFALO, NEST } from '../world/layout';
 import type { FieldWork } from './field-work';

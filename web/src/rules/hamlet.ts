@@ -1,8 +1,10 @@
-import { CROP_IDS, CROPS, type GoodId, GOODS, isCrop, luck, type Person, priceOn, sellPrice, type Wanted } from './farm-state';
+/** Life in the hamlet beyond the garden: the morning market, neighbours' requests, friendship, the book of finds, and a nicer home. */
+
+import type { Person } from './farm-state';
+import { CROP_IDS, CROPS, type GoodId, GOODS, isCrop, priceOn, sellPrice, type Wanted } from './goods';
 import { RECIPE_IDS } from './homestead';
 import { FISH_IDS } from './river';
-
-/** Life in the hamlet beyond the garden: the morning market, neighbours' requests, friendship, the book of finds, and a nicer home. */
+import { luck } from './weather';
 
 /** What somebody would like to have, and what they give for it. */
 export type Request = { from: Friend; want: Wanted; amount: number; money: number; gift?: [GoodId, number] };

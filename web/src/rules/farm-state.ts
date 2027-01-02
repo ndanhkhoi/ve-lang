@@ -1,149 +1,22 @@
 /** All farming rules, with no graphics, so they can be tested alone and saved as JSON. */
 
-export const PLOT_COUNT = 36;
-export const PLOTS_PER_ROW = 6;
-export const MAX_ENERGY = 40;
-export const MAX_NAME_LENGTH = 16;
-/** Forage places: around the farm, then out by the rice fields. */
-const HOME_SPOTS = 8;
-export const FORAGE_SPOTS = 12;
+import { CROP_IDS, type CropId, CROPS, type FeedId, FEEDS, GOOD_IDS, type GoodId, GOODS, isCrop, isCut, isDug, PEST_IDS, type PestId, PESTS, priceOn, sellPrice, type SupplyId, type ToolId, TOOLS, type Wanted } from './goods';
 import { BIG_POINTS, type BigOrder, bigOrder, closeness, DECOR, type DecorId, type Friend, FRIENDS, giftOf, giftsGiven, marketPrice, type PageId, PAGES, type Request, REPAIR_ENERGY, REPAIR_IDS, type RepairId, REPAIRS, REQUEST_POINTS, requestOn, shipIsIn, SUPPER, supperTime, TALK_POINTS } from './hamlet';
 import { BUFFALO_CARE, type Crock, CROCKS, DRAW_HOUR, EGGS, harvestHome, HEN_FOOD, MORE_CROCKS, nightsLeft, type RecipeId, RECIPES } from './homestead';
 import { bond, HELPS_FROM, NEIGHBOUR_IDS, type NeighbourId, NEIGHBOURHOOD, PRESENT_POINTS, WORD_POINTS } from './neighbours';
 import { catchOf, type FishId, lottery, TICKET_PRICE, type TrapId, BOAT_PRICE, floatPrice, NOODLES, wildOn } from './river';
+import { isWet, luck, MAX_ENERGY, maxEnergyOn, SEASON_DAYS, type WeatherId, weatherOn } from './weather';
+import { forageOn, stillThere } from './wild';
 
+export const PLOT_COUNT = 36;
+export const PLOTS_PER_ROW = 6;
+export const MAX_NAME_LENGTH = 16;
 export const SAVE_VERSION = 2;
 
-/** `again`: days until the same plant can be picked once more. `opens`: money earned in all before bác Ba sells it. */
-export const CROPS = {
-  muong: { name: 'Rau muống', days: 1, seedPrice: 3, sellPrice: 6, again: 0, opens: 0 },
-  lua: { name: 'Lúa', days: 2, seedPrice: 5, sellPrice: 12, again: 0, opens: 0 },
-  cai: { name: 'Cải xanh', days: 2, seedPrice: 4, sellPrice: 10, again: 0, opens: 0 },
-  sa: { name: 'Sả', days: 3, seedPrice: 6, sellPrice: 14, again: 0, opens: 30 },
-  khoai: { name: 'Khoai lang', days: 3, seedPrice: 7, sellPrice: 19, again: 0, opens: 60 },
-  dua: { name: 'Dưa hấu', days: 3, seedPrice: 8, sellPrice: 22, again: 0, opens: 110 },
-  dua_leo: { name: 'Dưa leo', days: 3, seedPrice: 16, sellPrice: 8, again: 1, opens: 180 },
-  ot: { name: 'Ớt hiểm', days: 3, seedPrice: 18, sellPrice: 11, again: 2, opens: 250 },
-  ca_chua: { name: 'Cà chua', days: 3, seedPrice: 21, sellPrice: 13, again: 2, opens: 360 },
-  dau_bap: { name: 'Đậu bắp', days: 3, seedPrice: 19, sellPrice: 10, again: 1, opens: 460 },
-  bap: { name: 'Bắp', days: 4, seedPrice: 10, sellPrice: 31, again: 0, opens: 850 },
-  khom: { name: 'Khóm', days: 4, seedPrice: 12, sellPrice: 36, again: 0, opens: 600 },
-  bi: { name: 'Bí đỏ', days: 5, seedPrice: 15, sellPrice: 52, again: 0, opens: 1250 },
-  ca: { name: 'Cà tím', days: 4, seedPrice: 30, sellPrice: 18, again: 2, opens: 1800 },
-} as const;
-export type CropId = keyof typeof CROPS;
-/** Cut with the sickle. Sweet potatoes are dug up with the hoe, and everything else is picked by hand. */
-const CUT: readonly CropId[] = ['lua', 'cai', 'muong', 'sa'];
-export const isCut = (crop: CropId): boolean => CUT.includes(crop);
-export const isDug = (crop: CropId): boolean => crop === 'khoai';
-export const CROP_IDS = Object.keys(CROPS) as CropId[];
-
-/** Two weeks of sun, two weeks of rain, and round again. */
-export type Season = 'nang' | 'mua';
-export const SEASON_DAYS = 14;
-export const seasonOn = (day: number): Season => (Math.floor((day - 1) / SEASON_DAYS) % 2 ? 'mua' : 'nang');
-/** What is at its best in each season. Everything still grows all year; rice and lemongrass never mind. */
-const IN_SEASON: Record<Season, readonly CropId[]> = { nang: ['khoai', 'dua', 'ot', 'ca_chua', 'bap', 'khom'], mua: ['muong', 'cai', 'dua_leo', 'dau_bap', 'bi', 'ca'] };
-export const inSeason = (id: string, day: number): boolean => (IN_SEASON[seasonOn(day)] as readonly string[]).includes(id);
-const SEASON_BONUS = 1.2;
-
-/** Things in the basket besides seeds and crops. `energy`: what eating one gives back. */
-export const GOODS = {
-  phan: { name: 'Phân chuồng', buyPrice: 6, sellPrice: 0, energy: 0 },
-  dam: { name: 'Phân đạm', buyPrice: 9, sellPrice: 0, energy: 0 },
-  kali: { name: 'Phân kali', buyPrice: 8, sellPrice: 0, energy: 0 },
-  thuoc_sau: { name: 'Thuốc trừ sâu', buyPrice: 7, sellPrice: 0, energy: 0 },
-  thuoc_ray: { name: 'Thuốc rầy', buyPrice: 7, sellPrice: 0, energy: 0 },
-  bay_chuot: { name: 'Bẫy chuột', buyPrice: 8, sellPrice: 0, energy: 0 },
-  oc: { name: 'Ốc bươu vàng', buyPrice: 0, sellPrice: 3, energy: 0 },
-  dua_xiem: { name: 'Dừa xiêm', buyPrice: 0, sellPrice: 8, energy: 8 },
-  chuoi: { name: 'Chuối', buyPrice: 0, sellPrice: 6, energy: 5 },
-  dien_dien: { name: 'Bông điên điển', buyPrice: 0, sellPrice: 7, energy: 0 },
-  bong_sung: { name: 'Bông súng', buyPrice: 0, sellPrice: 9, energy: 0 },
-  cua: { name: 'Cua đồng', buyPrice: 0, sellPrice: 16, energy: 0 },
-  nam_rom: { name: 'Nấm rơm', buyPrice: 0, sellPrice: 14, energy: 0 },
-  mat_ong: { name: 'Mật ong rừng tràm', buyPrice: 0, sellPrice: 42, energy: 0 },
-  guong_sen: { name: 'Gương sen', buyPrice: 0, sellPrice: 17, energy: 6 },
-  trung: { name: 'Trứng gà', buyPrice: 0, sellPrice: 7, energy: 0 },
-  trung_muoi: { name: 'Trứng muối', buyPrice: 0, sellPrice: 58, energy: 0 },
-  kho_ca_loc: { name: 'Khô cá lóc', buyPrice: 0, sellPrice: 84, energy: 0 },
-  mam_ca_linh: { name: 'Mắm cá linh', buyPrice: 0, sellPrice: 45, energy: 0 },
-  banh_tet: { name: 'Bánh tét', buyPrice: 0, sellPrice: 92, energy: 18 },
-  mut_khom: { name: 'Mứt khóm', buyPrice: 0, sellPrice: 190, energy: 0 },
-  banh_it: { name: 'Bánh ít', buyPrice: 9, sellPrice: 0, energy: 10 },
-  ca_phe: { name: 'Cà phê sữa đá', buyPrice: 13, sellPrice: 0, energy: 16 },
-  ca_ro: { name: 'Cá rô đồng', buyPrice: 0, sellPrice: 7, energy: 0 },
-  ca_loc: { name: 'Cá lóc', buyPrice: 0, sellPrice: 18, energy: 0 },
-  ca_tre: { name: 'Cá trê', buyPrice: 0, sellPrice: 13, energy: 0 },
-  ca_linh: { name: 'Cá linh', buyPrice: 0, sellPrice: 4, energy: 0 },
-  tom: { name: 'Tôm càng', buyPrice: 0, sellPrice: 22, energy: 0 },
-  cau_cam: { name: 'Câu cắm', buyPrice: 8, sellPrice: 0, energy: 0 },
-  luoi: { name: 'Lưới giăng', buyPrice: 45, sellPrice: 0, energy: 0 },
-  ve_so: { name: 'Vé số', buyPrice: 0, sellPrice: 0, energy: 0 },
-} as const;
-export type GoodId = keyof typeof GOODS;
-export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
-
-/** Each planting takes one dose: a double harvest, a day gained, or a plant that pests leave alone. */
-export const FEEDS = ['phan', 'dam', 'kali'] as const;
-export type FeedId = (typeof FEEDS)[number];
-
-/** What eats the crops, what stops it (snails are picked by hand), and what it likes. */
-export const PESTS = {
-  oc: { name: 'Ốc bươu vàng', cure: null, likes: ['lua', 'muong', 'cai'] },
-  ray: { name: 'Rầy nâu', cure: 'thuoc_ray', likes: ['lua', 'bap', 'dau_bap', 'ot'] },
-  sau: { name: 'Sâu', cure: 'thuoc_sau', likes: ['cai', 'ca', 'ca_chua', 'dua', 'dua_leo', 'khoai', 'bi'] },
-  chuot: { name: 'Chuột đồng', cure: 'bay_chuot', likes: ['bap', 'khoai', 'dua', 'khom', 'bi'] },
-} as const satisfies Record<string, { name: string; cure: GoodId | null; likes: readonly CropId[] }>;
-export type PestId = keyof typeof PESTS;
-export const PEST_IDS = Object.keys(PESTS) as PestId[];
 /** Nights a plant survives with a pest on it. */
 export const PEST_NIGHTS = 5;
 const FIRST_PEST_DAY = 4;
 const MOST_NEW_PESTS = 3;
-const SUPPLIES = [...FEEDS, 'thuoc_sau', 'thuoc_ray', 'bay_chuot'] as const;
-export const SUPPLY_IDS: readonly SupplyId[] = SUPPLIES;
-export type SupplyId = (typeof SUPPLIES)[number];
-
-export const WEATHER = {
-  nang: { name: 'Nắng đẹp' },
-  mua: { name: 'Mưa' },
-  dong: { name: 'Mưa dông' },
-  gat: { name: 'Nắng gắt' },
-} as const;
-export type WeatherId = keyof typeof WEATHER;
-const HOT_DAY_ENERGY = 32;
-
-/** A number from 0 to 1 that is always the same for the same day and place. */
-export function luck(...seeds: number[]): number {
-  let h = 2166136261;
-  for (const seed of seeds) h = Math.imul(h ^ (seed + 0x9e3779b9), 16777619) ^ (h >>> 13);
-  h = Math.imul(h ^ (h >>> 15), 2246822507);
-  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
-}
-
-/** The first two days are always fine, so a new player learns to water. */
-export function weatherOn(day: number): WeatherId {
-  if (day <= 2) return 'nang';
-  const draw = luck(day, 7);
-  return seasonOn(day) === 'nang'
-    ? draw < 0.54 ? 'nang' : draw < 0.74 ? 'mua' : draw < 0.8 ? 'dong' : 'gat'
-    : draw < 0.34 ? 'nang' : draw < 0.75 ? 'mua' : draw < 0.94 ? 'dong' : 'gat';
-}
-export const isWet = (weather: WeatherId): boolean => weather === 'mua' || weather === 'dong';
-export const maxEnergyOn = (day: number): number => (weatherOn(day) === 'gat' ? HOT_DAY_ENERGY : MAX_ENERGY);
-
-const FORAGE: GoodId[] = ['dua_xiem', 'chuoi', 'dien_dien'];
-
-export const TOOLS = {
-  hoe: { name: 'Cuốc thép', price: 120, gain: 'Cuốc một ô chỉ tốn 1 sức' },
-  can: { name: 'Thùng tưới lớn', price: 150, gain: 'Tưới một lần ướt luôn hai ô kế bên' },
-  can_cau: { name: 'Cần câu trúc', price: 35, gain: 'Ra bến hay mé sông ngồi câu cá' },
-  sickle: { name: 'Liềm bén', price: 180, gain: 'Gặt một lần luôn hai ô chín kế bên' },
-} as const;
-export type ToolId = keyof typeof TOOLS;
-export const TOOL_IDS = Object.keys(TOOLS) as ToolId[];
-
 export type Action = 'till' | 'plant' | 'feed' | 'water' | 'harvest' | 'catch' | 'cure';
 /** Gear left in the water overnight: what it is, and the day it was set. */
 export type Trap = { kind: TrapId; day: number } | null;
@@ -152,14 +25,10 @@ export type Gender = 'nu' | 'nam';
 export type Blocked = 'wild' | 'watered' | 'tired' | 'no-seed' | 'not-seed' | 'no-feed' | 'fed' | 'pest';
 /** What the player holds: a tool, seeds for an empty plot, or something to put on a growing one. */
 export type Held = CropId | SupplyId | ToolId;
-/** Everybody has a plain hoe, can and sickle; bác Ba sells better ones, and the rod. */
-export const HAND_TOOLS: Record<ToolId, string> = { hoe: 'Cuốc', can: 'Bình tưới', sickle: 'Liềm', can_cau: 'Cần câu' };
 const toolFor = (action: Action, crop: CropId | null): ToolId | null =>
   action === 'till' ? 'hoe' : action === 'water' ? 'can' : action === 'harvest' && isCut(crop!) ? 'sickle' : action === 'harvest' && isDug(crop!) ? 'hoe' : null;
 export type Plot = { tilled: boolean; crop: CropId | null; growth: number; watered: boolean; fed: FeedId | null; pest: PestId | null; pestNights: number };
 export type Person = 'ti' | 'ma' | 'ba' | 'bac-ba' | 'co-sau';
-export type Wanted = CropId | GoodId;
-
 /** What people ask for first, one after another. Afterwards somebody has a new wish every day: see `request`. */
 export const QUESTS: Request[] = [
   { from: 'ti', want: 'lua', amount: 3, money: 60 },
@@ -169,13 +38,6 @@ export const QUESTS: Request[] = [
   { from: 'bac-ba', want: 'ot', amount: 5, money: 130, gift: ['ca_phe', 2] },
   { from: 'ma', want: 'khom', amount: 3, money: 220 },
 ];
-
-export const isCrop = (id: string): id is CropId => Object.hasOwn(CROPS, id);
-export const isTool = (id: string): id is ToolId => Object.hasOwn(TOOLS, id);
-export const itemName = (id: Wanted | ToolId): string => (isCrop(id) ? CROPS[id].name : isTool(id) ? HAND_TOOLS[id] : GOODS[id].name);
-export const sellPrice = (id: Wanted): number => (isCrop(id) ? CROPS[id].sellPrice : GOODS[id].sellPrice);
-/** What it is worth at this time of the year. */
-export const priceOn = (id: Wanted, day: number): number => (inSeason(id, day) ? Math.ceil(sellPrice(id) * SEASON_BONUS) : sellPrice(id));
 
 /** Who is buying: bác Ba at home, the stalls on the lane, or the boats of the floating market. */
 export type Place = 'home' | 'lane' | 'float';
@@ -189,28 +51,6 @@ export function cleanName(raw: string): string {
   const name = raw.normalize('NFC').replace(/[\p{C}\s]+/gu, ' ').trim();
   return Array.from(name).slice(0, MAX_NAME_LENGTH).join('').trim();
 }
-
-/** What lies around on a given day: the same for everybody, different every day. */
-export function forageOn(day: number): (GoodId | null)[] {
-  const spots: (GoodId | null)[] = Array(FORAGE_SPOTS).fill(null);
-  // A storm shakes more down than an ordinary night.
-  const finds = weatherOn(day) === 'dong' ? 6 : 4;
-  for (let i = 0; i < finds; i++) {
-    const spot = (day * 3 + i * 3) % HOME_SPOTS;
-    spots[spot] = i >= 4 ? 'dua_xiem' : FORAGE[(day + i) % FORAGE.length];
-  }
-  // Out in the fields: water lilies every other morning or so, crabs and straw mushrooms after rain.
-  const wet = isWet(weatherOn(day)) || (day > 1 && isWet(weatherOn(day - 1)));
-  for (let spot = HOME_SPOTS; spot < FORAGE_SPOTS - 1; spot++) {
-    const draw = luck(day, spot, 61);
-    spots[spot] = wet && draw < 0.5 ? 'cua' : draw < 0.75 ? 'bong_sung' : null;
-  }
-  spots[FORAGE_SPOTS - 1] = wet ? 'nam_rom' : null;
-  return spots;
-}
-/** Water lilies close before noon. */
-export const LILY_HOUR = 11;
-export const stillThere = (id: GoodId | null, hour: number): boolean => id !== null && (id !== 'bong_sung' || hour < LILY_HOUR);
 
 /** The day starts at a quarter past six and the clock stops at half past ten in the evening. */
 export const [WAKE, LATEST] = [6 * 60 + 15, 22 * 60 + 30];

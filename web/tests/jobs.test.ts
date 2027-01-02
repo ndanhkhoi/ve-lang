@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { CROP_IDS, type Plot } from '../src/rules/farm-state';
+import type { Plot } from '../src/rules/farm-state';
+import { CROP_IDS } from '../src/rules/goods';
 import { jobFor, PACE } from '../src/play/jobs';
 
 const plot = (over: Partial<Plot>): Plot => ({ tilled: true, crop: 'lua', growth: 0, watered: false, fed: null, pest: null, pestNights: 0, ...over });

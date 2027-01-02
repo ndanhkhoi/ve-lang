@@ -1,4 +1,4 @@
-import type { WeatherId } from '../rules/farm-state';
+import type { WeatherId } from '../rules/weather';
 
 /** Everything heard: recordings made with earshot, three pieces of background music, and a few notes made on the spot. */
 

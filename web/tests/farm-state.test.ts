@@ -1,6 +1,9 @@
 import { parseFarm } from '../src/rules/save';
 import { describe, expect, it } from 'vitest';
-import { cleanName, CROP_IDS, CROPS, FarmState, FORAGE_SPOTS, forageOn, GOODS, isWet, type CropId, type Held, MAX_ENERGY, PEST_IDS, PESTS, QUESTS, weatherOn } from '../src/rules/farm-state';
+import { cleanName, FarmState, type Held, QUESTS } from '../src/rules/farm-state';
+import { CROP_IDS, type CropId, CROPS, GOODS, PEST_IDS, PESTS } from '../src/rules/goods';
+import { isWet, MAX_ENERGY, weatherOn } from '../src/rules/weather';
+import { FORAGE_SPOTS, forageOn } from '../src/rules/wild';
 
 const farm = () => new FarmState('Mai');
 /** A farm with this crop ready to cut on these plots. */

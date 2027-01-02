@@ -1,6 +1,8 @@
 import { parseFarm } from '../src/rules/save';
 import { describe, expect, it } from 'vitest';
-import { CLEARING, FarmState, inSeason, isWet, PLOT_COUNT, priceOn, QUESTS, seasonOn, sellPrice, weatherOn, WILD_FROM } from '../src/rules/farm-state';
+import { CLEARING, FarmState, PLOT_COUNT, QUESTS, WILD_FROM } from '../src/rules/farm-state';
+import { inSeason, priceOn, sellPrice } from '../src/rules/goods';
+import { isWet, seasonOn, weatherOn } from '../src/rules/weather';
 import { bigOrder, rankOf, RANKS, SUPPER } from '../src/rules/hamlet';
 
 describe('seasons', () => {

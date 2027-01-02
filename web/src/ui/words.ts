@@ -2,8 +2,9 @@ import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOp
 import { BUFFALO_CARE, EGGS, type RecipeId } from '../rules/homestead';
 import { BOAT_PRICE, floatOpen, TICKET_PRICE, wildOn } from '../rules/river';
 import type { SpotId } from '../world/layout';
-import { CLEARING, inSeason, seasonOn, SEASON_DAYS,
-  type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, GOOD_IDS, type GoodId, GOODS, type SeasonEnd, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn, type Wanted } from '../rules/farm-state';
+import { type Action, type Blocked, CLEARING, FarmState, type Gender, type Held, type Person, QUESTS, type SeasonEnd } from '../rules/farm-state';
+import { CROP_IDS, CROPS, GOOD_IDS, type GoodId, GOODS, inSeason, isCrop, itemName, type PestId, PESTS, type Wanted } from '../rules/goods';
+import { isWet, SEASON_DAYS, seasonOn, WEATHER, weatherOn } from '../rules/weather';
 
 /** Everything the game says. Southern Vietnamese, the way people talk in the Mekong Delta. */
 
@@ -109,7 +110,7 @@ const WISHES: Record<Friend, [ask: string, thanks: string][]> = {
   ],
   ma: [
     ['Nhà hết {x} rồi con. Con đem vô cho má {n} phần nấu bữa chiều nghen.', 'Đồ vườn nhà ăn khác liền. Để má nấu cho con ăn.'],
-    ['Dì Tư bên kia sông gửi lời hỏi {n} phần {x}. Con kiếm được thì má đem qua cho dì.', 'Dì Tư cảm ơn con đó. Dì nói con giỏi hết xóm.'],
+    ['Dì Tư ngoài quán gửi lời hỏi {n} phần {x}. Con kiếm được thì má đem qua cho dì.', 'Dì Tư cảm ơn con đó. Dì nói con giỏi hết xóm.'],
   ],
   ba: [
     ['Bữa nay ba thèm {x}. Con có dư thì để ba {n} phần.', 'Ngon dữ! Ngồi hiên nhà ăn món này là hết biết.'],
