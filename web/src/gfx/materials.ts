@@ -240,7 +240,11 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         vec2 spot = clamp(seen.xy / seen.w + level.xz * vec2(0.05, 0.075), 0.002, 0.998);
         float glance = pow(1.0 - saturate(dot(geometryViewDir, normal)), 3.0);
         // Silt under the surface keeps its own colour; the flatter the look, the more of the bank is in it.
-        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * vec3(1.0, 0.97, 0.87) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post)) * (1.0 - 0.86 * duckweed);
+        // The big river is thick with silt and keeps a blurred picture only.
+        float silt = smoothstep(-30.0, -36.0, vFogPlace.x) * smoothstep(-28.0, -24.0, vFogPlace.z);
+        vec3 image = texture2D(mirrorMap, spot).rgb;
+        if (silt > 0.0) image = mix(image, (image + texture2D(mirrorMap, clamp(spot + vec2(0.012, 0.007), 0.002, 0.998)).rgb + texture2D(mirrorMap, clamp(spot - vec2(0.011, 0.009), 0.002, 0.998)).rgb + texture2D(mirrorMap, clamp(spot + vec2(-0.006, 0.015), 0.002, 0.998)).rgb) * 0.25 * vec3(0.9, 0.82, 0.68), silt);
+        reflectedLight.indirectSpecular = image * vec3(1.0, 0.97, 0.87) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post)) * (1.0 - 0.86 * duckweed);
         // Crests that catch the sun blink in scattered points.
         vec3 half_ = normalize(normalize(cameraPosition - vFogPlace) + sunWay);
         float blink = pow(saturate(dot(inverseTransformDirection(normalize(mix(nonPerturbedNormal, normal, 2.2)), viewMatrix), half_)), 420.0);
