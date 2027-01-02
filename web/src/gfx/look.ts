@@ -86,6 +86,10 @@ export function setLook(renderer: WebGLRenderer, light: boolean): void {
       #ifdef USE_ALPHATEST
       aside *= 0.58;
       #endif
+      // Roofs people walk behind give way in a wider round; the smaller the number, the wider.
+      #ifdef VEIL
+      aside *= VEIL;
+      #endif
       float cover = ( 1.0 - smoothstep( sight.w * 0.55, sight.w, aside ) ) * ( 1.0 - smoothstep( 0.74, 0.86, far ) );
       // Close to the camera even the foot of a trunk gives way; near the player only what is above the knee.
       #ifndef TRUNK
@@ -111,7 +115,7 @@ export function setLook(renderer: WebGLRenderer, light: boolean): void {
     #endif`;
   if (light) {
     // A phone's chip skips hidden surfaces only where a shader never throws pixels away, so only leaves and trunks may thin out.
-    (ShaderChunk as Record<string, string>).clipping_planes_fragment = ShaderChunk.clipping_planes_fragment.replace('! defined( PERSON )', '! defined( PERSON ) && ( defined( USE_ALPHATEST ) || defined( TRUNK ) )');
+    (ShaderChunk as Record<string, string>).clipping_planes_fragment = ShaderChunk.clipping_planes_fragment.replace('! defined( PERSON )', '! defined( PERSON ) && ( defined( USE_ALPHATEST ) || defined( VEIL ) || defined( TRUNK ) )');
     // Gloss is worked out only for what is glossy: water, glaze, wet ground.
     edit('lights_physical_pars_fragment', 'vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );',
       'vec3 specularBRDF = vec3( 0.0 );\n\tif ( material.roughness < 0.6 ) specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );');

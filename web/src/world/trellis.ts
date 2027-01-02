@@ -9,17 +9,17 @@ const TURN = Math.PI * 2;
 const [DEEP, FRESH] = [hex('#3c6e2a'), hex('#86ae48')];
 
 /** A luffa leaf: five blunt lobes around the stalk, hanging a little over its rim of `rim` points. `yaw` turns the tip, `tilt` lowers it. */
-function leaf(plain: Shape, at: Vector3, size: number, yaw: number, tilt: number, color: Color, rim = 10): void {
+function leaf(plain: Shape, at: Vector3, size: number, yaw: number, tilt: number, color: Color, rim = 15): void {
   const point = (share: number, k: number) => {
     const a = (k / rim - 0.5) * TURN;
-    const lobes = 0.8 + 0.2 * Math.cos(a * 5);
+    const lobes = 0.87 + 0.13 * Math.cos(a * 5);
     // Cut in where the stalk begins, longest at the tip.
     const out = size * share * lobes * (0.62 + 0.38 * Math.cos(a / 2));
     const local = V(Math.sin(a) * out, -share * share * size * 0.16, Math.cos(a) * out);
     return local.applyAxisAngle(V(1, 0, 0), tilt).applyAxisAngle(V(0, 1, 0), yaw).add(at);
   };
   const shares = [0, 1];
-  plain.sheet(shares.map((share) => Array.from({ length: rim + 1 }, (_, k) => point(share, k))), (i, j) => [j / rim, i], (i, j) => shade(color, [0.82, 1.1][i] * (j % 2 ? 1 : 0.9)));
+  plain.sheet(shares.map((share) => Array.from({ length: rim + 1 }, (_, k) => point(share, k))), (i, j) => [j / rim, i], (i, j) => shade(color, [0.82, 1.1][i] * (j % 3 ? 1 : 0.9)));
 }
 
 /** Five broad yellow petals, open towards `yaw`. */

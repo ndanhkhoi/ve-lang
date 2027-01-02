@@ -1,7 +1,7 @@
 import { Color, type Group, Matrix4, type Scene, Vector3 } from 'three';
 import { random } from '../gfx/shapes';
 import { place, V } from './builder';
-import { BAMBOO, bamboo, basket, blank, cabbage, type Craft, gable, greenStripes, hammock, hex, joined, parasol, type Parts, pineapple, pumpkin, type Random, ribs, ROPE, shade } from './craft';
+import { BAMBOO, bamboo, basket, blank, cabbage, type Craft, gable, greenStripes, hammock, hex, joined, parasol, type Parts, pineapple, pumpkin, type Random, ribs, ROPE, shade, veil } from './craft';
 import { CAFE, CAKES, CLOTHES, groundHeight, type Point, SLIP, STALLS, TRELLIS } from './layout';
 import { buildNeighbourHouses } from './neighbour-houses';
 import { luffaTrellis } from './trellis';
@@ -10,12 +10,12 @@ import { luffaTrellis } from './trellis';
 export function buildTrades(scene: Scene, craft: Craft): Group {
   const put = (thing: Group, { x, z }: Point, turn = 0) => { thing.position.set(x, groundHeight({ x, z }), z); thing.rotation.y = turn; return thing; };
   buildNeighbourHouses(scene, craft);
-  scene.add(joined([
+  scene.add(veil(joined([
     put(craft.stand(coffeeHut(craft.light)), CAFE), put(craft.stand(slipway()), SLIP), put(craft.stand(cakeTable(craft.light)), CAKES),
     ...STALLS.map((p, i) => put(craft.stand(stall(craft.light, i)), p, (i - 1) * 0.06)),
-  ]));
-  // What stands about our own yard.
-  scene.add(joined([put(craft.stand(linePosts()), CLOTHES, Math.PI / 2), put(craft.stand(luffaTrellis(craft.light)), TRELLIS)]));
+  ]), 0.7));
+  scene.add(put(craft.stand(linePosts()), CLOTHES, Math.PI / 2));
+  scene.add(veil(put(craft.stand(luffaTrellis(craft.light)), TRELLIS), 0.4));
   const washing = craft.stand(ourWashing());
   scene.add(put(washing, CLOTHES, Math.PI / 2));
   return washing;

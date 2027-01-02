@@ -57,6 +57,17 @@ export class Craft {
   }
 }
 
+/** Lets something thin out where it hides the player, on phones too, where walls and roofs otherwise stay whole. `share` is smaller for a wider opening. */
+export function veil(thing: Group, share: number): Group {
+  for (const mesh of thing.children as Mesh<BufferGeometry, MeshStandardMaterial>[]) {
+    // A copy leaves behind how its surface is painted.
+    const { onBeforeCompile, customProgramCacheKey } = mesh.material;
+    mesh.material = Object.assign(mesh.material.clone(), { onBeforeCompile, customProgramCacheKey });
+    mesh.material.defines = { ...mesh.material.defines, VEIL: share.toFixed(2) };
+  }
+  return thing;
+}
+
 /** Makes one thing of several that stand near each other and never move: one draw call per surface for all of them. */
 export function joined(things: Group[]): Group {
   const surfaces = new Map<MeshStandardMaterial, Mesh[]>();
