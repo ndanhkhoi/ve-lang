@@ -401,4 +401,11 @@ describe('what has to be in the hand', () => {
     state.plots[0].growth = CROPS.lua.days;
     expect(state.toTake(0, 'can')).toBe('sickle');
   });
+  it('digs sweet potatoes with the hoe and picks tomatoes by hand', () => {
+    const state = new FarmState('Út');
+    Object.assign(state.plots[0], { tilled: true, crop: 'khoai', growth: CROPS.khoai.days });
+    Object.assign(state.plots[1], { tilled: true, crop: 'ca_chua', growth: CROPS.ca_chua.days });
+    expect(state.toTake(0, 'can')).toBe('hoe');
+    expect(state.toTake(1, 'can')).toBeNull();
+  });
 });

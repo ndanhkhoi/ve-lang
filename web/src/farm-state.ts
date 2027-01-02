@@ -30,6 +30,10 @@ export const CROPS = {
   ca: { name: 'Cà tím', days: 4, seedPrice: 30, sellPrice: 18, again: 2, opens: 720 },
 } as const;
 export type CropId = keyof typeof CROPS;
+/** Cut with the sickle. Sweet potatoes are dug up with the hoe, and everything else is picked by hand. */
+const CUT: readonly CropId[] = ['lua', 'cai', 'muong', 'sa'];
+export const isCut = (crop: CropId): boolean => CUT.includes(crop);
+export const isDug = (crop: CropId): boolean => crop === 'khoai';
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
 
 /** Things in the basket besides seeds and crops. `energy`: what eating one gives back. */
@@ -129,7 +133,8 @@ export type Blocked = 'watered' | 'tired' | 'no-seed' | 'not-seed' | 'no-feed' |
 export type Held = CropId | SupplyId | ToolId;
 /** Everybody has a plain hoe, can and sickle; bác Ba sells better ones, and the rod. */
 export const HAND_TOOLS: Record<ToolId, string> = { hoe: 'Cuốc', can: 'Bình tưới', sickle: 'Liềm', can_cau: 'Cần câu' };
-const TOOL_FOR: Partial<Record<Action, ToolId>> = { till: 'hoe', water: 'can', harvest: 'sickle' };
+const toolFor = (action: Action, crop: CropId | null): ToolId | null =>
+  action === 'till' ? 'hoe' : action === 'water' ? 'can' : action === 'harvest' && isCut(crop!) ? 'sickle' : action === 'harvest' && isDug(crop!) ? 'hoe' : null;
 export type Plot = { tilled: boolean; crop: CropId | null; growth: number; watered: boolean; fed: FeedId | null; pest: PestId | null; pestNights: number };
 export type Person = 'ti' | 'ma' | 'ba' | 'bac-ba' | 'co-sau';
 export type Wanted = CropId | GoodId;
@@ -337,7 +342,7 @@ export class FarmState {
     const action = this.nextAction(index, held);
     if (!action) return null;
     if (action === 'plant') return isCrop(held) ? null : CROP_IDS.find((id) => this.seeds[id] > 0) ?? null;
-    const tool = TOOL_FOR[action];
+    const tool = toolFor(action, this.plots[index].crop);
     return tool && tool !== held ? tool : null;
   }
 

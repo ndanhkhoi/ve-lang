@@ -251,6 +251,8 @@ export class Sound {
   rustle(): void { this.play('leaves', 0.26, { rate: 1.1 }); }
   feed(): void { this.play('earth', 0.3); this.play('earth', 0.25, { delay: 0.18 }); }
   catch(): void { this.play('pop', 0.3); }
+  /** The trap is put down, and its door clicks into place. */
+  trap(): void { this.play('thump', 0.18, { rate: 1.3 }); this.play('tap', 0.3, { delay: 0.25, rate: 1.4 }); }
   cure(): void { this.play('spray', 0.35); }
   eat(): void { this.play('eat', 0.4); this.play('eat', 0.3, { delay: 0.45 }); }
   thunder(delay: number): void { this.play(delay < 1.2 ? 'crack' : 'rumble', 0.9, { delay }); }

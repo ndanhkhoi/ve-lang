@@ -1,18 +1,18 @@
 import { type Object3D, Quaternion, Vector3 } from 'three';
-import type { Action } from './farm-state';
+import type { Job } from './jobs';
 import { smoothstep } from './layout';
 
 /**
  * Farm work, posed bone by bone because the character library has no such movements.
  * All positions are in the person's own space: +z ahead, +x to their left, y up, in metres.
  */
-/** Farm work, and fishing. */
-export type Job = Action | 'angle';
 type Pose = {
   /** Forward bend of the back in radians, and how far the hips sink. */
   bend: number; sink: number;
   right?: Vector3; left?: Vector3;
-  tool?: { at: Vector3; /** Tilt around the left-right axis: 0 points ahead, positive points up. */ pitch: number; turn?: number };
+  tool?: { at: Vector3; /** Tilt around the left-right axis: 0 points ahead, positive points up. */ pitch: number; turn?: number; /** Stays where the pose says even when the hands let go. */ free?: boolean };
+  /** Something held against the left hip: the basket seeds, fertiliser and fruit go in and out of. */
+  basket?: Vector3;
 };
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const between = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -25,11 +25,41 @@ function track(t: number, ...keys: [number, number][]): number {
   return keys[keys.length - 1][1];
 }
 
-const sow = (t: number): Pose => {
-  const sweep = Math.sin(t * Math.PI * 4 - 0.6);
+const HIP = V(0.25, 0.86, 0.2);
+const overBasket = HIP.clone().add(V(-0.04, 0.16, 0.05));
+/** Twice from the basket to where it is wanted: `to` is the place at the end of each of the two reaches. */
+const fromBasket = (t: number, ...to: [Vector3, Vector3]): Vector3 => {
+  const first = track(t, [0, 0], [0.18, 0], [0.34, 1], [0.44, 1], [0.54, 0], [1, 0]);
+  const second = track(t, [0, 0], [0.54, 0], [0.68, 1], [0.78, 1], [0.94, 0]);
+  return overBasket.clone().lerp(to[0], first).lerp(to[1], second);
+};
+/** Seed is cast at arm's length in a wide half circle. */
+const sow = (t: number): Pose => ({
+  bend: track(t, [0, 0], [0.2, 0.22], [0.85, 0.22], [1, 0]), sink: 0.02, right: fromBasket(t, V(-0.34, 0.98, 0.56), V(-0.05, 0.96, 0.66)), left: HIP, basket: HIP,
+});
+/** Fertiliser is laid by hand close to the stem, on both sides. */
+const strew = (t: number): Pose => ({
+  bend: track(t, [0, 0], [0.2, 0.72], [0.85, 0.72], [1, 0]), sink: track(t, [0, 0], [0.2, 0.16], [0.85, 0.16], [1, 0]),
+  right: fromBasket(t, V(-0.26, 0.4, 0.6), V(0.06, 0.4, 0.66)).add(V(0, -0.1 * track(t, [0, 0], [0.2, 1], [0.85, 1], [1, 0]), 0)), left: V(0.25, 0.72, 0.24), basket: V(0.25, 0.72, 0.24),
+});
+/** Slips and crowns are pushed into the soil with both hands, twice. */
+const press = (t: number): Pose => {
+  const down = track(t, [0, 0], [0.25, 1], [0.8, 1], [1, 0]);
+  const push = 0.1 * Math.max(0, Math.sin(t * Math.PI * 5));
+  return { bend: 0.95 * down, sink: 0.28 * down, right: V(-0.08, 0.9 - 0.62 * down - push, 0.34 + 0.24 * down), left: V(0.08, 0.9 - 0.6 * down - push, 0.34 + 0.24 * down) };
+};
+/** Fruit comes off the plant one by one and goes into the basket. */
+const gather = (t: number): Pose => ({
+  bend: track(t, [0, 0], [0.2, 0.34], [0.85, 0.34], [1, 0]), sink: 0.06, right: fromBasket(t, V(-0.2, 0.72, 0.62), V(0.08, 0.6, 0.64)), left: HIP, basket: HIP,
+});
+/** The trap is carried down in both hands, set on the ground, and left there. */
+const setTrap = (t: number): Pose => {
+  const down = track(t, [0, 0], [0.22, 0], [0.5, 1], [0.78, 1], [1, 0]);
+  const at = V(0, between(0.92, 0.1, down), between(0.34, 0.66, down));
+  const away = track(t, [0, 0], [0.66, 0], [0.8, 1]);
   return {
-    bend: track(t, [0, 0], [0.22, 0.8], [0.82, 0.8], [1, 0]), sink: track(t, [0, 0], [0.22, 0.14], [0.82, 0.14], [1, 0]),
-    right: V(-0.12 + 0.26 * sweep, 0.5, 0.66), left: V(0.16, 0.86, 0.34),
+    bend: 1.0 * down, sink: 0.3 * down, right: V(-0.13 - 0.1 * away, at.y + 0.12 + 0.2 * away, at.z - 0.04), left: V(0.13 + 0.1 * away, at.y + 0.12 + 0.2 * away, at.z - 0.04),
+    tool: { at, pitch: 0, free: true },
   };
 };
 /** Crouching to pick something up with both hands. */
@@ -37,10 +67,14 @@ const pick = (t: number): Pose => {
   const down = track(t, [0, 0], [0.3, 1], [0.65, 1], [1, 0]);
   return { bend: 0.95 * down, sink: 0.26 * down, right: V(-0.14, 0.85 - 0.6 * down, 0.35 + 0.22 * down), left: V(0.14, 0.85 - 0.58 * down, 0.35 + 0.2 * down) };
 };
-/** Spraying: one arm out, moving from side to side. */
-const spray = (t: number): Pose => ({
-  bend: track(t, [0, 0], [0.2, 0.25], [0.85, 0.25], [1, 0]), sink: 0.02, right: V(-0.1 + 0.22 * Math.sin(t * Math.PI * 4), 0.98, 0.52), left: V(0.2, 0.98, 0.18),
-});
+/** The sprayer in the right hand moves from side to side; the left works its pump. */
+const spray = (t: number): Pose => {
+  const at = V(-0.08 + 0.2 * Math.sin(t * Math.PI * 4), 0.98, 0.46);
+  return {
+    bend: track(t, [0, 0], [0.2, 0.22], [0.85, 0.22], [1, 0]), sink: 0.03, right: at, left: at.clone().add(V(0.05, 0.13 + 0.035 * Math.sin(t * Math.PI * 22), 0.06)),
+    tool: { at, pitch: -0.5, turn: 0.35 * Math.sin(t * Math.PI * 4) },
+  };
+};
 
 export const POSES: Record<Job, (t: number) => Pose> = {
   /** `t` is how high the rod is lifted, kept between 0.2 and 0.84 so the pose never fades. */
@@ -49,7 +83,8 @@ export const POSES: Record<Job, (t: number) => Pose> = {
     const low = V(-0.13, 0.86, 0.24);
     return { bend: 0.06, sink: 0.01, right: low, left: V(0.02, 0.86 + Math.sin(pitch) * 0.3, 0.24 + Math.cos(pitch) * 0.3), tool: { at: low, pitch } };
   },
-  plant: sow, feed: sow, catch: pick, cure: spray,
+  sow, strew, press, catch: pick, pick: gather, spray, trap: setTrap,
+  dig: (t) => POSES.till(t),
   till(t) {
     const pitch = track(t, [0, 0.2], [0.36, 1.12], [0.52, -0.82], [0.72, -0.72], [1, -0.3]);
     const back = track(t, [0, 0.24], [0.36, 0.24], [0.52, 0.3], [0.74, 0.16], [1, 0.18]);
@@ -67,7 +102,7 @@ export const POSES: Record<Job, (t: number) => Pose> = {
       tool: { at: hand, pitch: track(t, [0, 0], [0.28, -0.75], [0.8, -0.75], [1, 0]) },
     };
   },
-  harvest(t) {
+  reap(t) {
     const pull = track(t, [0, 0], [0.3, 0], [0.55, 1], [1, 1]);
     const hand = V(between(-0.42, 0.04, pull), 0.42, between(0.5, 0.56, Math.sin(pull * Math.PI)));
     return {
@@ -176,9 +211,9 @@ export class FarmPoser {
   }
 
   /** Call after the ordinary animation has moved the bones; `tool` must be a child of the root. */
-  apply(action: Job, t: number, tool: Object3D | null): void {
+  apply(job: Job, t: number, tool: Object3D | null, basket: Object3D | null): void {
     const { bones, root } = this;
-    const pose = POSES[action](t);
+    const pose = POSES[job](t);
     const weight = smoothstep(0, 0.2, t) * (1 - smoothstep(0.72, 1, t));
     const before = BONES.map((name) => bones[name].quaternion.clone());
     const hips = bones.Hips.position.clone();
@@ -204,15 +239,22 @@ export class FarmPoser {
 
     BONES.forEach((name, i) => bones[name].quaternion.copy(before[i].slerp(bones[name].quaternion.clone(), weight)));
     bones.Hips.position.lerp(hips, 1 - weight);
+    if (basket && pose.basket) {
+      basket.visible = weight > 0.12;
+      basket.scale.setScalar(smoothstep(0.1, 0.55, weight));
+      // Between the forearm and the hip.
+      basket.position.copy(root.worldToLocal(this.where(bones.LeftHand))).add(V(0.03, -0.1, 0.02));
+    }
     if (!tool) return;
     // Taken up and put away with the movement, not switched on and off.
     tool.visible = weight > 0.12;
     tool.scale.setScalar(smoothstep(0.1, 0.55, weight));
     if (!pose.tool) return;
+    tool.rotation.set(-pose.tool.pitch, pose.tool.turn ?? 0, 0, 'YXZ');
+    if (pose.tool.free) return void tool.position.copy(pose.tool.at);
     // It stays in the hand that carries it, also where the arm is too short for the plan.
-    const main = action === 'till' ? 'Left' : 'Right';
+    const main = job === 'till' || job === 'dig' ? 'Left' : 'Right';
     const wrist = this.where(bones[`${main}Hand`]);
     tool.position.copy(root.worldToLocal(wrist.addScaledVector(wrist.clone().sub(this.where(bones[`${main}ForeArm`])).normalize(), 0.06)));
-    tool.rotation.set(-pose.tool.pitch, pose.tool.turn ?? 0, 0, 'YXZ');
   }
 }

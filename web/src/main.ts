@@ -11,10 +11,11 @@ import { Angler, type Strike } from './angler';
 import { Animals } from './animals';
 import { carries, fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, followScreen, guardViewport, scaleInterface, view } from './device';
-import { type Person, type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isTool, isWet, itemName, QUESTS, stillThere } from './farm-state';
+import { type Person, cleanName, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isTool, isWet, itemName, QUESTS, stillThere } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
 import { Far, GRASS_ENDS } from './far';
+import { FieldWork } from './field-work';
 import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
@@ -30,7 +31,7 @@ import { Seller, ticketTray } from './seller';
 import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
-import { forgeTools, SPOUT, TOOLS } from './tools';
+import { forgeTools } from './tools';
 import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, takeLabel, CLOSER_TEXT, dishName, CO_SAU, CURE_LABEL, foodText, FORAGE_LABEL, friendship, goal, intro, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, SPOT_LABEL, STOPPED, story, SUPPER_TEXT, tiIdle, TRAP_LABEL, WADING } from './words';
 import { keepUpdated } from './update';
 import { World } from './world';
@@ -50,13 +51,9 @@ const MUSIC_KEY = 've-lang/music';
 /** How far the picture was turned down after the device ran out of graphics memory: 0, 1 or 2. */
 const EASE_KEY = 've-lang/ease';
 /** How long each job takes, and the moment in it (0 to 1) when the work is done. */
-const WORK: Record<Action, { seconds: number; hit: number }> = {
-  till: { seconds: 1.3, hit: 0.52 }, plant: { seconds: 1.3, hit: 0.55 }, water: { seconds: 1.5, hit: 0.5 }, harvest: { seconds: 1.15, hit: 0.5 },
-  feed: { seconds: 1.3, hit: 0.55 }, catch: { seconds: 1.3, hit: 0.5 }, cure: { seconds: 1.5, hit: 0.5 },
-};
-/** Player, má, ba, Tí, bác Ba: everybody stands in their own way. */
 /** How high each of them speaks, in hertz. */
 const VOICES: Record<Person, number> = { ma: 300, ba: 168, ti: 430, 'bac-ba': 150, 'co-sau': 330 };
+/** Player, má, ba, Tí, bác Ba: everybody stands in their own way. */
 const IDLES = ['standing_idle', 'standing_idle', 'breathing_idle', 'neutral_idle', 'happy_idle', 'bored_idle', 'standing_idle'] as const;
 type Target = { kind: 'angle'; index: number } | { kind: 'trap'; index: number } | { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | { kind: 'seller' } | { kind: 'market' } | null;
 
@@ -82,7 +79,7 @@ class Game {
   private at: Point = { ...START };
   private facing = Math.PI;
   private busy = false;
-  private work: { action: Action; index: number; time: number; done: boolean } | null = null;
+  private fieldWork: FieldWork;
   private camera = new PerspectiveCamera(46, 1, 0.1, 160);
   private orbit = { yaw: 0.12, pitch: 0.34, distance: 6.4 };
   private eye = new Vector3();
@@ -162,6 +159,10 @@ class Game {
       },
     });
     this.splashes = new Splashes(scene);
+    this.fieldWork = new FieldWork(this.splashes, this.sound, this.hud, (index, job) => {
+      if (job === 'trap') this.world.leaveTrap(index, this.state.day);
+      this.changed();
+    });
     this.input = new Input(renderer.domElement, {
       act: () => this.act(),
       pick: (i) => {
@@ -218,7 +219,7 @@ class Game {
   }
 
   /** True while leaving would cut something off. */
-  get working(): boolean { return this.work !== null || this.busy; }
+  get working(): boolean { return this.fieldWork.busy || this.busy; }
 
   /** Lets go of every key and finger, for when something covers the game. */
   pause(): void { this.input.release(); }
@@ -281,14 +282,14 @@ class Game {
   }
 
   private openBag(): void {
-    if (!this.playing || this.hud.busy || this.busy || this.work) return;
+    if (!this.playing || this.hud.busy || this.busy || this.fieldWork.busy) return;
     this.input.release();
     this.sound.tap();
     this.hud.bag(this.state);
   }
 
   private openMenu(): void {
-    if (!this.playing || this.hud.busy || this.busy || this.work) return;
+    if (!this.playing || this.hud.busy || this.busy || this.fieldWork.busy) return;
     this.sound.tap();
     this.input.release();
     this.hud.menu(this.state, [
@@ -328,7 +329,7 @@ class Game {
   private act(): void {
     if (this.hud.busy) return this.hud.advance();
     if (this.angler.busy) return this.angler.lift();
-    if (!this.playing || this.busy || this.work || this.picking > 0 || !this.target) return;
+    if (!this.playing || this.busy || this.fieldWork.busy || this.picking > 0 || !this.target) return;
     if (this.target.kind === 'angle') return this.cast(this.target.index);
     if (this.target.kind === 'trap') return this.tendTrap(this.target.index);
     if (this.target.kind === 'plot') this.startWork(this.target.index);
@@ -348,11 +349,8 @@ class Game {
       this.hud.notice(blockedText(reason, held, state.plots[index].pest));
       return;
     }
-    const action = state.nextAction(index, held)!;
     this.facing = Math.atan2(PLOTS[index].x - this.at.x, PLOTS[index].z - this.at.z);
-    if (action === 'water') this.sound.water();
-    if (action === 'cure') this.sound.cure();
-    this.work = { action, index, time: 0, done: false };
+    this.fieldWork.start(state, index, held);
   }
 
   private cast(index: number): void {
@@ -418,45 +416,6 @@ class Game {
       this.hud.notice(`+1 ${itemName(found).toLowerCase()}`, found);
       this.changed();
     }, 420);
-  }
-
-  private updateWork(delta: number): void {
-    const work = this.work!;
-    const { seconds, hit } = WORK[work.action];
-    work.time += delta;
-    const t = Math.min(work.time / seconds, 1);
-    this.people.player.work(work.action, t);
-    const plot = PLOTS[work.index];
-    const ground = floorHeight(plot) + 0.08;
-    if (work.action === 'water' && t > 0.28 && t < 0.8) {
-      const ahead = new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
-      this.splashes.throw('water', 6, TOOLS.water!.localToWorld(SPOUT.clone()), ahead.multiplyScalar(0.9).setY(-0.3), 0.28, ground);
-    }
-    if ((work.action === 'plant' || work.action === 'feed') && t > 0.2 && t < 0.82) {
-      // Grains slip through the fingers all along the sweep of the hand.
-      const hand = this.people.player.root.getObjectByName('mixamorigRightHand')!.getWorldPosition(new Vector3());
-      this.splashes.throw('seed', 2, hand, new Vector3(Math.sin(this.facing) * 0.7, -0.2, Math.cos(this.facing) * 0.7), 0.35, ground);
-    }
-    if (work.action === 'cure' && t > 0.25 && t < 0.8) {
-      const ahead = new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
-      const from = this.people.player.root.position.clone().addScaledVector(ahead, 0.5).setY(ground + 0.9);
-      this.splashes.throw('water', 2, from, ahead.multiplyScalar(0.9).setY(-0.9), 0.5, ground);
-    }
-    if (!work.done && t >= hit) {
-      work.done = true;
-      const gained = this.state.work(work.index, this.held) ?? {};
-      const at = new Vector3(plot.x, ground + 0.06, plot.z);
-      if (work.action === 'till') this.splashes.throw('soil', 34, at, new Vector3(0, 1.9, 0), 1.1, ground - 0.05);
-      if (work.action === 'plant' || work.action === 'feed') this.splashes.throw('seed', 24, at.setY(ground + 0.35), new Vector3(0, 0.2, 0), 0.9, ground);
-      if (work.action === 'harvest') this.splashes.throw('lua' in gained ? 'chaff' : 'soil', 24, at.setY(ground + 0.3), new Vector3(0, 1.2, 0), 0.9, ground);
-      if (work.action !== 'water' && work.action !== 'cure') this.sound[work.action]();
-      if (work.action === 'catch') this.hud.notice('+1 ốc bươu vàng', 'oc');
-      for (const id of CROP_IDS) if (gained[id]) this.hud.notice(`+${gained[id]} ${itemName(id).toLowerCase()}`, id);
-      this.changed();
-    }
-    if (t < 1) return;
-    this.people.player.work(null);
-    this.work = null;
   }
 
   private visit(id: SpotId): void {
@@ -696,7 +655,7 @@ class Game {
     const { player } = this.people;
     const { x, y } = this.input.move;
     const size = Math.min(1, Math.hypot(x, y));
-    const free = !this.work && !this.picking && !this.busy && !this.hud.busy;
+    const free = !this.fieldWork.busy && !this.picking && !this.busy && !this.hud.busy;
     // Walking off pulls the line in.
     if (this.angler.busy && free && size > 0.4) { this.angler.stop(); player.work(null); }
     if (free && size > 0) {
@@ -862,7 +821,7 @@ class Game {
     clock.value += delta;
     water.level = WATER_LEVEL + tideAt(this.state.day, this.state.hour);
     if (this.playing) {
-      if (this.work) this.updateWork(delta);
+      if (this.fieldWork.busy) this.fieldWork.update(delta, this.people.player, this.state, this.facing);
       else if (this.picking > 0) {
         this.picking = Math.max(0, this.picking - delta / 1.05);
         this.people.player.work(this.picking ? 'catch' : null, 1 - this.picking);
@@ -877,7 +836,7 @@ class Game {
       this.updatePlayer(delta);
       const lifted = this.angler.update(delta);
       if (lifted !== null) this.people.player.work('angle', lifted);
-      if (!this.work && !this.picking && !this.busy && !this.angler.busy) this.findTarget();
+      if (!this.fieldWork.busy && !this.picking && !this.busy && !this.angler.busy) this.findTarget();
       this.ease(raw);
     }
     this.seller.update(delta, this.state.day, this.state.hour, this.at);
@@ -908,7 +867,7 @@ class Game {
     const trade = marketOpen(this.state.hour) ? 1 - smoothstep(7, 24, Math.hypot(this.at.x + 50, this.at.z - 18)) : 0;
     this.sound.place(smoothstep(-5, 0, shore(this.at)), this.playing ? trade : 0);
     this.guide.dim = 1 - 0.6 * this.sky.dark;
-    this.guide.update(delta, this.at, this.playing && this.guiding && !this.hud.busy && !this.busy && !this.work ? this.goal() : null);
+    this.guide.update(delta, this.at, this.playing && this.guiding && !this.hud.busy && !this.busy && !this.fieldWork.busy ? this.goal() : null);
     this.contacts.update();
     this.animals.update(delta, this.at, this.sky.dark > 0.6);
     this.sky.update(delta, this.camera.position, this.playing ? this.state.hour : 8.5);

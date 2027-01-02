@@ -19,6 +19,7 @@ import { cropPicture, type TreeId, treePicture } from './pictures';
 import { Repairs } from './repairs';
 import { random, Shape } from './shapes';
 import { ring, touch } from './touch';
+import { anotherTrap } from './tools';
 import { Village } from './village';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -95,6 +96,8 @@ export class World {
   }
 
   refresh(state: FarmState): void {
+    for (const { thing, day } of this.set) if (day !== state.day) thing.removeFromParent();
+    this.set = this.set.filter(({ day }) => day === state.day);
     for (const id of state.decor) {
       if (this.decorated.has(id)) continue;
       this.decorated.add(id);
@@ -132,6 +135,19 @@ export class World {
       for (const [id, mesh] of Object.entries(kinds)) mesh.visible = today[i] === id && stillThere(id as GoodId, state.hour) && !state.foraged.includes(i);
     });
   }
+
+  /** A trap stays beside the plant it was set for until the next morning. */
+  leaveTrap(index: number, day: number): void {
+    const { x, z } = PLOTS[index];
+    const thing = anotherTrap();
+    thing.position.set(x + 0.12, groundHeight({ x, z }) + 0.07, z + 0.2);
+    thing.rotation.set(0, 0.5, 0);
+    thing.scale.setScalar(1);
+    thing.visible = true;
+    this.scene.add(thing);
+    this.set.push({ thing, day });
+  }
+  private set: { thing: Object3D; day: number }[] = [];
 
   /** How high the turned earth is under somebody's feet. */
   heap(p: Point): number {

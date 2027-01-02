@@ -1,10 +1,11 @@
 import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { share } from './look';
 import { clearView } from './materials';
-import { FarmPoser, type Job } from './farm-moves';
+import { FarmPoser } from './farm-moves';
+import type { Job } from './jobs';
 import { teachGrip } from './grip';
 import type { ToolId } from './farm-state';
-import { CARRIED, TOOLS } from './tools';
+import { BASKETS, CARRIED, TOOLS } from './tools';
 
 export type Gait = 'breathing_idle' | 'neutral_idle' | 'standing_idle' | 'happy_idle' | 'bored_idle' | 'standard_walk' | 'slow_run';
 export type Move = 'waving' | 'cheering' | 'thankful' | 'head_nod_yes';
@@ -13,6 +14,9 @@ export type Move = 'waving' | 'cheering' | 'thankful' | 'head_nod_yes';
 const REST: Gait[] = ['breathing_idle', 'neutral_idle', 'standing_idle', 'happy_idle'];
 
 /** A person: a model that stands, walks and now and then does one thing. */
+/** Jobs whose tool leaves the left hand free. */
+const ONE_HANDED: Job[] = ['water', 'reap'];
+
 export class Actor {
   readonly root = new Group();
   private mixer: AnimationMixer;
@@ -44,7 +48,7 @@ export class Actor {
   /** The body, once its hands can close, and how far the right and the left one are. */
   private body: SkinnedMesh | null = null;
   private closed = [0, 0];
-  private job: { action: Job; t: number } | null = null;
+  private job: { kind: Job; t: number } | null = null;
 
   private feet: Object3D[] = [];
   private bob = 0;
@@ -151,7 +155,7 @@ export class Actor {
   private bear(): void {
     if (!this.carried) return;
     const { tool, pitch, behind } = CARRIED[this.carried];
-    const busy = this.job && TOOLS[this.job.action];
+    const busy = this.job && TOOLS[this.job.kind];
     if (this.job && busy !== tool) return void tool.removeFromParent();
     if (busy === tool && tool.visible && tool.scale.x > 0.5) return;
     if (tool.parent !== this.root) this.root.add(tool);
@@ -166,13 +170,12 @@ export class Actor {
   private palm: Object3D | null = null;
 
   /** Shows farm work at a moment from 0 to 1; null puts the tool away. */
-  work(action: Job | null, t = 0): void {
-    const tool = this.job && TOOLS[this.job.action];
-    if (tool && this.job!.action !== action) tool.removeFromParent();
-    this.job = action && { action, t };
-    const next = action && TOOLS[action];
-    if (next && next.parent !== this.root) this.root.add(next);
+  work(kind: Job | null, t = 0): void {
+    if (this.job && this.job.kind !== kind) for (const thing of this.things(this.job.kind)) thing.removeFromParent();
+    this.job = kind && { kind, t };
+    if (kind) for (const thing of this.things(kind)) if (thing.parent !== this.root) this.root.add(thing);
   }
+  private things(kind: Job): Object3D[] { return [TOOLS[kind], BASKETS[kind]].filter((thing): thing is Object3D => !!thing); }
 
   /** `depth` is how deep this person stands in water; out of it, clothes dry in about a minute. */
   soak(depth: number, delta: number): void {
@@ -244,12 +247,12 @@ export class Actor {
       if (this.interest > 0.02) this.poser.glance(eyes.setY(eyes.y + 1.45), this.interest);
     }
     if (this.body) {
-      const tool = this.job && TOOLS[this.job.action] !== null;
-      const want = [tool || this.carried !== null || (this.rail && this.rail.right), (tool && this.job!.action !== 'water' && this.job!.action !== 'harvest') || (this.rail && !this.rail.right)];
+      const tool = this.job && TOOLS[this.job.kind] !== null;
+      const want: unknown[] = [tool || this.carried !== null || (this.rail && this.rail.right), (tool && !ONE_HANDED.includes(this.job!.kind)) || (this.job && BASKETS[this.job.kind]) || (this.rail && !this.rail.right)];
       this.closed = this.closed.map((now, i) => now + ((want[i] ? 1 : 0.12) - now) * (1 - Math.exp(-10 * delta)));
       this.body.morphTargetInfluences = this.closed;
     }
-    if (this.job) this.poser.apply(this.job.action, this.job.t, TOOLS[this.job.action]);
+    if (this.job) this.poser.apply(this.job.kind, this.job.t, TOOLS[this.job.kind], BASKETS[this.job.kind] ?? null);
     this.bear();
   }
 }
