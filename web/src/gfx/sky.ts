@@ -14,8 +14,8 @@ type Mood = { sun: number; sky: number; around: number; fill: number; haze: stri
 const MOODS: Record<WeatherId, Mood> = {
   nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#b8dcf4', grey: 0, thick: 0.0085, wind: 0.75, clouds: 0.26 },
   gat: { sun: 1.1, sky: 1.06, around: 1.06, fill: 1.1, haze: '#f0e8cc', grey: 0.15, thick: 0.008, wind: 0.35, clouds: 0.1 },
-  mua: { sun: 0.05, sky: 0.36, around: 0.84, fill: 1.60, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
-  dong: { sun: 0.14, sky: 0.4, around: 0.97, fill: 1.59, haze: '#8b9fab', grey: 0.75, thick: 0.02, wind: 2.3, clouds: 0 },
+  mua: { sun: 0.05, sky: 0.36, around: 0.84, fill: 1.60, haze: '#b9c6c8', grey: 0.97, thick: 0.016, wind: 1.3, clouds: 0 },
+  dong: { sun: 0.14, sky: 0.4, around: 0.97, fill: 1.59, haze: '#909fa6', grey: 0.95, thick: 0.02, wind: 2.3, clouds: 0 },
 };
 
 /** The light through the day, by the hour. Between two rows everything blends. */

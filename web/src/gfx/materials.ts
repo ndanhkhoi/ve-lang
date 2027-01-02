@@ -156,7 +156,7 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
         // Rain darkens bare earth and stands in the low spots.
         vec2 at = vFogPlace.xz;
         float hollow = sin(at.x * 1.1 + 1.3 * sin(at.y * 0.9)) * sin(at.y * 1.3 + 1.1 * sin(at.x * 0.7)) + 0.16 * sin(at.x * 5.1 + at.y * 3.3) + (scan.g - 0.3) * 0.5;
-        float puddle = smoothstep(0.3, 1.0, wet) * yardPart * smoothstep(0.3, 0.62, hollow + 0.1 * (far.g - 0.3) + 0.05 * sin(at.x * 13.0 + 2.0 * sin(at.y * 9.0)));
+        float puddle = smoothstep(0.3, 1.0, wet) * yardPart * smoothstep(0.24, 0.68, hollow + 0.1 * (far.g - 0.3) + 0.05 * sin(at.x * 13.0 + 2.0 * sin(at.y * 9.0)));
         // The earth round the standing water is soaked as well.
         float soaked = smoothstep(0.3, 1.0, wet) * yardPart * smoothstep(-0.25, 0.4, hollow);
         diffuseColor.rgb *= 1.0 - wet * (0.24 + 0.2 * yardPart) - 0.3 * soaked - 0.12 * puddle;`)
@@ -176,7 +176,12 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
             vec2 shake = raining > 0.0 && vFogDepth < 16.0 ? dropSlope(vFogPlace.xz) * 0.07 : vec2(0.0);
             image = texture2D(mirrorMap, clamp(seen.xy / seen.w + shake, 0.002, 0.998)).rgb;
           }
-          reflectedLight.indirectSpecular += image * vec3(0.86, 0.77, 0.62) * puddle * (0.14 + 0.72 * pow(1.0 - saturate(dot(geometryViewDir, normal)), 2.5));
+          // A lamp on the porch would set the rim of the water on fire.
+          reflectedLight.directSpecular *= 1.0 - 0.92 * smoothstep(0.0, 0.25, puddle);
+          // Under a closed sky nothing blue is left to shine in it.
+          float shine = dot(reflectedLight.indirectSpecular, vec3(0.3, 0.55, 0.15));
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, shine * vec3(1.02, 1.0, 0.95), puddle * (0.35 + 0.6 * raining));
+          reflectedLight.indirectSpecular += image * vec3(0.9, 0.84, 0.74) * puddle * (0.14 + 0.72 * pow(1.0 - saturate(dot(geometryViewDir, normal)), 2.5));
         }`);
   };
   return material;
