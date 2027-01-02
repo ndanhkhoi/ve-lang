@@ -48,6 +48,9 @@ export function bicycle(light: boolean): Parts {
   for (let i = 0; i < 6; i++) { const at = V(-0.64 + (i % 2) * 0.24, y + 0.06, -0.24 + Math.floor(i / 2) * 0.24); if (i % 3) plain.fruit(at.add(V(0, 0.07, 0)), V(0.085, 0.085, 0.12), (_, v) => hex('#e0902c').lerp(hex('#7f9a3a'), v < 0.25 ? 0.6 : 0), undefined, light ? 10 : 16, 8); else pineapple(plain, at, 0.17, 0.2, i, light ? 5 : 8); }
   plain.tube([V(-0.52, y, -0.385), V(-0.52, y + 0.3, -0.1), V(-0.52, y + 0.3, 0.1), V(-0.52, y, 0.385)], () => 0.008, () => ROPE, 5);
   basket(plain, V(0.56, 0.72, 0), 0.15, 0.2);
+  // Khóm heaped on top, crowns up, and greens in the front basket.
+  for (let i = 0; i < 5; i++) pineapple(plain, V(-0.6 + (i % 2) * 0.17, y + 0.17, -0.27 + i * 0.135), 0.19, 0.28, i * 1.7, light ? 6 : 9);
+  for (let i = 0; i < 16; i++) plain.blade({ at: V(0.56, 0.86, 0), yaw: i * 2.4, pitch: 0.7 + 0.4 * Math.sin(i * 1.7), length: 0.24, width: 0.06, droop: 0.9, segments: 2, color: hex('#3c7a28'), tip: hex('#7fb350'), fold: 0.2 });
   return parts;
 }
 
