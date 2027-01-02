@@ -157,7 +157,7 @@ export class Village {
     const material = new SpriteMaterial({ map: new CanvasTexture(canvas), blending: AdditiveBlending, depthWrite: false, transparent: true });
     for (const p of ALTARS) {
       const light = new Sprite(material);
-      light.position.set(p.x, groundHeight(p) + 1.42, p.z + 0.1);
+      light.position.set(p.x, groundHeight(p) + 1.34, p.z + 0.12);
       light.scale.setScalar(0.5);
       light.visible = false;
       this.scene.add(light);
@@ -260,6 +260,10 @@ function concrete(textures: Textures): MeshStandardMaterial {
       // Rain turns it dark and lets puddles stand where it has sunk.
       float pool = wet * smoothstep(0.34, 0.22, stain);
       diffuseColor.rgb *= 1.0 - 0.42 * wet - 0.12 * pool;
+      // Between two slabs runs a gap of its own width, filled with earth and moss.
+      float seam = abs(fract(vFogPlace.x / 2.02 - ${(LANE.x0 / 2.02 % 1).toFixed(4)}) - 0.5);
+      float gapped = smoothstep(0.5 - 0.016 - 0.012 * grain, 0.5 - 0.006, seam + 0.004 * sin(vFogPlace.z * 17.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.1, 0.045) * (0.6 + 1.2 * grain), 0.85 * gapped);
       // Wet leaves and old repairs have left it unevenly grey.
       diffuseColor.rgb *= 0.9 + 0.55 * (dot(texture2D(map, vMapUv * 0.37 + 0.31).rgb, vec3(0.5, 0.4, 0.1)) - 0.12);
       // A dull track down the middle where everybody walks.

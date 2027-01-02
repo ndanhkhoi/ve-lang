@@ -1,4 +1,5 @@
 import { BoxGeometry, Group, type LoadingManager, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TextureLoader, TorusGeometry } from 'three';
+import { thinNear } from '../gfx/materials';
 import { Actor } from './actor';
 import { floorHeight, type Point } from '../world/layout';
 import { ticketsSoldOn } from '../rules/river';
@@ -82,6 +83,8 @@ export function ticketTray(manager: LoadingManager): Group {
   strap.rotation.x = -0.35;
   strap.scale.y = 1.9;
   tray.add(strap);
+  // It thins out together with her when the camera comes close.
+  tray.traverse((node) => { if (node instanceof Mesh) { thinNear(node.material); node.material.defines = { ...node.material.defines, PERSON: '' }; } });
   tray.position.set(0, 0.98, 0.24);
   tray.rotation.x = 0.12;
   return tray;
