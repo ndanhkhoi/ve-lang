@@ -131,6 +131,48 @@ export function fruitTree(seed: number): { trunk: BufferGeometry; crown: BufferG
   return { trunk: trunk.build(), crown: crown.build(normals) };
 }
 
+/** Tràm: a slender paperbark that leans and bends, flared at the foot, with loose layers of bark and a high, airy crown. Its water line is at y = 0. */
+export function paperbark(seed: number, light: boolean): { trunk: BufferGeometry; crown: BufferGeometry } {
+  const r = random(seed);
+  const trunk = new Shape();
+  const crown = new Shape();
+  const normals: Vector3[] = [];
+  const tall = r(6.2, 7.6);
+  const [bendX, bendZ, phase] = [r(-0.5, 0.5), r(-0.5, 0.5), r(0, TAU)];
+  /** The middle of the trunk at a height. */
+  const at = (y: number) => { const t = Math.max(y, 0) / tall; return V(bendX * t * t + 0.09 * Math.sin(t * 7 + phase) * t, y, bendZ * t * t + 0.09 * Math.cos(t * 6 + phase) * t); };
+  const thick = (y: number) => 0.155 - 0.095 * Math.max(y, 0) / tall + 0.17 * Math.exp(-Math.max(y + 0.25, 0) * 2.6);
+  const bark = (shade: number) => hex('#e9e0cc').multiplyScalar(shade);
+  const sides = light ? 8 : 14;
+  const heights = [-0.9, -0.4, -0.1, 0.12, 0.35, 0.7, 1.2, 1.9, 2.7, 3.6, 4.6, 5.6, tall];
+  // Ridges run up from the roots and lose themselves in the trunk.
+  trunk.sheet(heights.map((y) => Array.from({ length: sides + 1 }, (_, j) => {
+    const a = (j / sides) * TAU;
+    const ridge = 1 + 0.26 * Math.exp(-Math.max(y + 0.2, 0) * 1.6) * Math.cos(a * 4 + phase) + 0.06 * Math.sin(a * 3 + y * 2.3 + phase);
+    return at(y).add(V(Math.cos(a) * thick(y) * ridge, 0, Math.sin(a) * thick(y) * ridge));
+  })), (i, j) => [heights[i] * 0.35, (j / sides) * 1.6], (i, j) => bark(0.86 + 0.16 * Math.sin((j / sides) * TAU * 2 + i * 1.3 + phase)));
+  // Papery sheets that have come loose, curling away from the wood.
+  for (let k = 0; k < (light ? 10 : 34); k++) {
+    const [y, a, long, wide, curl, drift] = [r(0.5, tall * 0.75), r(0, TAU), r(0.35, 1.1), r(0.1, 0.26), r(0.01, 0.06), r(-0.25, 0.25)];
+    trunk.sheet([0, 0.25, 0.5, 0.75, 1].map((v, i) => [-1, 0, 1].map((u) => {
+      const half = wide * [0.25, 0.9, 1, 0.7, 0.12][i];
+      const out = thick(y + long * (1 - v)) * 1.03 + 0.006 + curl * v * v * v + 0.008 * u * u;
+      const turn = a + drift * v + u * half;
+      return at(y + long * (1 - v)).add(V(Math.cos(turn) * out, 0, Math.sin(turn) * out));
+    })), (i, j) => [i * 0.08, j * 0.06], (i) => bark([0.8, 0.98, 1.04, 1.0, 0.8][i]));
+  }
+  for (let i = 0; i < 9; i++) {
+    const from = at(r(0.52, 0.95) * tall);
+    const a = i * 2.4 + phase;
+    const reach = r(0.5, 1.35);
+    const tip = from.clone().add(V(Math.cos(a) * reach, r(0.5, 1.2), Math.sin(a) * reach));
+    trunk.tube([from, from.clone().lerp(tip, 0.5).add(V(0, -0.08, 0)), tip], (t) => 0.045 - 0.03 * t, () => bark(0.8), 5);
+    foliage(crown, normals, tip, V(1, 0.75, 1).multiplyScalar(r(0.5, 0.82)), light ? 7 : 11, r);
+  }
+  foliage(crown, normals, at(tall), V(0.7, 0.8, 0.7), light ? 8 : 12, r);
+  return { trunk: trunk.build(), crown: crown.build(normals) };
+}
+
 /** Undergrowth that closes the view between the trunks. */
 export function bush(seed: number): { leaves: BufferGeometry; flowers: BufferGeometry } {
   const r = random(seed);

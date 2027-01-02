@@ -76,14 +76,14 @@ export function leaves(swing: number, height: number, options: MeshStandardMater
 
 /** Foliage whose feet stand in the river: bark is dark and smooth below the tide mark, green with moss just above it. */
 export function rooted(material: MeshStandardMaterial): MeshStandardMaterial {
-  const before = material.onBeforeCompile;
+  const [before, key] = [material.onBeforeCompile, material.customProgramCacheKey()];
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       float above = vFogPlace.y - ${WATER_LEVEL.toFixed(2)};
       diffuseColor.rgb *= mix(vec3(0.24, 0.25, 0.17), vec3(1.0), smoothstep(0.1, 0.5, above + 0.1 * sin(vFogPlace.x * 9.0 + vFogPlace.z * 7.0))) * mix(vec3(0.72, 0.86, 0.55), vec3(1.0), smoothstep(0.4, 1.3, above));`);
   };
-  material.customProgramCacheKey = () => 'rooted foliage';
+  material.customProgramCacheKey = () => `rooted ${key}`;
   return material;
 }
 
@@ -329,7 +329,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       vec2 cell = floor(grid);
       vec2 toss = fract(sin(vec2(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)))) * 43758.5453);
       float disc = length(fract(grid) - 0.5 - 0.5 * (toss - 0.5)) - 0.2 - 0.3 * toss.x;
-      float blend = smoothstep(1.8, 4.5, vFogDepth);
+      float blend = smoothstep(3.5, 9.0, vFogDepth);
       float leaf_ = mix(toss.y, 0.5, blend);
       float duckweed = smoothstep(0.0, 0.2, weed) * mix(1.0 - smoothstep(-0.06, 0.06, disc), 0.8, max(blend, 0.75 * smoothstep(0.1, 0.45, weed)));
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.17, 0.26, 0.05), vec3(0.3, 0.4, 0.1), leaf_), duckweed * 0.9);

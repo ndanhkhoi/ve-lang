@@ -1,12 +1,12 @@
-import { Color, DoubleSide, MeshStandardMaterial } from 'three';
+import { Color, DoubleSide, MeshStandardMaterial, Vector2 } from 'three';
 import type { Lawn } from '../gfx/detail';
 import { leaves, rooted, thinNear } from '../gfx/materials';
 import { type TreeId, treePicture } from '../gfx/pictures';
-import { bananaPlant, bush, coconutPalm, fruitTree, grassTuft, hyacinth, nipaPalm } from '../gfx/plants';
-import { random, Shape } from '../gfx/shapes';
-import { Builder, type Spot, V } from './builder';
+import { bananaPlant, bush, coconutPalm, fruitTree, grassTuft, hyacinth, nipaPalm, paperbark } from '../gfx/plants';
+import { random } from '../gfx/shapes';
+import { Builder, type Spot } from './builder';
 import { onWall } from './fields';
-import { BRIDGE, CAFE, CANAL_WEST, FOREST, FOREST_MOUTH, groundHeight, HALF_WIDTH, HEDGE, HOUSE, inside, ISLETS, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PALMS, PLOTS, type Point, PORCH, shore, SLIP, smoothstep, STALLS, WALLS, WATER_LEVEL } from './layout';
+import { BRIDGE, CAFE, CANAL_WEST, FOREST, FOREST_MOUTH, HALF_WIDTH, HEDGE, HOUSE, inside, ISLETS, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PALMS, PLOTS, type Point, PORCH, shore, SLIP, smoothstep, STALLS, WALLS, WATER_LEVEL } from './layout';
 import { TRUNKS, WILD_PLACES } from './waterways';
 
 /** Trodden ground, from 0 to 1. */
@@ -89,12 +89,14 @@ export function plantTrees(b: Builder): void {
   grove('areca', 8, [...line(24, (t) => horizon(t, 7), [1.1, 1.5]), ...line(20, (t) => south(t, 7), [0.9, 1.2])]);
   grove('nipa', 3.6, line(64, (t) => across(t, 1.2), [0.9, 1.4]));
   // Rừng tràm: slender paperbarks standing in the water.
-  b.scatter(treePicture('tram', 8.4), shaded, TRUNKS.map((p) => ({ ...p, y: groundHeight(p) + 0.35, scale: r(0.55, 1.35) })), true, 0.07);
-  // Each stands on a flared foot black from the water and green with moss above it.
-  const foot = new Shape();
-  const footColor = (t: number) => new Color('#1f2015').lerp(new Color('#4d5a2c'), smoothstep(0.3, 0.55, t)).lerp(new Color('#8f8465'), smoothstep(0.6, 1, t));
-  foot.tube([-0.5, -0.1, 0.08, 0.25, 0.45, 0.68].map((h) => V(0, h, 0)), (t) => 0.055 + 0.17 * (1 - t) ** 1.6, footColor, b.light ? 8 : 12);
-  b.scatter(foot.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), TRUNKS.map((p) => ({ ...p, y: WATER_LEVEL, scale: r(0.75, 1.15) })));
+  const barks = rooted(thinNear(b.textures.surface('palmbark', 1, { vertexColors: true, normalScale: new Vector2(0.45, 0.45), color: new Color(1.75, 1.7, 1.62) })));
+  const kinds = [3, 8, 21].map((seed) => paperbark(seed, b.light));
+  const paperbarks = (spots: Spot[]) => kinds.forEach(({ trunk, crown }, k) => {
+    const mine = spots.filter((_, i) => i % kinds.length === k);
+    b.scatter(trunk, barks, mine);
+    b.scatter(crown, cards, mine);
+  });
+  paperbarks(TRUNKS.map((p) => ({ ...p, y: WATER_LEVEL, turn: r(0, 6.3), scale: r(0.75, 1.2) })));
   // The forest goes on behind its edges, with thickets at its feet, so that no bare sky shows between the trunks.
   const edge = (count: number, deep: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
     const t = (i + r(0, 1)) / few(count);
@@ -105,9 +107,9 @@ export function plantTrees(b: Builder): void {
   grove('tram', 8.4, edge(200, 15, [0.8, 1.35]));
   grove('bank', 2.1, edge(190, 5, [0.9, 1.7]));
   grove('nipa', 3.6, edge(110, 7, [0.6, 1.1]));
-  grove('tram', 8.4, ISLETS.flatMap((i) => Array.from({ length: 5 }, (_, k) => ({ x: i.x + Math.cos(k * 1.3) * i.r * 0.5, z: i.z + Math.sin(k * 1.3) * i.r * 0.5, scale: r(0.9, 1.3) }))));
+  paperbarks(ISLETS.flatMap((i) => Array.from({ length: 5 }, (_, k) => ({ x: i.x + Math.cos(k * 1.3) * i.r * 0.5, z: i.z + Math.sin(k * 1.3) * i.r * 0.5, turn: r(0, 6.3), scale: r(0.8, 1.1) }))));
   // One beside every place where bees may hang their comb.
-  grove('tram', 8.4, WILD_PLACES.map((p, i) => { const islet = ISLETS[i >> 1]; const d = Math.hypot(p.x - islet.x, p.z - islet.z); return { x: p.x + ((islet.x - p.x) / d) * 0.34, z: p.z + ((islet.z - p.z) / d) * 0.34, scale: 1.1 }; }));
+  paperbarks(WILD_PLACES.map((p, i) => { const islet = ISLETS[i >> 1]; const d = Math.hypot(p.x - islet.x, p.z - islet.z); return { x: p.x + ((islet.x - p.x) / d) * 0.34, z: p.z + ((islet.z - p.z) / d) * 0.34, turn: i, scale: 1 }; }));
   grove('bank', 2.1, ISLETS.flatMap((i) => Array.from({ length: 9 }, (_, k) => ({ x: i.x + Math.cos(k * 0.7) * i.r * 0.95, z: i.z + Math.sin(k * 0.7) * i.r * 0.95, scale: r(0.5, 0.9) }))));
   // Wide crowns would hang over the canal and the way into the forest, and boats pass there.
   const offCanal = (p: Point) => !inside(CANAL_WEST, p, -2.6) && !inside(FOREST_MOUTH, p, -2.4);
