@@ -191,14 +191,13 @@ export function bush(seed: number): { leaves: BufferGeometry; flowers: BufferGeo
       const a = r(0, TAU);
       const out = V(Math.sin(a), r(0.1, 0.9), Math.cos(a)).normalize();
       const on = at.clone().add(out.multiply(size).multiplyScalar(0.96));
-      for (let k = 0; k < 5; k++) flowers.blade({ at: on, yaw: a + k * (TAU / 5), pitch: 0.5 + 0.3 * Math.sin(k), length: 0.1, width: 0.095, segments: 2, color: hex('#8e1420'), tip: hex('#dd2f3a'), profile: (t) => 0.35 + Math.sin(t * 2.6) * 0.7 });
-      flowers.blade({ at: on, yaw: a, pitch: 0.9, length: 0.15, width: 0.018, segments: 1, color: hex('#e9c04a') });
+      for (let k = 0; k < 5; k++) flowers.blade({ at: on, yaw: a + k * (TAU / 5), pitch: 0.5 + 0.3 * Math.sin(k), length: 0.19, width: 0.17, droop: 0.9, segments: 3, color: hex('#8a1020'), tip: hex('#e8383f'), profile: (t) => 0.22 + Math.sin(t * 2.5) * 0.8 });
+      flowers.blade({ at: on, yaw: a, pitch: 0.9, length: 0.2, width: 0.026, segments: 1, color: hex('#e9c04a') });
     }
   }
   return { leaves: shape.build(normals), flowers: flowers.build() };
 }
 
-/** `plain`: three broad blades instead of seven fine ones, for a distance. */
 /** Lục bình: a raft of glossy round leaves on swollen stems, with spikes of lavender flowers, after the designer's picture. */
 export function hyacinth(light: boolean): BufferGeometry {
   const r = random(97);
@@ -239,13 +238,29 @@ export function hyacinth(light: boolean): BufferGeometry {
   return shape.build();
 }
 
+/** Xuyến chi: the white daisies with a yellow eye that come up wherever nobody hoes. */
+export function daisies(seed: number): BufferGeometry {
+  const r = random(seed);
+  const shape = new Shape();
+  for (let i = 0; i < 7; i++) {
+    const foot = V(r(-0.2, 0.2), -0.02, r(-0.2, 0.2));
+    const head = foot.clone().add(V(r(-0.07, 0.07), r(0.16, 0.34), r(-0.07, 0.07)));
+    shape.tube([foot, head], () => 0.005, () => hex('#4d7030'), 3);
+    for (let k = 0; k < 4; k++) shape.blade({ at: foot.clone().lerp(head, 0.15 + k * 0.16), yaw: k * 2.4 + i, pitch: 0.35, length: 0.1, width: 0.045, droop: 0.5, segments: 1, color: hex('#35601f'), tip: hex('#5f8c34') });
+    for (let k = 0; k < 5; k++) shape.blade({ at: head, yaw: (k * TAU) / 5 + i, pitch: 0.3, length: 0.045, width: 0.034, segments: 1, color: hex('#e9e6d8'), tip: hex('#fbfaf2'), profile: () => 1 });
+    for (let k = 0; k < 3; k++) shape.blade({ at: head.clone().add(V(0, 0.008, 0)), yaw: k * 2.1, pitch: 0.5, length: 0.018, width: 0.02, segments: 1, color: hex('#dca21e'), profile: () => 1 });
+  }
+  return shape.build();
+}
+
+/** `plain`: three broad blades instead of seven fine ones, for a distance. */
 export function grassTuft(seed: number, height: number, plain = false): BufferGeometry {
   const r = random(seed);
   const shape = new Shape();
   for (let i = 0; i < (plain ? 3 : 7); i++) {
     shape.blade({
       at: V(r(-0.14, 0.14), -0.02, r(-0.13, 0.13)), yaw: r(0, TAU), pitch: r(0.95, 1.5), length: height * r(0.55, 1.1), width: plain ? 0.042 : 0.017, droop: r(0.3, 1.2),
-      segments: plain ? 1 : 2, color: hex('#3f5a1f'), tip: mix(hex('#7c9a40'), hex('#a5a558'), r()),
+      segments: plain ? 1 : 2, color: hex('#31501f'), tip: mix(hex('#6b9a3c'), hex('#96a950'), r()),
     });
   }
   return shape.build();

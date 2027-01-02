@@ -1,7 +1,7 @@
 import { Color, DoubleSide, MeshStandardMaterial, Vector2 } from 'three';
 import { leaves, rooted, thinNear } from '../gfx/materials';
 import { type TreeId, treePicture } from '../gfx/pictures';
-import { bananaPlant, bush, coconutPalm, fruitTree, grassTuft, hyacinth, nipaPalm, paperbark } from '../gfx/plants';
+import { bananaPlant, bush, coconutPalm, fruitTree, daisies, grassTuft, hyacinth, nipaPalm, paperbark } from '../gfx/plants';
 import { random } from '../gfx/shapes';
 import { Builder, type Spot } from './builder';
 import { onWall } from './fields';
@@ -194,4 +194,7 @@ export function sowGrass(b: Builder): void {
       mesh.renderOrder = 1.5;
     }
   }
+  // Daisies along the banks, the hedge and the fences, where the sickle seldom comes.
+  const wild = near.filter((p, i) => i % 7 === 0 && (shore(p) > -1.3 || HEDGE.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 1.3))).slice(0, b.light ? 130 : 320);
+  b.unmirrored.push(...b.scatter(daisies(5), blades, wild.map((p) => ({ ...p, scale: 1 + ((p.x * 7.3) % 1) * 0.3 })), false));
 }

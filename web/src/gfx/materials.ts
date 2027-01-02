@@ -144,7 +144,7 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
     shader.fragmentShader = `uniform sampler2D yardMap, yardNormal, mudMap, mudNormal, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn, raining;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace('void main() {', `${DROPLETS}\nvoid main() {`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 far = texture2D(map, vMapUv * 0.17).rgb;
-        vec3 grass = texture2D(map, vMapUv).rgb * vec3(0.57, 0.9, 0.42) * (0.6 + 1.5 * far.g);
+        vec3 grass = texture2D(map, vMapUv).rgb * vec3(0.43, 0.76, 0.38) * (0.6 + 1.5 * far.g);
         // Delta soil is grey-brown silt; the scan is redder and speckled with weeds, so most of its colour is replaced.
         vec3 scan = texture2D(yardMap, vMapUv * 1.1, 0.8).rgb;
         vec3 yard = mix(scan, dot(scan, vec3(0.45, 0.45, 0.1)) * vec3(1.62, 1.24, 0.8), 0.78) * (0.82 + 0.7 * far.r);
