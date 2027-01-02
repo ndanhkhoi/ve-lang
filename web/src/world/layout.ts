@@ -112,7 +112,7 @@ export const HAYSTACK: Point = { x: -14.6, z: 22.6 };
 /** The neighbour's buffalo, tied in the grass beside the rice field. */
 export const BUFFALO = { x: 29.4, z: 13.2, turn: 2.5 };
 export const COOP: Point = { x: 16.4, z: 22.4 };
-export const POLES: Point[] = [-67.5, -54, -40.5, -27, -13.5, 3.2, 13.5, 27, 40.5, 54, 67.5].map((x) => ({ x, z: 19.3 }));
+export const POLES: Point[] = [-67.5, -54, -35.4, -27, -13.5, 3.2, 13.5, 27, 40.5, 54, 67.5].map((x) => ({ x, z: x < -36 && x > -60 ? 15.7 : 19.3 }));
 /** The hibiscus hedge that lines the lane, with a gap at every gate. Its stems hold people back; only the outer twigs give way. */
 export const HEDGE: Point[] = Array.from({ length: 72 }, (_, i) => ({ x: -29 + i * 0.82, z: 20.05 })).concat(Array.from({ length: 22 }, (_, i) => ({ x: -9.2 + i * 0.86, z: 15.95 })))
   .filter((p) => [0, -22, 23.6, -4.6].every((gate) => Math.abs(p.x - gate) > 1.7));

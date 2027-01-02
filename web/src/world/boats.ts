@@ -7,11 +7,12 @@ import { BAMBOO, basket, blank, cabbage, Craft, finish, flowerPot, greenStripes,
  * Ghe hàng, built plank by plank after the designer's pictures (art/design/ghe-bac-ba.png and ghe-khom.png).
  * A boat lies along z with its painted bow at +z and floats at y = 0.
  */
-export type BoatKind = 'thatched' | 'blue';
+export type BoatKind = 'thatched' | 'green' | 'blue';
 
-const WOOD = { thatched: hex('#7d5636'), blue: hex('#4b7480') };
-const TRIM = { thatched: hex('#5f3f27'), blue: hex('#7c5837') };
-const RED = hex('#9a2c20');
+const WOOD = { thatched: hex('#7d5636'), green: hex('#8a6a48'), blue: hex('#4b7480') };
+const TRIM = { thatched: hex('#5f3f27'), green: hex('#3f5a44'), blue: hex('#7c5837') };
+/** The painted bow. */
+const BOW = { thatched: hex('#9a2c20'), green: hex('#2f6b4c'), blue: hex('#9a2c20') };
 const DECK = hex('#8f6842');
 
 /** The lines of the hull at `t`, from 0 at the stern to 1 at the bow: where along the boat, half its width, the top of its side, and its bottom. */
@@ -38,7 +39,7 @@ export class Boatyard {
     let made = this.shapes.get(kind);
     if (!made) {
       const parts = blank();
-      const r = random(kind === 'blue' ? 7 : 3);
+      const r = random({ thatched: 3, green: 11, blue: 7 }[kind]);
       hull(parts, kind, r);
       if (kind === 'blue') woodenCabin(parts, r); else thatchedCabin(parts, r);
       if (kind === 'blue') pineapples(parts, r, this.light); else cargo(parts, r, this.light);
@@ -94,7 +95,7 @@ function hull({ timber, plain }: Parts, kind: BoatKind, r: Random): void {
       const tone = r(0.82, 1.08);
       const [low, high] = [k / STRAKES, (k + 1) / STRAKES];
       // Each plank laps over the one below it.
-      timber.sheet(ts.map((t) => [side(t, low, s, 0.022), side(t, high, s, 0.004)]), (i, j) => [low * 0.9 + j * 0.2 + k * 0.31, along(ts[i])], (i) => (ts[i] > 0.83 && k > 0 ? shade(RED, tone) : shade(WOOD[kind], tone)));
+      timber.sheet(ts.map((t) => [side(t, low, s, 0.022), side(t, high, s, 0.004)]), (i, j) => [low * 0.9 + j * 0.2 + k * 0.31, along(ts[i])], (i) => (ts[i] > 0.83 && k > 0 ? shade(BOW[kind], tone) : shade(WOOD[kind], tone)));
       timber.sheet(ts.map((t) => [side(t, low, s, 0.022), side(t, low, s, 0)]), (i, j) => [j * 0.03, along(ts[i])], () => shade(WOOD[kind], 0.45));
     }
     // Inside, seen over the rail.
@@ -104,8 +105,8 @@ function hull({ timber, plain }: Parts, kind: BoatKind, r: Random): void {
       const at = (t: number, x: number, y: number) => side(t, up, s, out + x).setY(side(t, up, s).y + y);
       timber.sheet(ts.map((t) => [at(t, -half, 0), at(t, -half, tall), at(t, half, tall), at(t, half, 0)]), (i, j) => [j * 0.07, along(ts[i])], (i) => color(ts[i]));
     };
-    rail(1, 0.065, -0.02, 0.05, (t) => (t > 0.83 ? shade(RED, 0.92) : TRIM[kind]));
-    rail(0.72, 0.02, 0.03, 0.05, (t) => (t > 0.83 ? shade(RED, 0.8) : shade(TRIM[kind], 0.85)));
+    rail(1, 0.065, -0.02, 0.05, (t) => (t > 0.83 ? shade(BOW[kind], 0.92) : TRIM[kind]));
+    rail(0.72, 0.02, 0.03, 0.05, (t) => (t > 0.83 ? shade(BOW[kind], 0.8) : shade(TRIM[kind], 0.85)));
     // The eye: white, a black pupil, and a pale rim that runs on into the bow.
     const t0 = 0.875;
     const face = side(t0, 0.7, s, 0.032);
@@ -125,14 +126,14 @@ function hull({ timber, plain }: Parts, kind: BoatKind, r: Random): void {
     disc(0.032, 0.032, 0.017, '#f6f1e6', 0.065);
   }
   // Transom at the stern and the blunt plate across the bow.
-  for (const [t, color, push] of [[0, WOOD[kind], 0], [1, RED, 0]] as const) {
+  for (const [t, color, push] of [[0, WOOD[kind], 0], [1, BOW[kind], 0]] as const) {
     const rows = [0, 0.25, 0.5, 0.75, 1].map((up) => [side(t, up, -1), side(t, up, 1)].map((p) => p.setZ(p.z + push)));
     timber.sheet(rows, (i, j) => [i * 0.22, j], () => shade(color, 0.95));
   }
   // The flat head of the bow, a board across where the rails meet.
   const tip = side(1, 1, 1);
-  timber.block(V(0.56, 0.07, 0.3), place(0, tip.y + 0.045, tip.z - 0.06), shade(RED, 1.05));
-  timber.sheet(ts.slice(21).map((t) => [side(t, 1, -1, -0.03), side(t, 1, 1, -0.03)]), (i, j) => [j * 0.6, i * 0.3], () => shade(RED, 0.85));
+  timber.block(V(0.56, 0.07, 0.3), place(0, tip.y + 0.045, tip.z - 0.06), shade(BOW[kind], 1.05));
+  timber.sheet(ts.slice(21).map((t) => [side(t, 1, -1, -0.03), side(t, 1, 1, -0.03)]), (i, j) => [j * 0.6, i * 0.3], () => shade(BOW[kind], 0.85));
   // Deck boards, laid across.
   for (let z = -3.72; z < 2.75; z += 0.205) {
     const t = (z - along(0)) / LENGTH;

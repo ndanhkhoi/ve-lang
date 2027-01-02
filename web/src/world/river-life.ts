@@ -14,7 +14,7 @@ import { BERTH, FLOAT_BOATS, WILD_PLACES } from './waterways';
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 /** Which of the trading boats are built by hand, and as what. */
-const BUILT: Partial<Record<string, BoatKind>> = { 'ghe-bac-ba': 'thatched', 'ghe-cho': 'thatched', 'ghe-khom': 'blue' };
+const BUILT: Partial<Record<string, BoatKind>> = { 'ghe-bac-ba': 'thatched', 'ghe-cho': 'green', 'ghe-khom': 'blue' };
 
 /** What lies and grows out on the river: the player's boat, the floating market, and what the forest has to give. */
 const shifted = (thing: Group, y: number) => { thing.position.y = y; return thing; };
@@ -47,7 +47,7 @@ export class RiverLife {
       this.wood.push(node.material = own);
     });
     scene.add(this.hull);
-    const berths: Record<BoatKind, Group[]> = { thatched: [], blue: [] };
+    const berths: Record<BoatKind, Group[]> = { thatched: [], green: [], blue: [] };
     for (const { x, z, turn, file } of FLOAT_BOATS) {
       const boat = new Group();
       boat.position.set(x, water.level - 0.1, z);
@@ -59,7 +59,7 @@ export class RiverLife {
       scene.add(boat);
       this.traders.push(boat);
     }
-    this.fleets = [yard.fleet('thatched', berths.thatched), yard.fleet('blue', berths.blue)];
+    this.fleets = [yard.fleet('thatched', berths.thatched), yard.fleet('green', berths.green), yard.fleet('blue', berths.blue)];
     const comb = new Shape().fruit(V(0, 1.75, 0), V(0.2, 0.3, 0.13), (_, v) => new Color('#e0a030').lerp(new Color('#7a4a14'), v), undefined, 14, 10)
       .tube([V(-0.34, 2.08, 0), V(0.34, 2.02, 0)], () => 0.035, () => new Color('#b9a98c'), 7).build();
     const amber = new MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: DoubleSide });

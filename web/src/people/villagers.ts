@@ -1,11 +1,17 @@
 import type { Scene } from 'three';
-import { NEIGHBOUR_IDS, type NeighbourId, type Stop, stopOf } from '../rules/neighbours';
+import { NEIGHBOUR_IDS, NEIGHBOURHOOD, type NeighbourId, type Stop, stopOf } from '../rules/neighbours';
 import { floorHeight, type Point } from '../world/layout';
 import type { Actor } from './actor';
+import type { Habit } from './farm-moves';
 
 /** Further away than this they are simply where they should be; nobody sees them walk. */
 const WATCHED = 46;
 const PACE = 1.15;
+
+/** What each of them does with their hands, at every stop of their day. */
+const HABITS: Record<NeighbourId, readonly (Habit | null)[]> = {
+  'di-tu': ['hip'], 'co-thao': ['clasp'], 'ong-nam': ['tend', 'behind'], 'ba-bay': ['tend', 'fan'], 'be-men': [null], 'chu-hau': ['hip'], 'anh-lua': ['hip', 'behind'], 'thay-sau': ['behind'],
+};
 
 type Villager = { actor: Actor; stop: Stop | null; way: Point[] };
 
@@ -46,6 +52,7 @@ export class Villagers {
         // Whoever can be seen walks over; the others are already there.
         if (stop && one.stop && watched) one.way = this.findWay(position, stop).slice(1);
         else if (stop) { position.set(stop.x, floorHeight(stop), stop.z); actor.root.rotation.y = stop.turn; one.way = []; }
+        if (stop) { const mine = HABITS[id]; actor.habit = mine[Math.min((NEIGHBOURHOOD[id].day as readonly Stop[]).indexOf(stop), mine.length - 1)]; }
         one.stop = stop;
       }
       actor.root.visible = stop !== null && sees(actor);

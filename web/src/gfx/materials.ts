@@ -239,7 +239,7 @@ export function standingMap(x0: number, z0: number, wide: number, deep: number, 
 /** Green-brown canal water: clear and warm over the shallows, with a thin moving line of foam at the bank and wind patches further out. */
 export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>, standing: ReturnType<typeof standingMap>): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
-    color: '#605f46', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
+    color: '#6a5c3e', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
     envMapIntensity: 0.8,
   });
   material.defines = { ...material.defines, OWN_WET: '' };
@@ -318,14 +318,21 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       foam = max(foam, 0.62 * smoothstep(0.075, 0.0, abs(lap)) * (0.45 + 0.55 * broken) * step(0.001, bank));
       // A second, fainter line runs out behind the first.
       foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(lap - 0.2 - 0.06 * sin(worldTime * 0.7 + vFogPlace.x * 2.3))) * broken * step(0.001, bank));
+      // Fallen leaves steep in the flooded forest: its water is the colour of tea.
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.05, 0.018), 0.6 * smoothstep(-26.0, -34.0, vFogPlace.z));
       // Bèo tấm: a green skin of tiny leaves that gathers where the current is weak, between the trunks and along the banks.
       float still = max(smoothstep(-26.0, -32.0, vFogPlace.z) * (0.34 + 0.5 * smoothstep(1.1, 0.1, fromStanding(vFogPlace.xz))), 0.5 * shallow);
       vec2 raft = vFogPlace.xz * 0.75 + 0.5 * sin(vFogPlace.zx * 1.9 + 0.12 * worldTime);
       float weed = still - 0.5 + 0.26 * sin(raft.x * 1.7 + 1.9 * sin(raft.y * 1.3)) * sin(raft.y * 1.9) + 0.2 * sin(vFogPlace.x * 7.3 + 2.0 * sin(vFogPlace.z * 5.1)) * sin(vFogPlace.z * 8.1);
-      vec2 cell = floor(vFogPlace.xz * 34.0);
-      float leaf_ = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-      float duckweed = smoothstep(0.0, 0.16, weed - 0.16 * mix(leaf_, 0.5, smoothstep(5.0, 14.0, vFogDepth)));
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.2, 0.3, 0.05), vec3(0.34, 0.45, 0.1), leaf_), duckweed * 0.9);
+      // Close by every leaf is a little disc of its own; from further off they run together.
+      vec2 grid = vFogPlace.xz * 30.0 + 0.4 * sin(vFogPlace.zx * 11.0);
+      vec2 cell = floor(grid);
+      vec2 toss = fract(sin(vec2(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)))) * 43758.5453);
+      float disc = length(fract(grid) - 0.5 - 0.3 * (toss - 0.5)) - 0.3 - 0.16 * toss.x;
+      float blend = smoothstep(2.5, 7.0, vFogDepth);
+      float leaf_ = mix(toss.y, 0.5, blend);
+      float duckweed = smoothstep(0.0, 0.2, weed) * mix(1.0 - smoothstep(-0.06, 0.06, disc), 0.8, max(blend, 0.75 * smoothstep(0.1, 0.45, weed)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.17, 0.26, 0.05), vec3(0.3, 0.4, 0.1), leaf_), duckweed * 0.9);
       // Close to a trunk or a hull lies its shadow, with a broken thread of foam in it.
       float post = fromStanding(vFogPlace.xz);
       foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(post - 0.07 - 0.03 * sin(worldTime * 1.1 + vFogPlace.x * 3.0))) * broken);

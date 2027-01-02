@@ -377,7 +377,7 @@ export class World {
     const market = MARKET_BOATS.map(({ x, z, turn }) => moor(x, z, turn));
     market.forEach((boat, i) => { if (MARKET_BOATS[i].file === 'xuong-hu-tieu') boat.add(this.b.craft.stand(noodleBoat()).translateY(AFLOAT)); });
     const of = (file: string) => market.filter((_, i) => MARKET_BOATS[i].file === file);
-    this.fleets = [this.yard.fleet('thatched', [goods]), this.yard.fleet('thatched', of('ghe-cho')), this.yard.fleet('blue', of('ghe-khom'))];
+    this.fleets = [this.yard.fleet('thatched', [goods]), this.yard.fleet('green', of('ghe-cho')), this.yard.fleet('blue', of('ghe-khom'))];
     this.boats = [goods, ...tied, ...market];
     this.passing = new Passing(this.scene, (into) => this.b.model('melon-boat', into));
   }

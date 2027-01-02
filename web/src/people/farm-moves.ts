@@ -128,6 +128,21 @@ const BONES = [
 ] as const;
 type Bone = (typeof BONES)[number];
 
+export type Habit = 'tend' | 'fan' | 'behind' | 'hip' | 'clasp';
+type Reach = { /** From the shoulder: outwards, up, ahead. */ at: [number, number, number]; /** Where the elbow points: outwards, up, ahead. */ elbow: [number, number, number] };
+const HABITS: Record<Habit, (t: number) => { Right?: Reach; Left?: Reach; /** How far the head is bent over it. */ bow?: number }> = {
+  // Sorting goods on a counter, one hand after the other, with a pause now and then.
+  tend: (t) => {
+    const busy = smoothstep(-0.5, 0.1, Math.sin(t * 0.45));
+    const hand = (phase: number): Reach => ({ at: [-0.05 + 0.1 * busy * Math.sin(t * 1.7 + phase), -0.34 + 0.06 * busy * Math.max(0, Math.sin(t * 3.4 + phase)), 0.3 + 0.07 * busy * Math.cos(t * 1.7 + phase)], elbow: [0.7, -0.6, -0.4] });
+    return { Right: hand(0), Left: hand(2.4), bow: 0.1 + 0.16 * busy };
+  },
+  fan: (t) => ({ Right: { at: [-0.1 + 0.06 * Math.sin(t * 4.6), -0.16 + 0.015 * Math.sin(t * 9.2), 0.25], elbow: [0.7, -0.8, 0] } }),
+  behind: () => ({ Right: { at: [-0.15, -0.44, -0.16], elbow: [0.8, 0, -0.7] }, Left: { at: [-0.13, -0.41, -0.18], elbow: [0.8, 0, -0.7] } }),
+  hip: () => ({ Left: { at: [0.0, -0.36, 0.07], elbow: [1, 0, -0.25] } }),
+  clasp: (t) => { const y = -0.35 + 0.01 * Math.sin(t * 1.1); return { Right: { at: [-0.14, y, 0.2], elbow: [0.8, -0.5, -0.3] }, Left: { at: [-0.13, y - 0.02, 0.22], elbow: [0.8, -0.5, -0.3] } }; },
+};
+
 /** How far something upright leans backwards, in radians. */
 const lean = (up: Vector3) => Math.atan2(-up.z, up.y);
 
@@ -210,6 +225,26 @@ export class FarmPoser {
     for (const [name, share] of [['Spine2', 0.15], ['Neck', 0.35], ['Head', 0.5]] as const) {
       this.turn(bones[name], new Quaternion().setFromAxisAngle(V(0, 1, 0), yaw * share).multiply(new Quaternion().setFromAxisAngle(across, pitch * share)));
     }
+  }
+
+  /** What the hands do while somebody stands or sits about. `t` runs in seconds, `amount` from 0 to 1. */
+  habit(kind: Habit, t: number, amount: number): void {
+    const { bones, root } = this;
+    root.updateWorldMatrix(true, true);
+    const facing = root.getWorldQuaternion(new Quaternion());
+    // Children have shorter arms.
+    const size = this.where(bones.RightArm).distanceTo(this.where(bones.RightHand)) / 0.5;
+    const pose = HABITS[kind](t);
+    for (const [name, x] of [['Right', -1], ['Left', 1]] as const) {
+      const spot = pose[name];
+      if (!spot) continue;
+      const arm = [bones[`${name}Arm`], bones[`${name}ForeArm`]];
+      const before = arm.map((bone) => bone.quaternion.clone());
+      const to = this.where(arm[0]).add(V(x * spot.at[0], spot.at[1], spot.at[2]).multiplyScalar(size).applyQuaternion(facing));
+      this.reach(arm[0], arm[1], bones[`${name}Hand`], to, V(x * spot.elbow[0], spot.elbow[1], spot.elbow[2]).applyQuaternion(facing));
+      arm.forEach((bone, i) => bone.quaternion.copy(before[i].slerp(bone.quaternion.clone(), amount)));
+    }
+    if (pose.bow) this.turn(bones.Neck, new Quaternion().setFromAxisAngle(V(1, 0, 0).applyQuaternion(facing), pose.bow * amount));
   }
 
   /** The right hand in front of the chest, holding what lies across the shoulder; `amount` from 0 to 1. */

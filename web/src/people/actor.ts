@@ -1,14 +1,19 @@
-import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Quaternion, SkinnedMesh, Vector2, Vector3 } from 'three';
+import { AnimationAction, AnimationClip, AnimationMixer, Color, DoubleSide, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Quaternion, SkinnedMesh, Vector2, Vector3 } from 'three';
+import { clock } from '../core/clock';
 import { share } from '../gfx/look';
 import { clearView } from '../gfx/materials';
+import { Shape } from '../gfx/shapes';
 import type { Job } from '../play/jobs';
 import type { ToolId } from '../rules/goods';
-import { FarmPoser } from './farm-moves';
+import { FarmPoser, type Habit } from './farm-moves';
 import { teachGrip } from './grip';
 import { BASKETS, CARRIED, reachOf, TOOLS } from './tools';
 
 /** A tool that stands on its blade. */
 const UPRIGHT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI));
+
+const FAN = new Mesh(new Shape().sheet([0, 0.06, 0.12, 0.2, 0.27, 0.32, 0.345].map((y, i) => [-1, -0.5, 0, 0.5, 1].map((u) => new Vector3(u * [0.014, 0.014, 0.07, 0.115, 0.115, 0.08, 0.02][i], y, 0.018 * u * u))), (i, j) => [j, i], (i, j) => new Color('#cdb389').multiplyScalar(0.86 + 0.07 * ((i + j) % 3))).build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: DoubleSide }));
+FAN.castShadow = true;
 
 export type Gait = 'breathing_idle' | 'neutral_idle' | 'standing_idle' | 'happy_idle' | 'bored_idle' | 'standard_walk' | 'slow_run';
 export type Move = 'waving' | 'cheering' | 'thankful' | 'head_nod_yes';
@@ -153,6 +158,19 @@ export class Actor {
     this.carried = tool;
   }
   private carried: ToolId | null = null;
+  /** What the hands do when there is nothing else to do. */
+  habit: Habit | null = null;
+  private settledIn = 0;
+  private fan: Object3D | null = null;
+  /** Quạt mo cau: cut from the sheath of an areca leaf, flat in the right hand. */
+  private waveFan(): void {
+    this.palm ??= this.root.getObjectByName('mixamorigRightHand')!;
+    if (!this.fan) this.root.add(this.fan = FAN.clone());
+    this.fan.visible = this.settledIn > 0.5;
+    this.root.worldToLocal(this.palm.getWorldPosition(this.fan.position));
+    this.fan.position.z += 0.05;
+    this.fan.rotation.set(0.25, 0.5 * Math.cos((clock.value + this.root.id) * 4.6), 0.35);
+  }
   /** How long this person has stood, and how far what they carry has been set down since. */
   private still = 0;
   private rested = 0;
@@ -253,6 +271,11 @@ export class Actor {
     if (this.rail) Object.assign(this.gripped, this.rail);
     this.hold += ((this.rail ? 1 : 0) - this.hold) * (1 - Math.exp(-7 * delta));
     if (this.hold > 0.02) this.poser.balance(this.gripped.at, this.gripped.right, this.hold);
+    this.still = this.gait.getClip().name.endsWith('idle') ? this.still + delta : 0;
+    const idle = this.habit && !this.job && !this.move && !this.rail && this.still > 0.3 && !(this.talking && this.habit === 'tend');
+    this.settledIn += ((idle ? 1 : 0) - this.settledIn) * (1 - Math.exp(-4 * delta));
+    if (this.habit && this.settledIn > 0.02) this.poser.habit(this.habit, clock.value + this.root.id, this.settledIn);
+    if (this.habit === 'fan') this.waveFan();
     if (this.watching) {
       const eyes = this.watching.position.clone();
       const near = eyes.distanceTo(this.root.position);
@@ -274,7 +297,6 @@ export class Actor {
     }
     const over = this.carried !== null && !this.job && !this.handsFull && CARRIED[this.carried].pitch > Math.PI / 2;
     this.lifted += ((over ? 1 : 0) - this.lifted) * (1 - Math.exp(-9 * delta));
-    this.still = this.gait.getClip().name.endsWith('idle') ? this.still + delta : 0;
     this.rested += ((over && this.still > 0.5 ? 1 : 0) - this.rested) * (1 - Math.exp(-7 * delta));
     if (this.lifted > 0.02) this.poser.shoulder(this.lifted * (1 - this.rested));
     if (this.rested > 0.02) this.poser.lean(this.rested);

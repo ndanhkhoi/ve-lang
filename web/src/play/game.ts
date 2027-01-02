@@ -138,6 +138,7 @@ export class Game {
 
   /** People at the market, who arrive after everything else has loaded. */
   addSeller(actor: Actor, { x, z, turn, y }: (typeof SELLERS)[number]): void {
+    actor.habit = z > 20 ? 'tend' : 'hip';
     actor.root.position.set(x, floorHeight({ x, z }) + (y ?? 0), z);
     actor.root.rotation.y = turn;
     this.stage.scene.add(actor.root);

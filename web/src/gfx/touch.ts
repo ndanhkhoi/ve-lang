@@ -80,10 +80,10 @@ vec3 wakeAt(vec2 p) {
   float arm = abs(side) - 0.1 - back * 0.27;
   float fade = exp(-back * 0.2) * smoothstep(0.0, 0.6, back) * min(boat.w, 2.6);
   float crest = exp(-arm * arm * (26.0 / (1.0 + back * 0.35)));
-  vec2 slope = (right * sign(side) * 0.9 - ahead * 0.35) * sin(arm * 15.0 + 0.6) * crest * fade * 0.34;
+  vec2 slope = (right * sign(side) * 0.9 - ahead * 0.35) * sin(arm * 15.0 + 0.6) * crest * fade * 0.2;
   float within = smoothstep(0.1, -0.4, arm);
   slope += ahead * sin(back * 5.2) * within * fade * 0.07;
-  float flecks = 0.5 + 0.5 * sin(p.x * 23.0 + 2.0 * sin(p.y * 19.0)) * sin(p.y * 21.0);
+  float flecks = 0.5 + 0.5 * sin(p.x * 9.0 + 2.2 * sin(p.y * 6.0)) * sin(p.y * 8.0 + 1.5 * sin(p.x * 4.0));
   // White along the hull and where the water closes behind it.
   float churn = exp(-pow(side * 3.4, 2.0)) * smoothstep(3.1, 3.6, back) * exp(-(back - 3.4) * 0.9);
   return vec3(slope, (crest * smoothstep(5.0, 0.6, back) * 0.5 + churn * 0.55) * fade * 0.5 * flecks);

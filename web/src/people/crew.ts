@@ -20,6 +20,7 @@ export class Crew {
       // Everybody blinks for themselves, so nobody shares a skin.
       twin.traverse((node) => { if (node instanceof Mesh) node.material = (node.material as Material).clone(); });
       const actor = new Actor(twin, clips, post.boat % 2 ? 'neutral_idle' : 'standing_idle');
+      actor.habit = post.boat === 1 ? 'hip' : 'tend';
       actor.root.visible = false;
       this.scene.add(actor.root);
       this.all.push({ actor, boat: post.boat, turn: post.turn });

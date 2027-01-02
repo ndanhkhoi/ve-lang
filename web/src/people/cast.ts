@@ -41,6 +41,8 @@ export async function callCast(models: GLTFLoader, manager: LoadingManager): Pro
   // Those who stand about outside put one on when it rains.
   const rainHats = (['ti', 'bac-ba'] as const).map(wear);
   all['co-sau'].carry(ticketTray(manager), 'Spine1');
+  all.ma.habit = 'fan';
+  all['bac-ba'].habit = 'hip';
   const { 'player-nu': nu, 'player-nam': nam, ...others } = all;
   return { leads: { nu, nam }, people: { player: nu, ...others }, clips, rainHats };
 }
