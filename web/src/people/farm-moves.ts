@@ -89,10 +89,11 @@ export const POSES: Record<Job, (t: number) => Pose> = {
   row(t) {
     const p = (t - 0.25) / 0.45;
     const reach = track(p, [0, -0.5], [0.34, 0.6], [0.46, 0.6], [0.92, -0.5], [1, -0.5]);
-    const lift = track(p, [0, 0.02], [0.16, 0.15], [0.34, 0.1], [0.46, 0], [0.9, 0], [1, 0.02]);
-    const top = V(-0.12, 0.86 + lift, 0.36 + 0.1 * reach);
-    const along = V(-0.42, -0.8, reach).normalize();
-    return { bend: 0.16 + 0.16 * reach, sink: 0, left: top, right: top.clone().addScaledVector(along, 0.5), tool: { at: top, pitch: 0, along, free: true } };
+    const lift = track(p, [0, 0.02], [0.16, 0.24], [0.34, 0.16], [0.46, 0], [0.9, 0], [1, 0.02]);
+    // Held out over the side, so that the shaft clears the rail and only the blade goes in.
+    const top = V(-0.25, 0.87 + lift, 0.3 + 0.1 * reach);
+    const along = V(-0.78, -0.86, 0.8 * reach).normalize();
+    return { bend: 0.16 + 0.16 * reach, sink: 0, left: top, right: top.clone().addScaledVector(along, 0.36), tool: { at: top, pitch: 0, along, free: true } };
   },
   till(t) {
     const pitch = track(t, [0, 0.2], [0.36, 1.12], [0.52, -0.82], [0.72, -0.72], [1, -0.3]);

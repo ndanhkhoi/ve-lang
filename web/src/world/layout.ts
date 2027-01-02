@@ -34,8 +34,8 @@ export const FIELDS: Box = box(32, 74, -8, 26.5);
 const FIELD = { w: 10.4, d: 8.4 };
 /** The big river in the west, with the morning market along its bank. */
 const RIVER_EAST = -34;
-/** The canal from behind the garden to the big river: the way out for a boat. */
-export const CANAL_WEST: Box = box(RIVER_EAST - 2, -15, -21.6, -15.6);
+/** The canal from behind the garden to the big river: the way out for a boat. Dug well into the water at both ends, so that no bar is left at its mouths. */
+export const CANAL_WEST: Box = box(RIVER_EAST - 7, -11, -21.9, -15.5);
 /** Rừng tràm: a flooded forest north of the big river, all water between its trunks. */
 export const FOREST: Box = box(-90, -38, -74, -27);
 /** The mouth through which boats slip into it. */

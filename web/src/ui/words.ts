@@ -146,6 +146,11 @@ export const BOAT = {
   ],
   tip: 'Chèo ra sông cái: có chợ nổi, rừng tràm',
 };
+/** Said when the boat gets no further, by what is in the way. */
+export const SNAGGED = {
+  bank: 'Cạn rồi, sát bờ rồi. Lui ra một chút', boat: 'Coi chừng đụng ghe, chèo vòng qua', trunk: 'Vướng gốc tràm, né qua một bên', log: 'Cầu khỉ thấp quá, xuồng chui hổng lọt',
+  edge: 'Ngoài kia sóng lớn lắm, xuồng nhỏ đừng ra nữa. Quay lại thôi',
+};
 export const FLOAT = {
   label: 'Ghé chợ nổi', title: 'Chợ nổi',
   hello: 'Bà Chín Khóm: Chèo sớm dữ hông con! Mật ong, gương sen, đồ đồng là bà mua giá cao nhứt sông này.',

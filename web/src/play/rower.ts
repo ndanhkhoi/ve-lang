@@ -3,7 +3,9 @@ import { clock } from '../core/clock';
 import { ring, touch } from '../gfx/touch';
 import { floatOpen } from '../rules/river';
 import { type Point, water } from '../world/layout';
+import { anchored, type Snag, touching } from '../world/hulls';
 import { BERTH, canFloat, landingFrom } from '../world/waterways';
+import { SNAGGED } from '../ui/words';
 import type { Session } from './session';
 
 /** Seconds from one stroke of the paddle to the next, and how hard it pushes. */
@@ -18,6 +20,9 @@ export class Rower {
   readonly boat = { ...BERTH };
   private speed = 0;
   private stroke = 0;
+  /** Seconds spent paddling against something, and until the next word about it. */
+  private held = 0;
+  private quiet = 0;
 
   constructor(private s: Session) {}
 
@@ -74,6 +79,7 @@ export class Rower {
       this.stroke = this.stroke > 0.02 && this.stroke < 0.98 ? Math.min(1, this.stroke + delta / STROKE) % 1 : 0;
     }
     this.glide(delta);
+    this.bump(delta, size > 0.3);
     // The pose is kept away from its two ends, where it fades out.
     player.work('row', 0.25 + 0.45 * this.stroke);
     s.at = { x: boat.x - Math.sin(boat.turn) * STERN, z: boat.z - Math.cos(boat.turn) * STERN };
@@ -95,11 +101,36 @@ export class Rower {
     if (way) this.speed *= Math.exp(-2.5 * Math.abs(way) * delta);
   }
 
+  /** Keeps the whole length of the boat out of banks, trunks and other boats, and says what is in the way. */
+  private bump(delta: number, paddling: boolean): void {
+    const { boat, s } = this;
+    const { hull } = s.world.passing;
+    const touch_ = touching(boat, [...anchored(floatOpen(s.state.hour)), ...(hull ? [hull] : [])]);
+    this.quiet -= delta;
+    if (!touch_) { this.held = Math.max(0, this.held - delta); return; }
+    const give = 1 - Math.exp(-9 * delta);
+    boat.x += touch_.dx * give;
+    boat.z += touch_.dz * give;
+    boat.turn += touch_.turn * give;
+    this.speed *= Math.exp(-2.2 * delta);
+    this.held += paddling ? delta : 0;
+    if (this.held < 0.5 || this.quiet > 0) return;
+    this.quiet = 5;
+    this.held = 0;
+    this.warn(touch_.snag);
+  }
+
+  private warn(snag: Snag): void {
+    if (snag !== 'edge') this.s.sound.tap();
+    this.s.hud.notice(SNAGGED[snag]);
+  }
+
   /** Puts the hull, and whoever sits in it, on the moving water. `hull` is the boat in the world. */
   settle(hull: { position: Vector3; rotation: { set(x: number, y: number, z: number): unknown } }): void {
     const { boat, s } = this;
     const t = clock.value;
     const roll = 0.025 * Math.sin(t * 1.25) + (this.aboard ? 0.035 * Math.sin(this.stroke * Math.PI * 2) * Math.min(1, this.speed) : 0);
+    s.world.passing.avoid = boat;
     hull.position.set(boat.x, water.level - 0.2 + 0.014 * Math.sin(t * 1.5), boat.z);
     touch.boat.value.set(boat.x, boat.z, boat.turn, this.aboard ? this.speed : 0);
     hull.rotation.set(roll, boat.turn - Math.PI / 2, 0.012 * Math.sin(t * 0.9) + 0.02 * Math.min(this.speed, 2));

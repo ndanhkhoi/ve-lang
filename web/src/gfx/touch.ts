@@ -105,12 +105,13 @@ float foamAt(vec2 p) {
 /** Slope of standing water under falling rain. */
 export const DROPLETS = /* glsl */ `
 vec2 dropSlope(vec2 p) {
-  vec2 cell = floor(p / 0.42);
+  vec2 cell = floor(p / 0.34);
   vec3 chance = fract(sin(vec3(dot(cell, vec2(12.9, 78.2)), dot(cell, vec2(39.3, 11.1)), dot(cell, vec2(73.1, 52.2)))) * 43758.5);
-  float age = fract(worldTime * 1.1 + chance.z);
-  vec2 away = p - (cell + 0.25 + 0.5 * chance.xy) * 0.42;
+  float age = fract(worldTime * 1.3 + chance.z);
+  vec2 away = p - (cell + 0.25 + 0.5 * chance.xy) * 0.34;
   float d = length(away);
-  float crest = d - age * 0.2;
-  return away / (d + 0.01) * sin(crest * 60.0) * exp(-crest * crest * 620.0) * (1.0 - age) * 1.7;
+  // A thin ring that fades as it grows; drops fall here and there, never one in every place at once.
+  float crest = d - age * 0.13;
+  return away / (d + 0.01) * sin(crest * 95.0) * exp(-crest * crest * 1900.0) * (1.0 - age) * (1.0 - age) * step(chance.x, 0.7);
 }
 `;

@@ -295,7 +295,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         vec2 away = vec2(fromStanding(vFogPlace.xz + vec2(0.12, 0.0)), fromStanding(vFogPlace.xz + vec2(0.0, 0.12))) - post;
         slope += away / max(length(away), 0.02) * sin(post * 19.0 - worldTime * 2.3 + 1.5 * sin(vFogPlace.x * 0.9 + vFogPlace.z * 1.3)) * 0.085 * exp(-post * 2.1) * smoothstep(1.7, 1.2, post);
       }
-      if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 1.9 * (1.0 - vFogDepth / 24.0);
+      if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 0.85 * (1.0 - vFogDepth / 24.0);
       // Gusts ruffle the canal in moving patches; between them it lies smooth and mirrors the bank.
       normal = normalize(mix(nonPerturbedNormal, normal, 0.45 + 0.9 * gustAt(vFogPlace.xz)));
       normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));`).replace('#include <lights_fragment_end>', mirror)
