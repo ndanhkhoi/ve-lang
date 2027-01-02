@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clock } from './clock';
 import { floorHeight, type Point, wading, walk } from './layout';
 import { share } from './look';
-import { halvePictures, inMetres } from './materials';
+import { inMetres } from './materials';
 
 const HOME: Point = { x: 3.3, z: 11.5 };
 /** The yard he keeps: he sees the player off at its edge and waits there. */
@@ -23,9 +23,8 @@ export class Dog {
   /** Seconds since he last had company. */
   private alone = 30;
 
-  constructor(scene: Scene, models: GLTFLoader, light: boolean, private onBark: () => void) {
+  constructor(scene: Scene, models: GLTFLoader, private onBark: () => void) {
     models.load('models/dog.glb', ({ scene: model }) => {
-      if (light) halvePictures(model);
       model.traverse((node) => {
         if (!(node instanceof Mesh) || this.mesh) return;
         const material = node.material as MeshStandardMaterial;

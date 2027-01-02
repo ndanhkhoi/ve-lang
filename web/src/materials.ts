@@ -1,6 +1,6 @@
 import {
   BufferAttribute, type BufferGeometry, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshStandardMaterial, RedFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, Vector4, type LoadingManager,
-  type MeshStandardMaterialParameters, type Object3D, Texture, type WebGLProgramParametersWithUniforms,
+  type MeshStandardMaterialParameters, type Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { shore } from './layout';
 import { share } from './look';
@@ -22,6 +22,7 @@ float gust = gustAt(root.xz);
 vec2 blown = vec2(0.86, 0.5) * gust * gust * 0.75 + gust * vec2(
   sin(worldTime * (1.3 + wind * 0.5) + root.x * 0.6 + root.z * 0.4 + position.x * 0.7),
   0.7 * cos(worldTime * (1.05 + wind * 0.5) + root.z * 0.7 + position.z * 0.9)) * 0.75;
+if (swingHeight < 0.35) transformed *= 1.0 - smoothstep(reach * 0.65, reach, distance(root.xz, cameraPosition.xz));
 transformed.xz += bend * (blown * mat2(stand[0].xz, stand[2].xz)) / dot(stand[0].xyz, stand[0].xyz);
 ${PUSH}`;
 
@@ -88,21 +89,6 @@ function halve(texture: Texture): void {
   if ('close' in image) image.close();
   texture.source.data = canvas as unknown as HTMLImageElement;
   texture.needsUpdate = true;
-}
-
-/** Halves every large picture on a loaded model. */
-export function halvePictures(model: Object3D): void {
-  const done = new Set<string>();
-  model.traverse((node) => {
-    if (!(node instanceof Mesh)) return;
-    for (const material of [node.material].flat()) {
-      for (const value of Object.values(material)) {
-        if (!(value instanceof Texture) || done.has(value.source.uuid) || (value.image as { width?: number })?.width! < 512) continue;
-        done.add(value.source.uuid);
-        halve(value);
-      }
-    }
-  });
 }
 
 export class Textures {

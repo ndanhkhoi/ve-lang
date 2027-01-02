@@ -36,7 +36,7 @@ function frond(shape: Shape, o: {
 }
 
 /** Coconut palm. The trunk is returned apart, because it wears bark. */
-export function coconutPalm(seed: number, far = false): { trunk: BufferGeometry; crown: BufferGeometry } {
+export function coconutPalm(seed: number, far = false, light = false): { trunk: BufferGeometry; crown: BufferGeometry } {
   const r = random(seed);
   const height = r(5.2, 7.2);
   const lean = r(0.3, 1.1);
@@ -48,16 +48,16 @@ export function coconutPalm(seed: number, far = false): { trunk: BufferGeometry;
   const trunk = new Shape().tube(path, (t) => 0.1 + 0.05 * (1 - t) + 0.12 * Math.max(0, 1 - t * 9), () => hex('#ffffff'), far ? 5 : 10, 5).build();
   const crown = new Shape();
   const top = path[path.length - 1];
-  const count = far ? 13 : 20;
+  const count = far ? 13 : light ? 17 : 20;
   for (let i = 0; i < count; i++) {
     const age = i / count;
     frond(crown, {
       at: top.clone(), yaw: i * 2.4 + r(-0.2, 0.2), pitch: 1.25 - age * 1.45, length: r(2.5, 3.1), droop: 0.9 + age * 0.5,
-      pairs: far ? 9 : 27, leaflet: 0.72, width: far ? 0.16 : 0.055, hang: 0.55 + age * 0.5,
+      pairs: far ? 9 : light ? 15 : 27, leaflet: 0.72, width: far ? 0.16 : light ? 0.095 : 0.055, hang: 0.55 + age * 0.5,
       color: mix(hex('#3f6b22'), hex('#5b7a2a'), r()), tip: age > 0.85 ? hex('#a08a4a') : hex('#8aa243'), r,
     });
   }
-  for (let i = 0; i < (far ? 0 : 9); i++) {
+  for (let i = 0; i < (far ? 0 : light ? 5 : 9); i++) {
     const a = i * 2.2;
     crown.fruit(top.clone().add(V(Math.sin(a) * 0.24, -0.16 - r(0, 0.22), Math.cos(a) * 0.24)), V(0.11, 0.14, 0.11),
       () => mix(hex('#6f8a2e'), hex('#9a8a3a'), (i % 3) / 3), undefined, 8, 6);
@@ -66,13 +66,13 @@ export function coconutPalm(seed: number, far = false): { trunk: BufferGeometry;
 }
 
 /** Dừa nước: palm leaves standing straight out of the bank, without a trunk. */
-export function nipaPalm(seed: number, far = false): BufferGeometry {
+export function nipaPalm(seed: number, far = false, light = false): BufferGeometry {
   const r = random(seed);
   const shape = new Shape();
   for (let i = 0; i < (far ? 6 : 9); i++) {
     frond(shape, {
       at: V(r(-0.25, 0.25), -0.5, r(-0.25, 0.25)), yaw: i * 2.4 + r(-0.3, 0.3), pitch: r(1.1, 1.42), length: r(3, 4.3), droop: r(0.35, 0.8),
-      pairs: far ? 9 : 24, leaflet: 0.85, width: far ? 0.2 : 0.085, hang: 0.35,
+      pairs: far ? 9 : light ? 14 : 24, leaflet: 0.85, width: far ? 0.2 : light ? 0.14 : 0.085, hang: 0.35,
       color: mix(hex('#35601f'), hex('#4c7426'), r()), tip: hex('#85983c'), r,
     });
   }

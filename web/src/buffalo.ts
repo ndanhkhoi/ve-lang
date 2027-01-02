@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clock } from './clock';
 import { BUFFALO, groundHeight, type Point } from './layout';
 import { share } from './look';
-import { halvePictures, inMetres } from './materials';
+import { inMetres } from './materials';
 
 /** The neighbour's buffalo by the rice field: it chews, flicks its tail and looks up at whoever comes near. */
 export class Buffalo {
@@ -12,9 +12,8 @@ export class Buffalo {
   private there = false;
   private next = 4;
 
-  constructor(scene: Scene, models: GLTFLoader, light: boolean) {
+  constructor(scene: Scene, models: GLTFLoader) {
     models.load('models/buffalo.glb', ({ scene: model }) => {
-      if (light) halvePictures(model);
       model.traverse((node) => {
         if (!(node instanceof Mesh) || this.there) return;
         this.there = true;

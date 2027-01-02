@@ -8,7 +8,7 @@ import {
   ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
-import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
+import { bankMap, giveSway, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
 import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, fruitTree, grassTuft, nipaPalm } from './plants';
 import { Fields, onWall } from './fields';
 import type { DecorId } from './hamlet';
@@ -217,7 +217,7 @@ export class World {
     const lines = (lo: number, hi: number, end0: number, end1: number) => {
       const out: number[] = [];
       for (let v = end0; v < lo; v += Math.abs(v - lo) < 46 ? 0.72 : 1.6) out.push(v);
-      for (let v = lo; v < hi; v += this.light ? 0.44 : 0.3) out.push(v);
+      for (let v = lo; v < hi; v += this.light ? 0.56 : 0.3) out.push(v);
       for (let v = hi; v <= end1; v += Math.abs(v - hi) < 46 ? 0.72 : 1.6) out.push(v);
       return out;
     };
@@ -398,7 +398,6 @@ export class World {
     let loading = this.made.get(file);
     if (!loading) {
       loading = this.models.loadAsync(`models/${file}.glb`).then(({ scene }) => {
-        if (this.light) halvePictures(scene);
         scene.traverse((node) => {
           node.castShadow = node.receiveShadow = node instanceof Mesh;
           // Carved from a very warm picture; cooler here, to sit with the house.
@@ -434,7 +433,7 @@ export class World {
     const r = random(77);
 
     for (let kind = 0; kind < 3; kind++) {
-      const palm = coconutPalm(kind + 1);
+      const palm = coconutPalm(kind + 1, false, this.light);
       const spots = PALMS.filter((_, i) => i % 3 === kind).map((p) => ({ ...p, scale: 1, turn: p.x + p.z }));
       this.scatter(palm.trunk, bark, spots);
       this.scatter(palm.crown, palmLeaf, spots);
@@ -454,7 +453,7 @@ export class World {
     const grove = (tree: TreeId, high: number, spots: Spot[]) => void this.scatter(treePicture(tree, high), painted, spots);
     grove('nipa', 3.6, bank(130, -0.6, 1.4, [0.75, 1.2]));
     grove('bank', 2.1, bank(60, -0.4, 0.8, [0.7, 1.2]));
-    this.scatter(nipaPalm(4), lowLeaf, [
+    this.scatter(nipaPalm(4, false, this.light), lowLeaf, [
       { x: 10.3, z: 2, scale: 0.7 }, { x: 10.2, z: -4, scale: 0.75 }, { x: 10.1, z: -10, scale: 0.7 }, { x: -10.3, z: -4.2, scale: 0.7 }, { x: -10.2, z: -12, scale: 0.75 },
       { x: 2.5, z: -15.8, scale: 0.75 }, { x: -3.5, z: -15.9, scale: 0.7 }, { x: 10.4, z: 9.5, scale: 0.75 },
     ]);
@@ -504,7 +503,6 @@ export class World {
       }
     }
     this.models.load('models/luc-binh.glb', ({ scene }) => {
-      if (this.light) halvePictures(scene);
       this.floats.push(...this.instances(scene, floating));
     });
   }
@@ -657,7 +655,6 @@ export class World {
       if (plant) this.brush.push(...spots);
       this.models.load(`models/${file}.glb`, (gltf) => {
         prepare?.(gltf.scene);
-        if (this.light) halvePictures(gltf.scene);
         this.instances(gltf.scene, spots, plant);
       });
     };

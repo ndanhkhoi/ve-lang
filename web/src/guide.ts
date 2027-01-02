@@ -1,14 +1,11 @@
-import { BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Euler, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, type Scene, Vector3 } from 'three';
+import { DynamicDrawUsage, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, type Scene, Sprite, SpriteMaterial, type Texture, Vector3 } from 'three';
 import { clock } from './clock';
 import { canStand, floorHeight, WORLD, type Point, WATER_LEVEL } from './layout';
 
 const CELL = 0.5;
 const [COLUMNS, ROWS] = [Math.ceil((WORLD.x1 - WORLD.x0) / CELL) + 1, Math.ceil((WORLD.z1 - WORLD.z0) / CELL) + 1];
-/** Petals on their way to the goal, and petals circling over it. */
-const STREAM = 30;
-const CROWN = 10;
-/** How far ahead of the player the stream reaches, in metres. */
-const REACH = 6.4;
+const SPACING = 1.25;
+const COUNT = 5;
 
 /** Where a person can walk, measured once: the height of every half-metre square, or NaN. */
 let heights: Float32Array | null = null;
@@ -80,7 +77,7 @@ export function findWay(from: Point, to: Point): Point[] {
   if (way.length && back[goal] < 0 && goal !== start) return [];
   way[0] = from;
   way[way.length - 1] = to;
-  // Rounded corners: the petals should flow like a path, not step like a grid.
+  // Rounded corners: the arrows should flow like a path, not step like a grid.
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 1; i < way.length - 1; i++) {
       const p = { x: (way[i - 1].x + way[i].x * 2 + way[i + 1].x) / 4, z: (way[i - 1].z + way[i].z * 2 + way[i + 1].z) / 4 };
@@ -91,57 +88,34 @@ export function findWay(from: Point, to: Point): Point[] {
   return way;
 }
 
-/** One petal of bông điên điển: a little cupped leaf shape, pointing along z. */
-function petal(): BufferGeometry {
-  const rim = [[0, -0.5], [0.24, -0.2], [0.3, 0.12], [0.16, 0.42], [0, 0.5], [-0.16, 0.42], [-0.3, 0.12], [-0.24, -0.2]];
-  const points = [0, -0.07, 0, ...rim.flatMap(([x, z]) => [x, 0.9 * (x * x + z * z * 0.4), z])];
-  const shade = [1, 0.62, 0.05, ...rim.flatMap(([, z]) => (z < -0.3 ? [0.9, 0.38, 0.02] : [1, 0.78, 0.07]))];
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
-  geometry.setAttribute('color', new Float32BufferAttribute(shade, 3));
-  geometry.setIndex(rim.flatMap((_, i) => [0, 1 + i, 1 + ((i + 1) % rim.length)]));
-  return geometry;
-}
-
-/** Yellow petals that drift low over the ground towards what has to be done next, and circle over it. */
+/** Arrowheads folded from young coconut leaf, after the designer's picture: a few on the ground that lead on, and one that hangs over the goal. */
 export class Guide {
-  private petals: InstancedMesh<BufferGeometry, MeshBasicMaterial>;
+  private arrows: InstancedMesh<PlaneGeometry, MeshBasicMaterial>;
+  private pointer: Sprite;
   private way: Point[] = [];
   private stale = 0;
-  private bright = new Color();
-  /** How bright the petals are; they calm down after dark. */
-  set dim(amount: number) { this.petals.material.color.copy(this.bright.setScalar(amount)); }
+  /** How bright the arrows are; they calm down after dark. */
+  set dim(amount: number) { for (const { color } of [this.arrows.material, this.pointer.material]) color.setScalar(amount); }
 
-  constructor(scene: Scene) {
-    this.petals = new InstancedMesh(petal(), new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false, toneMapped: false }), STREAM + CROWN);
-    this.petals.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.petals.frustumCulled = false;
-    scene.add(this.petals);
+  constructor(scene: Scene, picture: Texture) {
+    const look = { map: picture, transparent: true, depthWrite: false, fog: false, toneMapped: false };
+    this.arrows = new InstancedMesh(new PlaneGeometry(0.68, 0.68).rotateX(-Math.PI / 2).rotateY(Math.PI), new MeshBasicMaterial(look), COUNT);
+    this.arrows.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.arrows.frustumCulled = false;
+    this.pointer = new Sprite(new SpriteMaterial({ ...look, rotation: Math.PI }));
+    this.pointer.scale.setScalar(0.4);
+    scene.add(this.arrows, this.pointer);
   }
 
-  /** `to` is null when there is nothing to point at, or the player turned the guide off. */
+  /** `to` is null when there is nothing to point at, or the player turned the arrows off. */
   update(delta: number, from: Point, to: (Point & { high: number }) | null): void {
-    this.petals.visible = to !== null;
+    this.arrows.visible = this.pointer.visible = to !== null;
     if (!to) { this.stale = 0; return; }
     const time = clock.value;
-    let n = 0;
-    const put = (x: number, y: number, z: number, heading: number, tumble: number, size: number) => {
-      if (size > 0.01) this.petals.setMatrixAt(n++, MATRIX.compose(PLACE.set(x, y, z), TURN.setFromEuler(EULER.set(Math.sin(tumble) * 0.7, heading, Math.cos(tumble * 0.8) * 0.8, 'YXZ')), SIZE.setScalar(size)));
-    };
-    const top = floorHeight(to) + to.high;
-    for (let i = 0; i < CROWN; i++) {
-      const turn = (i / CROWN) * Math.PI * 2 + time * 1.15;
-      put(to.x + Math.cos(turn) * 0.32, top + 0.06 * Math.sin(time * 2.2 + i * 1.9), to.z + Math.sin(turn) * 0.32, -turn, time * 1.6 + i, 0.17);
-    }
-    if (Math.hypot(to.x - from.x, to.z - from.z) > 1.9) {
-      if ((this.stale -= delta) < 0) { this.stale = 0.45; this.way = findWay(from, to); }
-      this.stream(from, put, time);
-    }
-    this.petals.count = n;
-    this.petals.instanceMatrix.needsUpdate = true;
-  }
-
-  private stream(from: Point, put: (x: number, y: number, z: number, heading: number, tumble: number, size: number) => void, time: number): void {
+    this.pointer.position.set(to.x, floorHeight(to) + to.high + 0.06 * Math.sin(time * 2.4), to.z);
+    this.arrows.visible = Math.hypot(to.x - from.x, to.z - from.z) > 1.9;
+    if (!this.arrows.visible) return;
+    if ((this.stale -= delta) < 0) { this.stale = 0.45; this.way = findWay(from, to); }
     const { way } = this;
     // Distances are measured from the player's feet, wherever the last search began.
     let first = 1;
@@ -149,26 +123,27 @@ export class Guide {
     const line = [from, ...way.slice(first)];
     const gone = [0];
     for (let i = 1; i < line.length; i++) gone.push(gone[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z));
-    const reach = Math.min(REACH, gone[gone.length - 1]);
-    for (let i = 0; i < STREAM; i++) {
-      // Every petal has its own lane, pace and height, so they travel as a loose flock.
-      const own = (i * 0.618) % 1;
-      const d = 0.7 + ((i / STREAM) * (REACH - 0.7) + time * (1.15 + 0.25 * own)) % (REACH - 0.7);
-      if (d > reach) continue;
+    const end = gone[gone.length - 1];
+    let n = 0;
+    for (let i = 0; i < COUNT; i++) {
+      const d = 0.9 + i * SPACING + ((time * 0.7) % SPACING);
+      if (d > end - 0.3) break;
       let k = 1;
       while (k < line.length - 1 && gone[k] < d) k++;
       const t = (d - gone[k - 1]) / (gone[k] - gone[k - 1] || 1);
       const [a, b] = [line[k - 1], line[k]];
-      const heading = Math.atan2(b.x - a.x, b.z - a.z);
-      const aside = (own - 0.5) * 0.66 + 0.07 * Math.sin(time * 1.7 + i * 2.1);
-      const p = { x: a.x + (b.x - a.x) * t + Math.cos(heading) * aside, z: a.z + (b.z - a.z) * t - Math.sin(heading) * aside };
-      const ends = Math.min(1, (d - 0.7) * 1.8, (reach - d) * 1.4);
-      put(p.x, Math.max(floorHeight(p), -0.4) + 0.1 + 0.09 * (1 + Math.sin(time * 2.3 + i * 1.3)), p.z, heading, time * 2 + i * 1.7, (0.2 + 0.08 * ((i * 0.37) % 1)) * ends);
+      PLACE.set(a.x + (b.x - a.x) * t, 0, a.z + (b.z - a.z) * t);
+      PLACE.y = Math.max(floorHeight(PLACE), -0.4) + 0.08;
+      // They grow in by the player's feet and shrink away at the far end, and never blink.
+      const size = Math.max(0.001, Math.min(1, (d - 0.9) * 2.2, (0.9 + COUNT * SPACING - d) * 1.1, (end - 0.3 - d) * 2.5));
+      this.arrows.setMatrixAt(n++, MATRIX.compose(PLACE, TURN.setFromAxisAngle(UP, Math.atan2(b.x - a.x, b.z - a.z)), SIZE.setScalar(size)));
     }
+    this.arrows.count = n;
+    this.arrows.instanceMatrix.needsUpdate = true;
   }
 }
+const UP = new Vector3(0, 1, 0);
 const MATRIX = new Matrix4();
 const PLACE = new Vector3();
 const TURN = new Quaternion();
-const EULER = new Euler();
 const SIZE = new Vector3();

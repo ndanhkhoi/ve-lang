@@ -14,13 +14,14 @@ import { blocked, enterFullscreen, feelNative, followScreen, guardViewport, scal
 import { type Person, type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isWet, itemName, QUESTS, stillThere } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
+import { Far, GRASS_ENDS } from './far';
 import { Guide } from './guide';
 import { Input } from './input';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './install';
 import { ANGLING, balancing, centred, CONTACTS, floorHeight, FORAGE_PLACES, hidden, LOG_BRIDGE, logHeight, onLane, PLOTS, type Point, SELLERS, shore, smoothstep, type SpotId, SPOTS, STALLS, START, TRAPS, underRoof, wading, walk, water, WATER_LEVEL, whyNot } from './layout';
 import { nature, setLook } from './look';
 import { clock } from './clock';
-import { halvePictures, thinNear } from './materials';
+import { thinNear } from './materials';
 import { appetite, bite, springOn, TIDE_NAME, tideAt, tideName } from './river';
 import { ring, touch, walkThrough } from './touch';
 import { DECOR, type Friend, marketOpen, PAGES, REPAIR_ENERGY, REPAIRS } from './hamlet';
@@ -37,6 +38,14 @@ import { World } from './world';
 const SAVE_KEY = 've-lang/save';
 const MUTE_KEY = 've-lang/muted';
 const GUIDE_KEY = 've-lang/guide';
+/** How far this device had to be relieved last time (see `ease`). */
+const STEP_KEY = 've-lang/step';
+/** '1' once the player asked for light graphics. */
+const PLAIN_KEY = 've-lang/plain';
+/** What is given up first when a device can't keep up: sharpness, then small things further off, then shadows and mirror. */
+const STEPS = [
+  { ratio: 1.3, limit: 0.02, extras: true }, { ratio: 1.1, limit: 0.026, extras: true }, { ratio: 1, limit: 0.034, extras: true }, { ratio: 0.85, limit: 0.045, extras: false },
+] as const;
 const MUSIC_KEY = 've-lang/music';
 /** How far the picture was turned down after the device ran out of graphics memory: 0, 1 or 2. */
 const EASE_KEY = 've-lang/ease';
@@ -91,6 +100,7 @@ class Game {
   private angler: Angler;
   private contacts: Contacts;
   private guide: Guide;
+  private far: Far | null = null;
   private guiding = store.get(GUIDE_KEY) !== '0';
   /** Seconds spent pushing against something, and until the next remark about it. */
   private stuck = 0;
@@ -102,7 +112,12 @@ class Game {
   private waded = false;
   private inWater = false;
   private picking = 0;
-  private slow = 0;
+  /** The time of a frame, averaged, in seconds; how long it has been measured; and the step it led to. */
+  private pace = 1 / 60;
+  private measured = 0;
+  private step = 0;
+  /** A device that holds itself to 30 pictures a second gains nothing from giving things up. */
+  private capped = false;
   private frames = 0;
   private last = 0;
   private hud: Hud;
@@ -110,7 +125,7 @@ class Game {
   private input: Input;
   private sound = new Sound(store.get(MUTE_KEY) === '1', store.get(MUSIC_KEY) !== '0');
 
-  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, private light: boolean, models: GLTFLoader, private world: World,
+  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, arrow: Texture, private light: boolean, models: GLTFLoader, private world: World,
     private players: Record<Gender, Actor>, private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba' | 'co-sau', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0]) => Hud) {
     this.sky = new Sky(scene, sun, fill, picture, (delay) => this.sound.thunder(delay));
     this.animals = new Animals(scene, models, light, { duck: (pan, volume) => this.sound.duck(pan, volume), cluck: (pan) => this.sound.cluck(pan), bark: () => this.playing && this.sound.bark(), moo: (pan) => this.playing && this.sound.moo(pan) });
@@ -121,8 +136,13 @@ class Game {
       bite: () => { this.sound.bite(); navigator.vibrate?.(60); },
       done: (result) => this.landed(result),
     });
-    this.mirror = new Mirror(world.unmirrored, light ? 384 : 1024, light ? 3 : 1);
-    this.guide = new Guide(scene);
+    this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1);
+    this.guide = new Guide(scene, arrow);
+    if (light) this.far = new Far(scene);
+    const plain = store.get(PLAIN_KEY) === '1';
+    // One step better than last time: whatever slowed the device down then may be over.
+    this.step = light ? plain ? STEPS.length - 1 : Math.max(0, Math.min(STEPS.length, Number(store.get(STEP_KEY) ?? 0)) - 1) : 0;
+    if (this.step) this.settle();
     this.hud = hud({
       act: () => this.act(),
       choose: (id) => this.choose(id),
@@ -269,7 +289,13 @@ class Game {
         this.sound.setMuted(!this.sound.muted);
         store.set(MUTE_KEY, this.sound.muted ? '1' : '0');
       } },
-      { name: 'Bông dẫn đường', note: 'Cánh điên điển bay tới chỗ cần làm', on: () => this.guiding, flip: () => {
+      { name: 'Đồ hoạ nhẹ', note: 'Cho máy yếu: chạy mượt, đỡ nóng máy', on: () => store.get(PLAIN_KEY) === '1', flip: () => {
+        const plain = store.get(PLAIN_KEY) !== '1';
+        store.set(PLAIN_KEY, plain ? '1' : '0');
+        this.step = plain ? STEPS.length - 1 : 0;
+        this.settle();
+      } },
+      { name: 'Mũi tên chỉ đường', note: 'Dẫn tới chỗ cần làm', on: () => this.guiding, flip: () => {
         this.guiding = !this.guiding;
         store.set(GUIDE_KEY, this.guiding ? '1' : '0');
       } },
@@ -775,14 +801,31 @@ class Game {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Draws fewer pixels when the device can't keep up, and gives up shadows last. */
+  /** Gives something up when the device can't keep a steady pace, and remembers it for the next time. */
   private ease(delta: number): void {
-    this.slow = this.slow * 0.97 + (delta > 1 / 38 ? 0.03 : 0);
-    const ratio = this.renderer.getPixelRatio();
-    if (this.slow < 0.7) return;
-    this.slow = 0;
-    if (ratio <= 0.75) return void (this.sun.castShadow = false);
-    this.renderer.setPixelRatio(Math.max(0.75, ratio * 0.82));
+    // A pause behind another window says nothing about the device.
+    if (delta > 0.25 || store.get(PLAIN_KEY) === '1' || this.capped) return;
+    this.pace += (delta - this.pace) * 0.03;
+    this.measured += delta;
+    if (this.measured < 2.5 || this.pace < 1 / 50) return;
+    this.measured = 0;
+    if (this.step < STEPS.length - 1) {
+      this.step++;
+      store.set(STEP_KEY, String(this.step));
+    } else if (Math.abs(this.pace - 1 / 30) < 0.0012) {
+      // Nothing helped and it is exactly half the usual pace: the phone is saving power, not struggling.
+      this.capped = true;
+      this.step = 1;
+      store.set(STEP_KEY, '0');
+    } else return;
+    this.settle();
+  }
+  private settle(): void {
+    const { ratio, limit, extras } = STEPS[this.step];
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, ratio * (this.light ? 1 : 1.5)));
+    if (this.far) this.far.limit = limit;
+    this.sun.castShadow = extras;
+    Mirror.uniforms.mirrorOn.value = extras ? 1 : 0;
     this.resize();
   }
 
@@ -848,9 +891,10 @@ class Game {
     this.sound.update(delta);
     if (this.playing) this.swing(delta);
     this.aim(1 - Math.exp(-9 * delta));
-    this.mirror?.render(this.renderer, this.scene, this.camera, shore(this.at) < -11);
-    // On a phone the shadows are redrawn every third frame: nobody can tell, and it halves the work.
-    if (!this.renderer.shadowMap.autoUpdate) this.renderer.shadowMap.needsUpdate = this.frames++ % 3 === 0;
+    this.far?.update(this.camera);
+    if (this.step < STEPS.length - 1) this.mirror?.render(this.renderer, this.scene, this.camera, shore(this.at) < -11);
+    // On a phone the shadows are redrawn every fourth frame, never in the same one as the mirror, so no frame takes much longer than the others.
+    if (!this.renderer.shadowMap.autoUpdate) this.renderer.shadowMap.needsUpdate = this.frames++ % 4 === 2;
     this.renderer.render(this.scene, this.camera);
   }
 }
@@ -871,7 +915,7 @@ async function boot(): Promise<void> {
     box.textContent = message;
   };
   const ease = Math.min(2, Number(store.get(EASE_KEY)) || 0);
-  const light = matchMedia('(pointer: coarse)').matches || ease > 0;
+  const light = matchMedia('(pointer: coarse)').matches || ease > 0 || store.get(PLAIN_KEY) === '1';
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#view')!, antialias: ease === 0, powerPreference: 'high-performance' });
@@ -879,7 +923,8 @@ async function boot(): Promise<void> {
     return fail('Máy này không mở được đồ họa 3D. Bạn thử trình duyệt khác, hoặc bật tăng tốc phần cứng giúp nghen.');
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio, light ? [1.3, 1, 0.75][ease] : 2));
-  setLook(renderer);
+  setLook(renderer, light);
+  if (light) nature.reach.value = GRASS_ENDS;
   renderer.toneMappingExposure = 0.94;
   renderer.shadowMap.enabled = ease < 2;
   renderer.shadowMap.type = PCFShadowMap;
@@ -889,7 +934,8 @@ async function boot(): Promise<void> {
   const note = document.querySelector<HTMLElement>('#progress span')!;
   bar.style.transform = 'scaleX(0)';
   const megabytes = (bytes: number) => (bytes / 1048576).toFixed(1).replace('.', ',');
-  await fetchArt((path) => !path.startsWith('sound/') && path !== 'ui/banner.webp' && path !== 'ui/nen-doc.webp' && path !== (light ? 'sky/sky.webp' : 'sky/sky-small.webp'), (got, total) => {
+  const heavy = (path: string) => (path.startsWith('models/') || path.startsWith('characters/')) && path !== 'characters/moves.glb';
+  await fetchArt((path) => !path.startsWith('sound/') && !(light ? heavy(path) : /-nhe\//.test(path)) && path !== 'ui/banner.webp' && path !== 'ui/nen-doc.webp' && path !== (light ? 'sky/sky.webp' : 'sky/sky-small.webp'), (got, total) => {
     bar.style.transform = `scaleX(${got / total})`;
     note.textContent = `Đang tải ${megabytes(got)}/${megabytes(total)} MB`;
   });
@@ -900,11 +946,16 @@ async function boot(): Promise<void> {
     manager.onProgress = (_url, loaded, total) => { bar.style.transform = `scaleX(${loaded / total})`; };
     manager.onError = (url) => stop(new Error(`could not load ${url}`));
   });
+  // Phones load copies with fewer triangles and smaller pictures (tools/prepare-light.mjs).
+  if (light) manager.setURLModifier((url) => url.replace(/^(models|characters)\/(?!moves)/, '$1-nhe/'));
   const models = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
 
   const scene = new Scene();
   scene.fog = new FogExp2('#c9d6d6', 0.014);
   const sky = new TextureLoader(manager).load(light ? 'sky/sky-small.webp' : 'sky/sky.webp');
+  const arrow = new TextureLoader(manager).load('ui/mui-ten.webp');
+  arrow.colorSpace = SRGBColorSpace;
+  arrow.anisotropy = 4;
   sky.wrapS = RepeatWrapping;
   sky.colorSpace = SRGBColorSpace;
   sky.generateMipmaps = false;
@@ -934,8 +985,6 @@ async function boot(): Promise<void> {
     const world = new World(scene, manager, models, light);
     const [hat, moves, ...cast] = await Promise.all(['models/hat', ...['moves', 'player-nu', 'player-nam', 'ma', 'ba', 'ti', 'bac-ba', 'co-sau'].map((name) => `characters/${name}`)].map((file) => models.loadAsync(`${file}.glb`)));
     await Promise.all([ready, forgeTools(models)]);
-    // The leads keep twice the detail of everybody else on a phone: they are the ones always in view.
-    if (light) cast.forEach((person, i) => { halvePictures(person.scene); if (i > 1) halvePictures(person.scene); });
     const clips = new Map<string, AnimationClip>(moves.animations.map((clip) => [clip.name, clip]));
     const [nu, nam, ma, ba, ti, bacBa, coSau] = cast.map((model, i) => new Actor(model.scene, clips, IDLES[i]));
     nu.learnGrip();
@@ -955,7 +1004,7 @@ async function boot(): Promise<void> {
       lead.carry(worn, 'Head');
     }
     coSau.carry(ticketTray(manager), 'Spine1');
-    const playing = (game = new Game(renderer, scene, sun, fill, sky, light, models, world, { nu, nam }, { player: nu, ma, ba, ti, 'bac-ba': bacBa, 'co-sau': coSau }, (on) => (hud = new Hud(on))));
+    const playing = (game = new Game(renderer, scene, sun, fill, sky, arrow, light, models, world, { nu, nam }, { player: nu, ma, ba, ti, 'bac-ba': bacBa, 'co-sau': coSau }, (on) => (hud = new Hud(on))));
     if (import.meta.env.DEV) Object.assign(window, { game: playing });
     renderer.setAnimationLoop((now) => playing.frame(now));
     renderer.domElement.addEventListener('webglcontextlost', () => {
@@ -970,7 +1019,6 @@ async function boot(): Promise<void> {
     // Sounds follow once the village is up; until one arrives it is only silent.
     void fetchArt((path) => path.startsWith('sound/'));
     for (const seller of SELLERS) if (carries(`characters/${seller.file}.glb`)) void models.loadAsync(`characters/${seller.file}.glb`).then(({ scene: body }) => {
-      if (light) { halvePictures(body); halvePictures(body); }
       playing.addSeller(new Actor(body, clips, 'neutral_idle'), seller);
     });
     await playing.start();

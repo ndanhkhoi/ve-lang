@@ -14,6 +14,8 @@ export const nature = {
   wet: { value: 0 },
   /** Where the camera looks (the player's chest) and how wide the view to it is kept open; 0 wide leaves everything standing. */
   sight: { value: new Vector4() },
+  /** How far the short grass is drawn; it shrinks away towards that distance. */
+  reach: { value: 1000 },
   /** Colour the haze takes on towards the sun. */
   glow: { value: new Color(1.16, 1.06, 0.86) },
 };
@@ -21,7 +23,7 @@ export const nature = {
 export const share = (shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms'>) => void Object.assign(shader.uniforms, nature);
 
 const COMMON = /* glsl */ `
-uniform float worldTime, wind, clouds, wet;
+uniform float worldTime, wind, clouds, wet, reach;
 uniform vec3 sunWay, glow;
 uniform vec4 sight;
 /** Gusts cross the land as moving fronts, so a field bends in waves. */
@@ -36,7 +38,7 @@ float gustAt(vec2 p) {
  * Bright, fresh colours with open shadows, haze that glows towards the sun and lies low over the water, and cloud shadows.
  * All of it sits in code every surface runs anyway. Must run before the first material is built.
  */
-export function setLook(renderer: WebGLRenderer): void {
+export function setLook(renderer: WebGLRenderer, light: boolean): void {
   renderer.toneMapping = CustomToneMapping;
   Material.prototype.onBeforeCompile = share;
   const edit = (chunk: keyof typeof ShaderChunk, from: string, to: string) => {
@@ -90,6 +92,15 @@ export function setLook(renderer: WebGLRenderer): void {
     float towards = pow( saturate( dot( normalize( vFogPlace - cameraPosition ), sunWay ) ), 3.0 );
     float low = saturate( 1.0 - vFogPlace.y / 4.0 ) * smoothstep( 14.0, 42.0, vFogDepth ) * 0.1;
     gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), glow, towards ), saturate( fogFactor + low ) );`);
+  if (light) {
+    // A phone's chip skips hidden surfaces only where a shader never throws pixels away, so only leaves and trunks may thin out.
+    (ShaderChunk as Record<string, string>).clipping_planes_fragment = ShaderChunk.clipping_planes_fragment.replace('! defined( PERSON )', '! defined( PERSON ) && ( defined( USE_ALPHATEST ) || defined( TRUNK ) )');
+    // Gloss is worked out only for what is glossy: water, glaze, wet ground.
+    edit('lights_physical_pars_fragment', 'vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );',
+      'vec3 specularBRDF = vec3( 0.0 );\n\tif ( material.roughness < 0.6 ) specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );');
+    edit('lights_fragment_maps', 'vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
+      'vec3 iblRadiance = irradiance * RECIPROCAL_PI * 0.6;\n\t\tif ( material.roughness < 0.6 ) iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );');
+  }
   // Under a roof the open sky gives less and less light towards the back wall.
   const glsl = (v: number) => v.toFixed(3);
   const roofs = [
