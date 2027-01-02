@@ -2,6 +2,8 @@ import { type AnimationClip, LoadingManager } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { carries, fetchArt } from './core/art';
+import { canWait } from './core/first-load';
+import { openLater } from './core/later';
 import { feelNative, guardViewport, scaleInterface } from './core/device';
 import { captureInstallPrompt, mustInstall, showInstallGate } from './core/install';
 import { OPUS } from './core/sound';
@@ -42,8 +44,6 @@ const used = (light: boolean) => (path: string): boolean => {
 };
 /** What has a light copy for phones. */
 const HEAVY = /^(models|characters|textures|plants)\//;
-/** What can follow once the garden is up: sounds, paintings of later days, and everybody who does not live in it. */
-const later = (path: string): boolean => /^(sound|portraits)/.test(path) || (path.startsWith('story/') && !path.startsWith('story/ve-que')) || (/^characters/.test(path) && ![...CAST, 'moves'].some((name) => path.endsWith(`/${name}.glb`)));
 
 /** The device has run out of graphics memory: come back by itself with a lighter picture. The farm was saved after the last change. */
 function recover(game: Game, ease: number): void {
@@ -56,7 +56,10 @@ function recover(game: Game, ease: number): void {
 
 /** Brings in everybody who lives outside the garden, then the sounds and the paintings of later days, while the player is already at the title. */
 async function callHamlet(playing: Game, models: GLTFLoader, clips: Map<string, AnimationClip>, light: boolean): Promise<void> {
+  // The opening paintings and the pictures on the buttons are needed first.
+  await fetchArt((path) => /^(story|items|portraits)\//.test(path));
   await fetchArt((path) => used(light)(path) && !/^sound/.test(path));
+  openLater();
   void fetchArt(used(light));
   for (const seller of SELLERS) {
     if (carries(`characters/${seller.file}.glb`)) void models.loadAsync(`characters/${seller.file}.glb`).then(({ scene }) => {
@@ -89,7 +92,7 @@ async function boot(): Promise<void> {
   }
 
   progress.show(0);
-  await fetchArt((path) => used(light)(path) && !later(path), (got, total) => progress.show(got / total, `Đang tải ${megabytes(got)}/${megabytes(total)} MB`));
+  await fetchArt((path) => used(light)(path) && !canWait(path, CAST), (got, total) => progress.show(got / total, `Đang tải ${megabytes(got)}/${megabytes(total)} MB`));
   progress.show(0, 'Đang dựng vườn');
   const manager = new LoadingManager();
   const ready = new Promise<void>((done, stop) => {

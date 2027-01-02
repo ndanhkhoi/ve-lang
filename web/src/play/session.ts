@@ -22,6 +22,8 @@ export class Session {
   at: Point = { ...START };
   facing = Math.PI;
   held: Held = 'hoe';
+  /** What was chosen is put away: the hands are empty until there is work for it again. */
+  stowed = false;
   /** The seed held last; sowing goes on with it. */
   seed: CropId | null = null;
   /** The title is gone and the clock runs. */
@@ -53,16 +55,32 @@ export class Session {
   }
 
   /** Takes something up; a tool is then seen in the hand. */
+  /** Takes something up; choosing what is already in the hand puts it away. */
   choose(id: Held): void {
-    this.hold(id);
     this.sound.tap();
+    if (id === this.held && !this.stowed) return this.stow(true);
+    this.hold(id);
     this.hud.refresh(this.state, id);
+  }
+
+  stow(away: boolean): void {
+    if (away === this.stowed) return;
+    this.stowed = away;
+    this.carry();
+    this.hud.refresh(this.state, this.held);
   }
 
   hold(id: Held): void {
     this.held = id;
     if (isCrop(id)) this.seed = id;
-    this.people.player.take(isTool(id) && !this.state.afloat ? id : null);
+    this.stowed = false;
+    this.carry();
+  }
+
+  /** Puts what is held into the player's hand, or takes it out of sight. */
+  carry(): void {
+    this.hud.stowed = this.stowed;
+    this.people.player.take(isTool(this.held) && !this.stowed && !this.state.afloat ? this.held : null);
   }
 
   face(p: Point): void { this.facing = Math.atan2(p.x - this.at.x, p.z - this.at.z); }

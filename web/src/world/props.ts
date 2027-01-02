@@ -1,3 +1,5 @@
+import { later } from '../core/later';
+import { LATE_MODELS } from '../core/first-load';
 import { Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion } from 'three';
 import { weathered } from '../gfx/materials';
 import { random, Shape } from '../gfx/shapes';
@@ -39,11 +41,12 @@ export function furnish(b: Builder): Group[] {
 
   const put = (file: string, spots: Spot[], prepare?: (o: Object3D) => void, plant = false) => {
     if (plant) b.brush.push(...spots);
-    b.models.load(`models/${file}.glb`, (gltf) => {
+    const load = () => b.models.load(`models/${file}.glb`, (gltf) => {
       prepare?.(gltf.scene);
       if (!plant) gltf.scene.traverse((node) => { if (node instanceof Mesh) weathered(node.material as MeshStandardMaterial, b.textures.load('yard_color', true)); });
       b.instances(gltf.scene, spots, plant);
     });
+    if (LATE_MODELS.includes(file)) void later.then(load); else load();
   };
   const shade = random(13);
   const edge = (count: number): Spot[] => {

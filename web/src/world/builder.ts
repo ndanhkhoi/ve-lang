@@ -1,5 +1,7 @@
 import { BufferGeometry, Group, InstancedMesh, type LoadingManager, type Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LATE_MODELS } from '../core/first-load';
+import { later } from '../core/later';
 import { giveSway, inMetres, Textures, weathered } from '../gfx/materials';
 import { random } from '../gfx/shapes';
 import { Craft } from './craft';
@@ -76,7 +78,7 @@ export class Builder {
   model(file: string, into: Object3D, y = 0): Promise<unknown> {
     let loading = this.made.get(file);
     if (!loading) {
-      loading = this.models.loadAsync(`models/${file}.glb`).then(({ scene }) => {
+      loading = (LATE_MODELS.includes(file) ? later : Promise.resolve()).then(() => this.models.loadAsync(`models/${file}.glb`)).then(({ scene }) => {
         scene.traverse((node) => {
           node.castShadow = node.receiveShadow = node instanceof Mesh;
           if (node instanceof Mesh) weathered(node.material as MeshStandardMaterial, this.textures.load('yard_color', true));

@@ -155,6 +155,9 @@ export class Hud {
     return [...TOOL_IDS, ...CROP_IDS, ...SUPPLY_IDS].filter((id) => owned(id) || id === held);
   }
 
+  /** The hands are empty, whatever is chosen. */
+  stowed = false;
+
   private drawBar(state: FarmState, held: Held): void {
     const items = this.barItems(state, held);
     const bar = $('#bar');
@@ -174,8 +177,9 @@ export class Hud {
       const id = slot.dataset.key as Held;
       const count = isTool(id) ? null : isCrop(id) ? state.seeds[id] : state.goods[id];
       if (count !== null) slot.querySelector('b')!.textContent = String(count);
-      const taken = id === held && slot.getAttribute('aria-checked') === 'false';
-      slot.setAttribute('aria-checked', String(id === held));
+      const chosen = id === held && !this.stowed;
+      const taken = chosen && slot.getAttribute('aria-checked') === 'false';
+      slot.setAttribute('aria-checked', String(chosen));
       // What has just been taken up hops once in its slot.
       if (taken) slot.querySelector('img')!.animate(HOP, { duration: 380, easing: 'ease-out' });
       slot.setAttribute('aria-label', `${isCrop(id) ? 'Giống ' : ''}${itemName(id)}${count === null ? '' : `: ${count}`}`);
@@ -184,8 +188,9 @@ export class Hud {
       slot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       glow.style.transform = `translateX(${slot.offsetLeft}px)`;
     }
+    glow.style.opacity = this.stowed ? '0' : '';
     this.fade('#bar');
-    $('#held').textContent = `${isCrop(held) ? 'Giống ' : ''}${isCrop(held) ? itemName(held).toLowerCase() : itemName(held)}`;
+    $('#held').textContent = this.stowed ? 'Tay không' : `${isCrop(held) ? 'Giống ' : ''}${isCrop(held) ? itemName(held).toLowerCase() : itemName(held)}`;
     this.label();
   }
 

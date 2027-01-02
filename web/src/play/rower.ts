@@ -38,7 +38,7 @@ export class Rower {
     this.aboard = s.state.afloat = false;
     s.people.player.seat = null;
     s.people.player.work(null);
-    s.hold(s.held);
+    s.carry();
     s.face(to);
     s.at = { ...to };
     s.sound.step('grass');

@@ -127,7 +127,7 @@ export class Game {
     people.player.take(null);
     people.player.root.removeFromParent();
     people.player = this.cast.leads[gender];
-    this.s.hold(this.s.held);
+    this.s.carry();
     this.stage.scene.add(people.player.root);
     for (const id of ['ma', 'ba', 'ti', 'bac-ba', 'co-sau'] as const) people[id].watching = people.player.root;
     people['co-sau'].restless = false;
@@ -256,6 +256,26 @@ export class Game {
   }
 
   /** Holding the big button, or E, goes on with the next job on the same plot: hoe, sow, water. */
+  /** Leaving the garden the player puts the tool away, and takes it out again on coming back. Whatever is chosen on the way stays in the hand. */
+  private tidy(delta: number): void {
+    const { s } = this;
+    const near = PLOTS.some((p, i) => !s.state.shut(i) && Math.hypot(p.x - s.at.x, p.z - s.at.z) < (this.gardening ? 4.5 : 2.2));
+    if (near) {
+      this.away = 0;
+      if (!this.gardening && this.tidied) s.stow(false);
+      this.gardening = true;
+      this.tidied = false;
+    } else if (this.gardening && (this.away += delta) > 1.2) {
+      this.gardening = false;
+      this.tidied = !s.stowed && s.held !== 'can_cau';
+      if (this.tidied) s.stow(true);
+    }
+  }
+  /** Whether the player is among the plots, how long they have been gone, and whether the tool went away by itself. */
+  private gardening = true;
+  private away = 0;
+  private tidied = false;
+
   private keepOn(delta: number): void {
     const { s, target } = this;
     this.pressed = s.hud.pressed || s.input.working ? this.pressed + delta : 0;
@@ -270,6 +290,7 @@ export class Game {
     if (s.state.shut(index)) return this.openLand(index);
     const take = s.state.toTake(index, s.held, s.seed);
     if (take) return s.choose(take);
+    s.stow(false);
     const reason = s.state.blockedReason(index, s.held);
     if (reason) {
       s.sound.no();
@@ -334,6 +355,7 @@ export class Game {
     const { s, fieldWork, gathering: { angler } } = this;
     const { player } = s.people;
     this.keepOn(delta);
+    this.tidy(delta);
     if (fieldWork.busy) fieldWork.update(delta, player, s.facing);
     else if (s.picking > 0) {
       s.picking = Math.max(0, s.picking - delta / 1.05);

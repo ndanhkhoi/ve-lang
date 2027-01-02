@@ -328,7 +328,7 @@ export const story = (state: FarmState, who: Friend): string[] => {
 /** How to play, in the menu: for fingers, and for a keyboard with a mouse. */
 export const HELP: { image: string; name: string; touch: string; keys: string }[] = [
   { image: 'd-non-bo', name: 'Đi đứng, ngó quanh', touch: 'Kéo ngón trái để đi, kéo bên phải để xoay. Chụm hai ngón để gần, xa.', keys: 'W A S D để đi, giữ Shift để chạy. Kéo chuột để xoay, lăn chuột để gần, xa.' },
-  { image: 'hoe', name: 'Làm vườn', touch: 'Chọn đồ ở hàng dưới, lại gần liếp, bấm nút lớn: cuốc, gieo, tưới, chờ chín rồi cắt.', keys: 'Chọn đồ bằng phím số, lại gần liếp, bấm E: cuốc, gieo, tưới, chờ chín rồi cắt.' },
+  { image: 'hoe', name: 'Làm vườn', touch: 'Chọn đồ ở hàng dưới, lại gần liếp, bấm nút lớn: cuốc, gieo, tưới, chờ chín rồi cắt. Bấm lại món đang cầm là cất.', keys: 'Chọn đồ bằng phím số, lại gần liếp, bấm E: cuốc, gieo, tưới, chờ chín rồi cắt. Bấm lại số đó là cất.' },
   { image: 'tien', name: 'Mua bán', touch: 'Bán cho ghe bác Ba ở bến. Chợ cuối lộ họp từ 6 tới 11 giờ sáng, có món được giá hơn.', keys: 'Bán cho ghe bác Ba ở bến. Chợ cuối lộ họp từ 6 tới 11 giờ sáng, có món được giá hơn.' },
   { image: 'suc', name: 'Giữ sức', touch: 'Hết sức thì ăn bánh trong giỏ, chiều ăn cơm với ba má, tối vô nhà ngủ.', keys: 'Hết sức thì ăn bánh trong giỏ (phím B), chiều ăn cơm với ba má, tối vô nhà ngủ.' },
 ];
