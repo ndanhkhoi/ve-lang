@@ -59,7 +59,9 @@ kbd { font: inherit; }
 .bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(#c9e46a, #6ea82c); transform-origin: left; transition: transform .25s; }
 .bar i.low { background: linear-gradient(#ff9c6a, #cf4421); }
 
-@keyframes settle { to { opacity: .62; } }
+/* The sign steps back a little once it has been read; the time under a talk or a board does not count. */
+@keyframes settle { to { opacity: .85; } }
+#hud.covered #hint { animation: none; }
 #hint { animation: settle 1.2s 9s forwards; position: absolute; top: 8px; left: 272px; right: 148px; margin: 0 auto; width: fit-content; text-wrap: balance; max-width: 430px; min-height: 44px; padding: 13px 30px 7px; display: grid; place-items: center; text-align: center; line-height: 1.25; font-weight: 700; text-shadow: 0 1px 2px rgb(20 10 2 / .95); border: 0 solid transparent; border-image: url('/ui/plate.webp') 40 112 24 112 fill / 13px 36px 8px stretch; }
 
 #corner { position: absolute; top: 8px; right: 12px; display: flex; gap: 20px; }
