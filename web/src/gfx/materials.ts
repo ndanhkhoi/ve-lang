@@ -241,7 +241,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       void main() {`).replace('#include <normal_fragment_maps>',
       ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz', 'rippleAt(vFogPlace.xz)') + /* glsl */ `
       vec2 slope = ringSlope(vFogPlace.xz) * 1.2 + bodySlope(vFogPlace.xz) + wake.xy;
-      if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 1.1 * (1.0 - vFogDepth / 24.0);
+      if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 1.9 * (1.0 - vFogDepth / 24.0);
       // Gusts ruffle the canal in moving patches; between them it lies smooth and mirrors the bank.
       normal = normalize(mix(nonPerturbedNormal, normal, 0.45 + 0.9 * gustAt(vFogPlace.xz)));
       normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));`).replace('#include <lights_fragment_end>', mirror)

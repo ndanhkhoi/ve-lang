@@ -13,7 +13,7 @@ type Mood = { sun: number; sky: number; around: number; fill: number; haze: stri
 const MOODS: Record<WeatherId, Mood> = {
   nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#cfe6ee', grey: 0, thick: 0.0085, wind: 0.75, clouds: 0.26 },
   gat: { sun: 1.1, sky: 1.06, around: 1.06, fill: 1.1, haze: '#f0e8cc', grey: 0.15, thick: 0.008, wind: 0.35, clouds: 0.1 },
-  mua: { sun: 0.08, sky: 0.4, around: 0.64, fill: 0.88, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
+  mua: { sun: 0.05, sky: 0.36, around: 0.5, fill: 0.95, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
   dong: { sun: 0.14, sky: 0.4, around: 0.7, fill: 1.15, haze: '#8b9fab', grey: 0.75, thick: 0.02, wind: 2.3, clouds: 0 },
 };
 
@@ -34,6 +34,8 @@ const HOURS = [
 ].map((row) => ({ ...row, sun: new Color(row.sun), haze: new Color(row.haze), sky: new Color(row.sky) }));
 
 const DAY = { above: new Color('#e9f0ff'), below: new Color('#c9a982') };
+/** Under rain clouds the light is cool and comes from everywhere. */
+const WET = { above: new Color('#c3d2e6'), below: new Color('#8f9690') };
 const NIGHT = { above: new Color('#6c8ff0'), below: new Color('#33507f') };
 
 const DROPS = 4200;
@@ -165,6 +167,10 @@ export class Sky {
     // Moonlight is blue, from above and from the ground.
     this.fill.color.lerpColors(DAY.above, NIGHT.above, this.dark);
     this.fill.groundColor.lerpColors(DAY.below, NIGHT.below, this.dark);
+    if (isWet(this.weather)) {
+      this.fill.color.lerp(WET.above, 0.8 * (1 - this.dark));
+      this.fill.groundColor.lerp(WET.below, 0.8 * (1 - this.dark));
+    }
     this.scene.environmentIntensity = mix('around') * mood.around;
     const haze = new Color().lerpColors(a.haze, b.haze, t);
     haze.lerp(new Color(mood.haze).multiplyScalar(MathUtils.clamp(mix('around') / 0.75, 0.12, 1)), mood.grey);

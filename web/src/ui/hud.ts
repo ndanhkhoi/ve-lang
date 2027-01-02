@@ -382,7 +382,7 @@ export class Hud {
   }
 
   /** Chái bếp: what stands in the crocks, and what could go in. */
-  kitchen(state: FarmState, line: string, on: { cook(id: RecipeId): void; open(index: number): void }): void {
+  kitchen(state: FarmState, line: string, on: { cook(id: RecipeId): void; open(index: number): void; crock(): void }): void {
     const standing = state.crocks.flatMap((crock, index) => {
       if (!crock) return [];
       const left = nightsLeft(crock, state.day);
@@ -392,7 +392,9 @@ export class Hud {
     const recipes = RECIPE_IDS.map((id) => this.card(id, itemName(id), `${RECIPES[id].needs.map(([want, amount]) => `${Math.min(state.sellable(want), amount)}/${amount} ${itemName(want).toLowerCase()}`).join(', ')}. ${RECIPES[id].nights} đêm, bán ${sellPrice(id)} đồng`, [
       h('button', { className: 'wood green', key: id, disabled: !state.canCook(id), onclick: () => on.cook(id) }, room ? 'Làm' : 'Hết khạp'),
     ]));
-    this.board(HOME.title, state, [], [...standing, ...recipes], [h('img', { src: 'portraits/ma.webp', alt: '' }), h('p', {}, line)], 'bep');
+    const cost = state.crockPrice;
+    const more = cost === null ? [] : [this.card('khap', HOME.crock, HOME.crockNote, [h('button', { className: 'wood gold', key: 'crock', disabled: state.money < cost, onclick: on.crock }, 'Mua', price(cost))])];
+    this.board(HOME.title, state, [], [...standing, ...recipes, ...more], [h('img', { src: 'portraits/ma.webp', alt: '' }), h('p', {}, line)], 'bep');
   }
 
   /** Chợ nổi: the best prices for what the river and the forest give, and a hot bowl of noodles. */

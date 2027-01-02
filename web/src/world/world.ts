@@ -15,8 +15,9 @@ import { Fields, onWall } from './fields';
 import type { DecorId } from '../rules/hamlet';
 import { buildHouse } from './house';
 import { nature } from '../gfx/look';
+import { CROCKS } from '../rules/homestead';
 import { Nest } from './nest';
-import { TIED, TRUNKS } from './waterways';
+import { TIED, TRUNKS, WILD_PLACES } from './waterways';
 import { Passing } from './passing';
 import { cropPicture, type TreeId, treePicture } from '../gfx/pictures';
 import { Repairs } from './repairs';
@@ -119,6 +120,7 @@ export class World {
     this.repairs.show(state.repairs);
     this.river.refresh(state);
     this.nest.show(state.eggs);
+    this.moreCrocks.forEach((crock, i) => { crock.visible = state.crocks.length > CROCKS + i; });
     for (const thing of this.wild) thing.visible = !state.cleared;
     state.plots.forEach((plot, i) => {
       this.soil[i].visible = plot.tilled;
@@ -433,6 +435,7 @@ export class World {
 
   readonly river: RiverLife;
   private nest: Nest;
+  private moreCrocks: Group[] = [];
   private repairs: Repairs;
   private decorated = new Set<DecorId>();
   private lantern: MeshStandardMaterial | null = null;
@@ -538,6 +541,8 @@ export class World {
     grove('bank', 2.1, edge(190, 5, [0.9, 1.7]));
     grove('nipa', 3.6, edge(110, 7, [0.6, 1.1]));
     grove('tram', 8.4, ISLETS.flatMap((i) => Array.from({ length: 5 }, (_, k) => ({ x: i.x + Math.cos(k * 1.3) * i.r * 0.5, z: i.z + Math.sin(k * 1.3) * i.r * 0.5, scale: r(0.9, 1.3) }))));
+    // One beside every place where bees may hang their comb.
+    grove('tram', 8.4, WILD_PLACES.map((p, i) => { const islet = ISLETS[i >> 1]; const d = Math.hypot(p.x - islet.x, p.z - islet.z); return { x: p.x + ((islet.x - p.x) / d) * 0.34, z: p.z + ((islet.z - p.z) / d) * 0.34, scale: 1.1 }; }));
     grove('bank', 2.1, ISLETS.flatMap((i) => Array.from({ length: 9 }, (_, k) => ({ x: i.x + Math.cos(k * 0.7) * i.r * 0.95, z: i.z + Math.sin(k * 0.7) * i.r * 0.95, scale: r(0.5, 0.9) }))));
     // Wide crowns would hang over the canal and the way into the forest, and boats pass there.
     const offCanal = (p: Point) => !inside(CANAL_WEST, p, -2.6) && !inside(FOREST_MOUTH, p, -2.4);
@@ -769,7 +774,18 @@ export class World {
     if (!this.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: -9.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
     put('wooden_bucket_02', [{ x: 1.5, z: 7.3, scale: 1 }, { x: -9.9, z: 8.5, y: 0.1, scale: 1 }]);
     // Lu nước catch the rain from every roof, and each yard has its altar to heaven.
-    put('jar', [...JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })), ...CROCK_PLACES.map((p, i) => ({ ...p, scale: 0.62, turn: i * 1.7 }))]);
+    put('jar', [...JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })), ...CROCK_PLACES.slice(0, CROCKS).map((p, i) => ({ ...p, scale: 0.62, turn: i * 1.7 }))]);
+    // The others stand there once they have been bought.
+    this.moreCrocks = CROCK_PLACES.slice(CROCKS).map(({ x, z }, i) => {
+      const crock = new Group();
+      crock.position.set(x, groundHeight({ x, z }), z);
+      crock.scale.setScalar(0.62);
+      crock.rotation.y = 2 + i;
+      crock.visible = false;
+      this.scene.add(crock);
+      void this.model('jar', crock);
+      return crock;
+    });
     put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
     put('stall', STALLS.map((p, i) => ({ ...p, turn: (i - 1) * 0.06 })));
     put('tin-house', [{ x: NEIGHBOURS.tin.x, z: NEIGHBOURS.tin.z, y: 0, turn: Math.PI / 2 }]);

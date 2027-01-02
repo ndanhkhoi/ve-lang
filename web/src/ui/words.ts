@@ -3,7 +3,7 @@ import { BUFFALO_CARE, EGGS, nightsLeft, type RecipeId } from '../rules/homestea
 import { BOAT_PRICE, floatOpen, TICKET_PRICE, wildOn } from '../rules/river';
 import type { SpotId } from '../world/layout';
 import { CLEARING, inSeason, seasonOn, SEASON_DAYS,
-  type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn, type Wanted } from '../rules/farm-state';
+  type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, GOOD_IDS, type GoodId, GOODS, type SeasonEnd, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn, type Wanted } from '../rules/farm-state';
 
 /** Everything the game says. Southern Vietnamese, the way people talk in the Mekong Delta. */
 
@@ -48,9 +48,10 @@ export const intro = (name: string, gender: Gender): { picture: string; words: s
 
 /** The screen between two days: date, weather, and what the night did. */
 export const SEASON_NAME = { nang: 'mùa nắng', mua: 'mùa mưa' } as const;
-export function morning(state: FarmState, night: { eaten: string[]; pests: PestId[]; won: number | null }): string {
+export function morning(state: FarmState, night: { eaten: string[]; pests: PestId[]; won: number | null; season: SeasonEnd | null }): string {
   const lines = [`Ngày ${state.day}, ${SEASON_NAME[seasonOn(state.day)]}. ${WEATHER[state.weather].name}.`];
   if (state.day > 1 && (state.day - 1) % SEASON_DAYS === 0) lines.push(`Sang mùa rồi, trồng ${CROP_IDS.filter((id) => state.isOpen(id) && inSeason(id, state.day)).map(low).slice(0, 3).join(', ')} là được giá.`);
+  if (night.season) lines.push(`Mùa rồi bán được ${night.season.earned.toLocaleString('vi')} đồng, ăn ${night.season.suppers} bữa cơm với ba má: ${night.season.rank}! Thưởng ${night.season.reward} đồng.`);
   if (isWet(state.weather)) lines.push('Khỏi tưới cây.');
   if (state.weather === 'gat') lines.push('Nóng quá, mau mệt lắm.');
   if (night.eaten.length) lines.push(`Sâu rầy ăn hết ${night.eaten.length} ô rồi!`);
@@ -151,11 +152,11 @@ export const FLOAT = {
 };
 /** Hens, buffalo and kitchen. */
 export const HOME = {
-  feed: 'Rải lúa cho gà', eggs: 'Lượm trứng', hensFed: 'Gà ăn no rồi, sáng mai ra ổ lượm trứng', hensFull: 'Bữa nay gà ăn rồi, sáng mai có trứng', noFood: 'Hết lúa, hết rau cho gà rồi',
+  feed: 'Rải lúa cho gà', eggs: 'Lượm trứng', hensFed: 'Gà ăn no rồi, sáng mai ra ổ lượm trứng', hensFull: 'Bữa nay gà ăn rồi, sáng mai có trứng', noFood: 'Hổng dư lúa, dư rau cho gà',
   grass: 'Cắt cỏ cho trâu', buffaloFed: `Trâu ăn ngon lành. +${BUFFALO_CARE.dung} phân chuồng`, buffaloFull: 'Trâu no rồi, để nó nằm nhai', tired: 'Mệt rồi, cắt cỏ hổng nổi',
   cook: 'Vô bếp', ready: 'Giở khạp', title: 'Chái bếp', kitchen: 'Má: Đồ vườn để dành được lâu, đem bán lại có giá. Con muốn làm món gì?',
   cooking: (id: RecipeId, nights: number) => `Má: ${itemName(id)} vô khạp rồi đó. ${nights === 1 ? 'Sáng mai' : `${COUNT[nights][0].toUpperCase()}${COUNT[nights].slice(1)} đêm nữa`} là được.`,
-  opened: 'Má: Thơm nức mũi! Khéo tay giống má hồi trẻ.', full: 'Hai khạp đang đầy',
+  opened: 'Má: Thơm nức mũi! Khéo tay giống má hồi trẻ.', crock: 'Sắm thêm một khạp', crockNote: 'Ủ được thêm một món cùng lúc', bought: 'Má: Có khạp mới rồi, để má rửa phơi cho ráo.',
 };
 export const DRAW = { won: (money: number) => (money >= 600 ? `Trời ơi, trúng độc đắc ${money} đồng!` : `Chiều xổ số: vé trúng ${money} đồng!`), lost: 'Chiều xổ số rồi, vé trật lất' };
 export const WILD_LABEL = { mat_ong: 'Lấy mật ong', guong_sen: 'Hái gương sen' } as const;
@@ -205,6 +206,8 @@ export const hint = (state: FarmState): string => goal(state).text;
 export function goal(state: FarmState): Goal {
   const { plots } = state;
   if (state.afloat) return { text: floatOpen(state.hour) ? 'Chợ nổi đang họp ngoài sông cái' : wildOn(state.day).some((id, i) => id && !state.gathered.includes(i)) ? 'Rừng tràm bên kia sông có mật ong, gương sen' : 'Chèo về bến nhà nghỉ ngơi đi con' };
+  // Supper waits for nobody: it comes before everything else while it lasts.
+  if (state.canDine && state.dishes.length) return { text: `Dọn cơm chiều, ba má thèm ${low(state.craving)}`, at: 'ma' };
   const quest = state.request;
   const which = (test: (i: number) => boolean) => plots.flatMap((_, i) => (test(i) ? [i] : []));
   if (quest && state.canDeliver(quest.from)) return { text: `Đem ${low(quest.want)} cho ${SPEAKER[quest.from]}`, at: quest.from };
@@ -216,8 +219,8 @@ export function goal(state: FarmState): Goal {
   const thirsty = which((i) => plots[i].crop !== null && !plots[i].watered);
   if (thirsty.length) return { text: 'Tưới nước cho cây đang lớn', plots: thirsty };
   if (state.canShip() && marketOpen(state.hour)) return { text: 'Đủ hàng rồi, giao cho ghe anh Tư Lắm', at: 'market' };
-  if (state.canDine && state.dishes.length) return { text: 'Chiều rồi, vô dọn cơm với ba má', at: 'ma' };
   // With the garden looked after there is time for the market and for the neighbours.
+  if (state.boat && floatOpen(state.hour) && [...CROP_IDS, ...GOOD_IDS].filter((id) => state.sellable(id) > 0).length > 2) return { text: 'Chợ nổi đang họp, chở hàng ra bán', at: 'boat' };
   const wanted = state.day > 2 && marketOpen(state.hour) ? hotGoods(state.day, state.earned).find((id) => state.sellable(id) > 1) : undefined;
   if (wanted) return { text: `Chợ sáng đang hút ${low(wanted)}, đem ra bán đi`, at: 'market' };
   if (state.hour >= 17 && plots.some((p) => p.crop !== null)) return { text: 'Chiều tối rồi, vô nhà ngủ cho cây lớn', at: 'home' };

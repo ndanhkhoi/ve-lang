@@ -4,6 +4,7 @@ import { Shape } from '../gfx/shapes';
 import { type FarmState } from '../rules/farm-state';
 import { floatOpen, wildOn } from '../rules/river';
 import { groundHeight, water } from './layout';
+import { Signs } from './signs';
 import { BERTH, FLOAT_BOATS, WILD_PLACES } from './waterways';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -13,6 +14,9 @@ export class RiverLife {
   /** The player's own boat; `Rower` moves it. */
   readonly hull = new Group();
   private traders: Group[] = [];
+  private signs: Signs;
+  /** What is at each place now. */
+  private left: ('mat_ong' | 'guong_sen' | null)[] = [];
   private finds: Record<'mat_ong' | 'guong_sen', Object3D>[];
   private patched: boolean | null = null;
   private wood: MeshStandardMaterial[] = [];
@@ -54,11 +58,13 @@ export class RiverLife {
       honey.position.y = groundHeight({ x, z }) + 0.3;
       return { mat_ong: honey, guong_sen: lotus };
     });
+    this.signs = new Signs(scene, WILD_PLACES.map(({ x, z }) => V(x, groundHeight({ x, z }) + 2, z)));
   }
 
   refresh(state: FarmState): void {
     if (this.patched !== state.boat) this.mend(state.boat);
     const today = wildOn(state.day);
+    this.left = today.map((id, i) => (state.gathered.includes(i) ? null : id));
     this.finds.forEach((kinds, i) => { for (const [id, thing] of Object.entries(kinds)) thing.visible = today[i] === id && !state.gathered.includes(i); });
   }
 
@@ -75,6 +81,7 @@ export class RiverLife {
       boat.position.y = water.level - 0.1 + 0.02 * Math.sin(clock.value * 1.05 + i * 1.7);
       boat.rotation.z = 0.022 * Math.sin(clock.value * 1.2 + i * 2.3);
     });
+    this.signs.update(this.left);
     for (const { guong_sen } of this.finds) guong_sen.position.y = water.level + 0.01;
   }
 }

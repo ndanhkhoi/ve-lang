@@ -56,6 +56,12 @@ export class Homestead {
         s.changed();
         this.kitchen(HOME.cooking(id, RECIPES[id].nights));
       },
+      crock: () => {
+        if (!s.state.buyCrock()) return s.sound.no();
+        s.sound.coin();
+        s.changed();
+        this.kitchen(HOME.bought);
+      },
       open: (index: number) => {
         const made = s.state.openCrock(index);
         if (!made) return s.sound.no();

@@ -3,7 +3,7 @@ import {
   TRAP_SPOTS, WAKE, type Wanted,
 } from './farm-state';
 import { CLOSER, DECOR_IDS, FRIENDS, PAGE_IDS, PAGES, REPAIR_ENERGY, REPAIR_IDS, SUPPER } from './hamlet';
-import { EGGS, RECIPE_IDS } from './homestead';
+import { CROCKS, EGGS, MORE_CROCKS, RECIPE_IDS } from './homestead';
 import { FISH_IDS, TRAP_IDS, WILD_SPOTS } from './river';
 
 /** Returns null when the data is not a usable save. */
@@ -66,7 +66,10 @@ export function parseFarm(text: string): FarmState | null {
   // So is the work around the house.
   for (const key of ['hensFed', 'buffaloFed'] as const) if (count(data[key], data.day)) state[key] = data[key];
   if (count(data.eggs, EGGS.most)) state.eggs = data.eggs;
-  if (Array.isArray(data.crocks)) state.crocks = state.crocks.map((_, i) => { const crock = data.crocks[i]; return RECIPE_IDS.includes(crock?.recipe) && count(crock.day, data.day) ? { recipe: crock.recipe, day: crock.day } : null; });
+  if (Array.isArray(data.crocks)) state.crocks = Array.from({ length: Math.min(Math.max(data.crocks.length, CROCKS), CROCKS + MORE_CROCKS.length) }, (_, i) => { const crock = data.crocks[i]; return RECIPE_IDS.includes(crock?.recipe) && count(crock.day, data.day) ? { recipe: crock.recipe, day: crock.day } : null; });
+  // A farm from before seasons were counted starts counting now.
+  const from = data.seasonFrom;
+  state.seasonFrom = count(from?.earned, state.earned) && count(from?.suppers, state.suppers) ? { earned: from.earned, suppers: from.suppers } : { earned: state.earned, suppers: state.suppers };
   state.energy = Math.min(state.energy, state.maxEnergy + SUPPER.morning);
   if (data.gender === 'nam') state.gender = 'nam';
   if (data.traps) state.traps = data.traps.map((trap: Trap) => trap && { kind: trap.kind, day: trap.day });

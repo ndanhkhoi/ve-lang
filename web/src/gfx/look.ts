@@ -81,6 +81,10 @@ export function setLook(renderer: WebGLRenderer, light: boolean): void {
       #else
       float aside = length( off );
       #endif
+      // Leaves are so many that a narrow opening would still leave the player hidden.
+      #ifdef USE_ALPHATEST
+      aside *= 0.58;
+      #endif
       float cover = ( 1.0 - smoothstep( sight.w * 0.55, sight.w, aside ) ) * ( 1.0 - smoothstep( 0.74, 0.86, far ) );
       // Close to the camera even the foot of a trunk gives way; near the player only what is above the knee.
       #ifndef TRUNK

@@ -50,6 +50,18 @@ describe('the kitchen', () => {
   });
 });
 
+it('more crocks can be bought, two at most, and stay after loading', () => {
+  const f = farm({ money: 2000 });
+  expect([f.buyCrock(), f.buyCrock(), f.buyCrock(), f.money]).toEqual([true, true, false, 900]);
+  expect(parseFarm(JSON.stringify(f))!.crocks).toHaveLength(4);
+});
+
+it('a season ends with a reward for what was sold and eaten in it', () => {
+  const f = farm({ day: 14, earned: 700, suppers: 4, money: 0 });
+  expect(f.sleep().season).toEqual({ earned: 700, suppers: 4, rank: 'Khá giả', reward: 350 });
+  expect([f.money, f.seasonFrom.earned, f.sleep().season]).toEqual([350, 700, null]);
+});
+
 it('the lottery is drawn in the afternoon of the same day, and nobody sells tickets in the rain', () => {
   const f = farm({ day: 5 });
   f.goods.ve_so = 2;

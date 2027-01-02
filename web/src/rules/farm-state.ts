@@ -8,7 +8,7 @@ export const MAX_NAME_LENGTH = 16;
 const HOME_SPOTS = 8;
 export const FORAGE_SPOTS = 12;
 import { BIG_POINTS, type BigOrder, bigOrder, closeness, DECOR, type DecorId, type Friend, FRIENDS, giftOf, giftsGiven, marketPrice, type PageId, PAGES, type Request, REPAIR_ENERGY, REPAIR_IDS, type RepairId, REPAIRS, REQUEST_POINTS, requestOn, shipIsIn, SUPPER, supperTime, TALK_POINTS } from './hamlet';
-import { BUFFALO_CARE, type Crock, CROCKS, DRAW_HOUR, EGGS, HEN_FOOD, nightsLeft, type RecipeId, RECIPES } from './homestead';
+import { BUFFALO_CARE, type Crock, CROCKS, DRAW_HOUR, EGGS, harvestHome, HEN_FOOD, MORE_CROCKS, nightsLeft, type RecipeId, RECIPES } from './homestead';
 import { catchOf, type FishId, lottery, TICKET_PRICE, type TrapId, BOAT_PRICE, floatPrice, NOODLES, wildOn } from './river';
 
 export const SAVE_VERSION = 2;
@@ -222,6 +222,9 @@ const isFeed = (held: Held): held is FeedId => (FEEDS as readonly string[]).incl
 
 const counts = <K extends string>(ids: K[]) => Object.fromEntries(ids.map((id) => [id, 0])) as Record<K, number>;
 
+/** How a season went: sales, suppers with ba má, the rank they make, and its reward. */
+export type SeasonEnd = { earned: number; suppers: number; rank: string; reward: number };
+
 export class FarmState {
   day = 1;
   money = 30;
@@ -412,6 +415,14 @@ export class FarmState {
   }
 
   crocks: Crock[] = Array(CROCKS).fill(null);
+  /** What the next crock costs; null when the kitchen is full of them. */
+  get crockPrice(): number | null { return MORE_CROCKS[this.crocks.length - CROCKS] ?? null; }
+  buyCrock(): boolean {
+    const { crockPrice } = this;
+    if (crockPrice === null || !this.pay(crockPrice)) return false;
+    this.crocks.push(null);
+    return true;
+  }
   canCook(id: RecipeId): boolean { return this.crocks.includes(null) && RECIPES[id].needs.every(([want, amount]) => this.sellable(want) >= amount); }
   /** Fills an empty crock. */
   cook(id: RecipeId): boolean {
@@ -545,7 +556,7 @@ export class FarmState {
   }
 
   /** Ends the day. Returns what the night did, for the morning message. `won` is null without a lottery ticket. */
-  sleep(): { eaten: CropId[]; pests: PestId[]; won: number | null } {
+  sleep(): { eaten: CropId[]; pests: PestId[]; won: number | null; season: SeasonEnd | null } {
     const tickets = this.goods.ve_so;
     const won = tickets ? lottery(this.day, tickets) : null;
     this.goods.ve_so = 0;
@@ -562,6 +573,7 @@ export class FarmState {
     }
     if (this.hensFed === this.day) this.eggs = Math.min(EGGS.most, this.eggs + EGGS.each);
     this.day += 1;
+    const season = this.closeSeason();
     this.minute = WAKE;
     this.energy = this.maxEnergy + (this.supper === this.day - 1 ? SUPPER.morning : 0);
     this.foraged = [];
@@ -569,7 +581,19 @@ export class FarmState {
     this.greeted = [];
     const wet = isWet(this.weather);
     for (const plot of this.plots) plot.watered = wet && plot.crop !== null;
-    return { eaten, pests: this.newPests(wet), won };
+    return { eaten, pests: this.newPests(wet), won, season };
+  }
+
+  /** What had been earned and how many suppers eaten when this season began. */
+  seasonFrom = { earned: 0, suppers: 0 };
+  /** On the first morning of a new season: how the last one went, and its reward. */
+  private closeSeason(): SeasonEnd | null {
+    if ((this.day - 1) % SEASON_DAYS) return null;
+    const [earned, suppers] = [this.earned - this.seasonFrom.earned, this.suppers - this.seasonFrom.suppers];
+    this.seasonFrom = { earned: this.earned, suppers: this.suppers };
+    const { rank, reward } = harvestHome(earned, suppers);
+    this.money += reward;
+    return { earned, suppers, rank, reward };
   }
 
   /** Lemongrass keeps pests off itself and the plots right beside it. */
@@ -759,7 +783,7 @@ export class FarmState {
   get hour(): number { return this.minute / 60; }
 
   toJSON() {
-    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks } = this;
-    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks };
+    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom } = this;
+    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks, seasonFrom };
   }
 }

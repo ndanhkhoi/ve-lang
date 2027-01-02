@@ -22,10 +22,17 @@ export const RECIPES = {
 export type RecipeId = keyof typeof RECIPES;
 export const RECIPE_IDS = Object.keys(RECIPES) as RecipeId[];
 
-/** Two crocks stand in the kitchen; each holds one thing at a time. */
+/** Two crocks stand in the kitchen, each for one thing at a time; two more can be bought. */
 export const CROCKS = 2;
+export const MORE_CROCKS = [350, 750] as const;
 export type Crock = { recipe: RecipeId; day: number } | null;
 export const nightsLeft = (crock: NonNullable<Crock>, day: number): number => Math.max(0, crock.day + RECIPES[crock.recipe].nights - day);
+
+/** Cuối mùa: what a season's sales and suppers with ba má come to. The best that fits counts. */
+export const HARVEST_HOME = [
+  { rank: 'Sung túc', earned: 1500, suppers: 7, reward: 700 }, { rank: 'Khá giả', earned: 600, suppers: 3, reward: 350 }, { rank: 'Đủ ăn', earned: 0, suppers: 0, reward: 150 },
+] as const;
+export const harvestHome = (earned: number, suppers: number) => HARVEST_HOME.find((row) => earned >= row.earned && suppers >= row.suppers)!;
 
 /** The numbers are drawn late in the afternoon, just before supper. */
 export const DRAW_HOUR = 16.5;

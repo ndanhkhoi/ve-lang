@@ -102,7 +102,7 @@ export const MARKET_BOATS: (Point & { turn: number; file: 'ghe-cho' | 'ghe-khom'
 ];
 /** Straw for the hens to lay in, and the two crocks by the kitchen. */
 export const NEST: Point = { x: -7.3, z: 10.9 };
-export const CROCK_PLACES: Point[] = [{ x: -0.3, z: 7.15 }, { x: 0.32, z: 7.15 }];
+export const CROCK_PLACES: Point[] = [{ x: -0.3, z: 7.15 }, { x: 0.32, z: 7.15 }, { x: -1.56, z: 7.3 }, { x: -1.56, z: 6.66 }];
 export const COOKING: Point = { x: 0.02, z: 7.75 };
 export const HAYSTACK: Point = { x: -14.6, z: 22.6 };
 /** The neighbour's buffalo, tied in the grass beside the rice field. */
@@ -196,7 +196,9 @@ function edge(b: Box, p: Point): number {
 /** Distance to the nearest shore: negative on land. */
 export function shore(p: Point): number {
   const wobble = 0.12 * Math.sin(p.x * 1.7 + p.z * 0.6) + 0.1 * Math.sin(p.z * 2.1 - p.x * 0.8);
-  const near = Math.min(...[VILLAGE, HAMLET, ...BEDS].map((b) => edge(b, p)));
+  // Banks dug by hand have slumped here and grown out there.
+  const slump = 0.1 * Math.sin(p.x * 3.3 + 1.2 * Math.sin(p.x * 0.9)) + 0.07 * Math.sin(p.x * 6.1 + p.z * 2.7);
+  const near = Math.min(...[VILLAGE, HAMLET].map((b) => edge(b, p)), Math.min(...BEDS.map((b) => edge(b, p))) + slump);
   // Cut out of the far banks: canals and the flooded forest.
   const cut = Math.max(...OPEN_WATER.map((b) => -edge(b, p)));
   const islet = Math.min(...ISLETS.map((i) => Math.hypot(i.x - p.x, i.z - p.z) - i.r));

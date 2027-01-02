@@ -28,7 +28,7 @@ export class RainSplash {
           age = (worldTime - drop.w) / ${LIFE.toFixed(2)};
           at = position.xy;
           vec4 eye = viewMatrix * vec4(drop.xyz, 1.0);
-          eye.xy += position.xy * vec2(0.075, 0.07) * (0.5 + 0.7 * age);
+          eye.xy += position.xy * vec2(0.085, 0.085) * (0.5 + 0.7 * age);
           gl_Position = age > 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * eye;
         }`,
       fragmentShader: /* glsl */ `
@@ -36,7 +36,7 @@ export class RainSplash {
         void main() {
           float d = length(vec2(at.x, at.y * 1.15));
           float rim = smoothstep(0.2, 0.0, abs(d - 0.25 - 0.6 * age)) * (0.55 + 0.45 * sin(atan(at.y, at.x) * 9.0));
-          gl_FragColor = vec4(vec3(0.86, 0.92, 0.95), rim * (1.0 - age) * 0.75);
+          gl_FragColor = vec4(vec3(0.86, 0.92, 0.95), rim * (1.0 - age) * 0.9);
         }`,
     });
     share(material);

@@ -5,7 +5,7 @@ import { canStand, floorHeight, WORLD, type Point, WATER_LEVEL } from '../world/
 const CELL = 0.5;
 const [COLUMNS, ROWS] = [Math.ceil((WORLD.x1 - WORLD.x0) / CELL) + 1, Math.ceil((WORLD.z1 - WORLD.z0) / CELL) + 1];
 const SPACING = 1.25;
-const COUNT = 5;
+const COUNT = 4;
 
 /** Where a person can walk, measured once: the height of every half-metre square, or NaN. */
 let heights: Float32Array | null = null;
@@ -99,17 +99,19 @@ export class Guide {
 
   constructor(scene: Scene, picture: Texture) {
     const look = { map: picture, transparent: true, depthWrite: false, fog: false, toneMapped: false };
-    this.arrows = new InstancedMesh(new PlaneGeometry(0.68, 0.68).rotateX(-Math.PI / 2).rotateY(Math.PI), new MeshBasicMaterial(look), COUNT);
+    this.arrows = new InstancedMesh(new PlaneGeometry(0.44, 0.44).rotateX(-Math.PI / 2).rotateY(Math.PI), new MeshBasicMaterial(look), COUNT);
     this.arrows.instanceMatrix.setUsage(DynamicDrawUsage);
     this.arrows.frustumCulled = false;
     this.pointer = new Sprite(new SpriteMaterial({ ...look, rotation: Math.PI }));
-    this.pointer.scale.setScalar(0.4);
+    this.pointer.scale.setScalar(0.27);
     scene.add(this.arrows, this.pointer);
   }
 
   /** `to` is null when there is nothing to point at, or the player turned the arrows off. */
   update(delta: number, from: Point, to: (Point & { high: number }) | null): void {
-    this.arrows.visible = this.pointer.visible = to !== null;
+    // At the goal itself nobody needs to be told, and the sign would hang in front of the player.
+    this.pointer.visible = to !== null && Math.hypot(to.x - from.x, to.z - from.z) > 1.3;
+    this.arrows.visible = to !== null;
     if (!to) { this.stale = 0; return; }
     const time = clock.value;
     this.pointer.position.set(to.x, floorHeight(to) + to.high + 0.06 * Math.sin(time * 2.4), to.z);
