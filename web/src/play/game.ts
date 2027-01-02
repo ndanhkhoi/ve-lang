@@ -367,7 +367,7 @@ export class Game {
   private moveWorld(delta: number): void {
     const { s, guide, sky } = this;
     s.bits.update(delta);
-    s.world.update(delta, s.state.hour, sky.dark);
+    s.world.update(delta, s.state.hour, sky.dark, sky.lamps);
     guide.dim = 1 - 0.6 * sky.dark;
     guide.update(delta, s.at, this.guiding && s.open && !this.fieldWork.busy ? placeOfGoal(s) : null);
     this.contacts.update();

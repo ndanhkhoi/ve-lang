@@ -75,8 +75,8 @@ export class World {
     this.textures = new Textures(manager, light);
     this.repairs = new Repairs(scene, (file, into) => void this.model(file, into));
     this.river = new RiverLife(scene, (file, into, y) => this.model(file, into, y));
-    this.dry = this.textures.surface('soil', 1.5, { color: '#f2d3ae' });
-    this.wet = this.textures.surface('soil', 1.5, { color: '#a37c5a', roughness: 0.62 });
+    this.dry = this.textures.surface('soil', 1.5, { color: '#e8c09a', vertexColors: true });
+    this.wet = this.textures.surface('soil', 1.5, { color: '#9a7556', roughness: 0.62, vertexColors: true });
     this.ripe = leaves(0.05, 0.8, { map: this.textures.load('../plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
     this.marker = this.buildMarker();
     this.buildLand();
@@ -175,19 +175,19 @@ export class World {
   }
 
   /** Moves what floats. */
-  update(delta: number, hour: number, dark: number): void {
+  update(delta: number, hour: number, dark: number, lamps: number): void {
     for (const thing of this.floats) {
       thing.position.y = water.level - (thing instanceof InstancedMesh ? WATER_LEVEL : 0);
       // Water hyacinth drifts a little to and fro with the current.
       if (thing instanceof InstancedMesh) thing.position.z = 0.3 * Math.sin(clock.value * 0.11);
     }
     this.passing.update(delta, hour, dark, nature.wind.value);
-    this.repairs.light(dark);
+    this.repairs.light(lamps);
     this.river.update(hour);
     // Water lilies close before noon.
     for (const { bong_sung } of this.finds) if (bong_sung?.visible && !stillThere('bong_sung', hour)) bong_sung.visible = false;
-    if (this.lantern) this.lantern.emissiveIntensity = Math.min(1, Math.max(0, (dark - 0.15) * 2)) * 2.4;
-    this.village.light(dark);
+    if (this.lantern) this.lantern.emissiveIntensity = Math.min(1, Math.max(0, (lamps - 0.15) * 2)) * 2.4;
+    this.village.light(lamps);
     const t = clock.value;
     this.boats.forEach((boat, i) => {
       // Small waves lap away from the hulls.
@@ -341,20 +341,25 @@ export class World {
     const heap = new PlaneGeometry(1.56, 1.56, 30, 30).rotateX(-Math.PI / 2);
     const r = random(9);
     const at = heap.attributes.position;
+    const shade = new Float32Array(at.count * 3);
     for (let i = 0; i < at.count; i++) {
       const x = at.getX(i);
       const z = at.getZ(i);
       // The hoe never leaves a ruler's edge: rounded corners, and a rim that runs in and out.
       const out = (Math.abs(x) ** 5 + Math.abs(z) ** 5) ** 0.2 + 0.035 * Math.sin(x * 9 + z * 3) + 0.03 * Math.sin(z * 13 - x * 5) + 0.02 * Math.sin((x - z) * 23);
       const rim = smoothstep(0.79, 0.6, out);
-      at.setXYZ(i, x, rim * (0.085 + 0.035 * Math.cos((x / 1.5) * Math.PI * 6) + r(-0.012, 0.012)) - 0.02, z);
+      const ridge = Math.cos((x / 1.5) * Math.PI * 6 + 0.35 * Math.sin(z * 4));
+      at.setXYZ(i, x, rim * (0.085 + 0.05 * ridge + r(-0.014, 0.014)) - 0.02, z);
+      // Little light reaches the bottom of a furrow.
+      shade.fill(0.84 + 0.24 * ridge, i * 3, i * 3 + 3);
     }
     heap.computeVertexNormals();
+    heap.setAttribute('color', new BufferAttribute(shade, 3));
     const uv = heap.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, at.getX(i), at.getZ(i));
     // Grains of fertiliser left on top of the earth.
     const grains = new Shape();
-    for (let i = 0; i < 70; i++) grains.fruit(V(r(-0.66, 0.66), 0.095, r(-0.66, 0.66)), V(0.011, 0.009, 0.011), () => new Color('#e4dcc6'), undefined, 5, 4);
+    for (let i = 0; i < 70; i++) grains.fruit(V(r(-0.66, 0.66), 0.115, r(-0.66, 0.66)), V(0.011, 0.009, 0.011), () => new Color('#e4dcc6'), undefined, 5, 4);
     const grain = grains.build();
     const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: DoubleSide });
     PLOTS.forEach((p, i) => {

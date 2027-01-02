@@ -5,7 +5,7 @@ import {
 import { shore } from '../world/layout';
 import { share } from './look';
 import { Mirror } from './mirror';
-import { PUSH, touch, WAVES } from './touch';
+import { PUSH, touch, DROPLETS, WAVES } from './touch';
 
 
 const WIND = /* glsl */ `
@@ -145,7 +145,8 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
     Object.assign(shader.uniforms, extra);
     shader.vertexShader = `attribute vec2 ground;\nvarying vec2 vGround;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = ground;');
-    shader.fragmentShader = `uniform sampler2D yardMap, yardNormal, mudMap, mudNormal;\nvarying vec2 vGround;\n${shader.fragmentShader}`
+    Object.assign(shader.uniforms, Mirror.uniforms, { raining: touch.raining });
+    shader.fragmentShader = `uniform sampler2D yardMap, yardNormal, mudMap, mudNormal, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn, raining;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace('void main() {', `${DROPLETS}\nvoid main() {`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 far = texture2D(map, vMapUv * 0.17).rgb;
         vec3 grass = texture2D(map, vMapUv).rgb * vec3(0.57, 0.9, 0.42) * (0.6 + 1.5 * far.g);
@@ -158,13 +159,28 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
         float mudPart = smoothstep(0.25, 0.75, vGround.y);
         diffuseColor.rgb *= mix(mix(grass, yard, yardPart), mud, mudPart);
         // Rain darkens bare earth and stands in the low spots.
-        float puddle = wet * yardPart * smoothstep(0.52, 0.34, far.g + 0.25 * far.r);
-        diffuseColor.rgb *= 1.0 - wet * (0.14 + 0.3 * yardPart) - 0.12 * puddle;`)
+        vec2 at = vFogPlace.xz;
+        float hollow = sin(at.x * 1.1 + 1.3 * sin(at.y * 0.9)) * sin(at.y * 1.3 + 1.1 * sin(at.x * 0.7)) + 0.16 * sin(at.x * 5.1 + at.y * 3.3) + (scan.g - 0.3) * 0.5;
+        float puddle = smoothstep(0.3, 1.0, wet) * yardPart * smoothstep(0.34, 0.46, hollow);
+        diffuseColor.rgb *= 1.0 - wet * (0.24 + 0.2 * yardPart) - 0.34 * puddle;`)
       .replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps.replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
         `vec3 mapN = mix(mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(yardNormal, vNormalMapUv * 1.1).xyz, yardPart),
-          texture2D(mudNormal, vNormalMapUv * 1.2).xyz, mudPart) * 2.0 - 1.0;`))
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, mudPart * 0.8);\nroughnessFactor = mix(roughnessFactor, mix(0.74, 0.08, puddle), wet * yardPart);');
+          texture2D(mudNormal, vNormalMapUv * 1.2).xyz, mudPart) * 2.0 - 1.0;
+          // Standing water lies flat, but for the rings of falling drops.
+          mapN = mix(mapN, vec3(0.0, 0.0, 1.0), puddle * 0.94);`))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, mudPart * 0.8);\nroughnessFactor = mix(roughnessFactor, mix(0.74, 0.08, puddle), wet * yardPart);')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        // Every puddle mirrors what stands behind it, more the flatter one looks at it; drops break the picture up.
+        if (puddle > 0.0) {
+          vec3 image = fogColor * 0.6;
+          if (mirrorOn > 0.0) {
+            vec4 seen = mirrorMatrix * vec4(vFogPlace, 1.0);
+            vec2 shake = raining > 0.0 && vFogDepth < 16.0 ? dropSlope(vFogPlace.xz) * 0.035 : vec2(0.0);
+            image = texture2D(mirrorMap, clamp(seen.xy / seen.w + shake, 0.002, 0.998)).rgb;
+          }
+          reflectedLight.indirectSpecular += image * puddle * (0.22 + 0.7 * pow(1.0 - saturate(dot(geometryViewDir, normal)), 2.5));
+        }`);
   };
   return material;
 }
@@ -184,7 +200,7 @@ export function bankMap(x0: number, z0: number, wide: number, deep: number): { t
 /** Green-brown canal water: clear and warm over the shallows, with a thin moving line of foam at the bank and wind patches further out. */
 export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
-    color: '#55654c', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
+    color: '#646545', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {
@@ -207,7 +223,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         reflectedLight.indirectDiffuse *= 1.0 - 0.45 * glance;
       } else reflectedLight.indirectSpecular *= mix(vec3(0.25, 0.25, 0.14), vec3(0.96, 0.96, 0.94), smoothstep(0.1, 0.42, bounced.y));`;
     // Four readings at sizes and turns that never line up, bent by slow swells, hide the repeats; far away the ripples flatten out.
-    shader.fragmentShader = `uniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\nuniform float raining;\nuniform vec4 body, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}
+    shader.fragmentShader = `uniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\nuniform float raining;\nuniform vec4 body, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}${DROPLETS}
       float fromBank(vec2 p) {
         vec2 at = (p - bankArea.xy) / bankArea.zw;
         if (min(min(at.x, at.y), min(1.0 - at.x, 1.0 - at.y)) < 0.0) return 1.2;

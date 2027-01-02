@@ -77,6 +77,9 @@ float foamAt(vec2 p) {
   }
   return foam;
 }
+`;
+/** Slope of standing water under falling rain. */
+export const DROPLETS = /* glsl */ `
 vec2 dropSlope(vec2 p) {
   vec2 cell = floor(p / 0.42);
   vec3 chance = fract(sin(vec3(dot(cell, vec2(12.9, 78.2)), dot(cell, vec2(39.3, 11.1)), dot(cell, vec2(73.1, 52.2)))) * 43758.5);

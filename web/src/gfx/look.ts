@@ -49,11 +49,15 @@ export function setLook(renderer: WebGLRenderer, light: boolean): void {
       float light = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
       // Dull colours gain more than those already strong, so leaves turn fresh and skin stays skin.
       float strong = max( c.r, max( c.g, c.b ) ) - min( c.r, min( c.g, c.b ) );
-      c = max( mix( vec3( light ), c, 1.45 - 0.25 * smoothstep( 0.15, 0.6, strong ) ), 0.0 );
+      c = max( mix( vec3( light ), c, 1.42 - 0.24 * smoothstep( 0.15, 0.6, strong ) ), 0.0 );
+      // Leaves lean to a deep, true green; sunlit grass is never neon.
+      c.g *= 1.0 - 0.2 * saturate( ( c.g - max( c.r, c.b ) ) * 3.0 / ( c.g + 0.05 ) );
       // Shadows are lifted and keep a little of the blue sky; lights stay warm.
       c = mix( c, pow( c, vec3( 0.88 ) ), 1.0 - smoothstep( 0.1, 0.65, light ) );
       // A gentle S-curve gives the bright picture its depth back.
       c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.52 );
+      // Middle tones sit lower than the brightest, so whites and sky stand out.
+      c *= mix( 0.76, 0.95, smoothstep( 0.0, 0.75, light ) );
       c *= mix( vec3( 0.97, 1.0, 1.04 ), vec3( 1.03, 1.01, 0.95 ), smoothstep( 0.05, 0.6, light ) );
       return saturate( c );
     }`);

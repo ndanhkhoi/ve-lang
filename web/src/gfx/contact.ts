@@ -16,7 +16,7 @@ export class Contacts {
     soft.addColorStop(1, 'rgb(0 0 0 / 0)');
     pen.fillStyle = soft;
     pen.fillRect(0, 0, 64, 64);
-    const material = new MeshBasicMaterial({ map: new CanvasTexture(canvas), color: '#150e07', transparent: true, depthWrite: false, opacity: 0.86, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const material = new MeshBasicMaterial({ map: new CanvasTexture(canvas), color: '#150e07', transparent: true, depthWrite: false, opacity: 0.72, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.fixed = things.length;
     this.mesh = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material, things.length + Object.keys(people).length);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -31,7 +31,7 @@ export class Contacts {
   }
 
   update(): void {
-    Object.values(this.people).forEach(({ root }, i) => this.put(this.fixed + i, root.position, root.visible ? 0.8 : 0));
+    Object.values(this.people).forEach(({ root }, i) => this.put(this.fixed + i, root.position, root.visible ? 0.66 : 0));
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

@@ -70,10 +70,17 @@ export class Mirror {
     nature.sight.value.w = 0;
     const shadows = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
+    // Wet ground looks into the mirror too, and must not while the mirror itself is being drawn.
+    const { mirrorMap, mirrorOn } = Mirror.uniforms;
+    const on = mirrorOn.value;
+    mirrorMap.value = null;
+    mirrorOn.value = 0;
     renderer.setRenderTarget(this.target);
     renderer.clear();
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
+    mirrorMap.value = this.target.texture;
+    mirrorOn.value = on;
     renderer.shadowMap.autoUpdate = shadows;
     nature.sight.value.w = wide;
     for (const thing of seen) thing.visible = true;

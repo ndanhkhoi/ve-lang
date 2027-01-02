@@ -181,7 +181,7 @@ export class Village {
 
 /** Old poured concrete: the relief of the yard scan, stained by rain and moss, without its colour. */
 function concrete(textures: Textures): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ vertexColors: true, color: '#a5a195', roughness: 0.95, normalMap: textures.load('yard_normal'), normalScale: new Vector2(0.45, 0.45), map: textures.load('yard_color', true) });
+  const material = new MeshStandardMaterial({ vertexColors: true, color: '#a09888', roughness: 0.95, normalMap: textures.load('yard_normal'), normalScale: new Vector2(0.45, 0.45), map: textures.load('yard_color', true) });
   material.onBeforeCompile = (shader) => {
     share(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
@@ -193,6 +193,10 @@ function concrete(textures: Textures): MeshStandardMaterial {
       float gnaw = 0.5 * sin(vFogPlace.x * 2.3 + 1.7 * sin(vFogPlace.x * 0.9)) + 0.5 * sin(vFogPlace.x * 7.1 + vFogPlace.z) + 1.4 * grain;
       if (rim < max(0.012, 0.055 * gnaw)) discard;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.075) * (0.6 + 1.2 * grain), (1.0 - smoothstep(0.02, 0.34, rim + 0.09 * gnaw - 0.05)) * 0.8);
+      // Roots and bicycles have cracked some of the slabs.
+      float slab = fract(sin(floor(vFogPlace.x / 2.02) * 41.7) * 913.1);
+      float run = vFogPlace.x * 0.49 + (slab - 0.5) * 0.9 * vFogPlace.z + 0.09 * abs(fract(vFogPlace.z * 1.3 + slab) - 0.5) + 0.05 * abs(fract(vFogPlace.z * 3.7 + slab * 5.0) - 0.5) + 0.05 * grain;
+      diffuseColor.rgb *= 1.0 - 0.5 * step(0.5, slab) * smoothstep(0.006, 0.001, abs(fract(run) - 0.5));
       // Rain turns it dark and lets puddles stand where it has sunk.
       float pool = wet * smoothstep(0.34, 0.22, stain);
       diffuseColor.rgb *= 1.0 - 0.42 * wet - 0.12 * pool;

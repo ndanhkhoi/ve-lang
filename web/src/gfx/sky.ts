@@ -11,7 +11,7 @@ type Mood = { sun: number; sky: number; around: number; fill: number; haze: stri
 const MOODS: Record<WeatherId, Mood> = {
   nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#cfe6ee', grey: 0, thick: 0.0085, wind: 0.75, clouds: 0.26 },
   gat: { sun: 1.1, sky: 1.06, around: 1.06, fill: 1.1, haze: '#f0e8cc', grey: 0.15, thick: 0.008, wind: 0.35, clouds: 0.1 },
-  mua: { sun: 0.1, sky: 0.55, around: 0.76, fill: 1.1, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
+  mua: { sun: 0.1, sky: 0.46, around: 0.72, fill: 0.95, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
   dong: { sun: 0.14, sky: 0.4, around: 0.7, fill: 1.15, haze: '#8b9fab', grey: 0.75, thick: 0.02, wind: 2.3, clouds: 0 },
 };
 
@@ -51,6 +51,8 @@ export class Sky {
   private middle = new Vector3();
   /** From 0 in daylight to 1 in the dark. */
   dark = 0;
+  /** How far the lamps are turned up: fully at night, and a little on a gloomy wet day. */
+  get lamps(): number { return Math.max(this.dark, isWet(this.weather) ? 0.42 : 0); }
   /** Where the shadows come from. */
   readonly way = new Vector3();
 

@@ -64,7 +64,7 @@ export class RiverLife {
 
   private mend(done: boolean): void {
     this.patched = done;
-    for (const wood of this.wood) wood.color.set(done ? '#ffffff' : '#6d6a5e');
+    for (const wood of this.wood) wood.color.set(done ? '#ffffff' : '#98907e');
   }
 
   /** The traders ride at anchor while the market lasts, then are gone until the next morning. */
