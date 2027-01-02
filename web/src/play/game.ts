@@ -86,7 +86,7 @@ export class Game {
     });
     this.seller = new Seller(people['co-sau']);
     this.visits = new Visits(this.s, () => this.seller);
-    this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1);
+    this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1, light);
     this.guide = new Guide(scene, stage.arrow);
     this.detail = new Detail(world.lawns);
     this.contacts = new Contacts(scene, CONTACTS, people);

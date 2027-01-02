@@ -202,17 +202,19 @@ export class World {
   }
 
   private scatter(geometry: BufferGeometry, material: Material, spots: Spot[], cast = true, lean = 0): InstancedMesh[] {
-    // In squares of 24 metres, so what lies behind the camera is never drawn.
+    // In squares, so what lies behind the camera is never drawn: small ones for what is heavy, large ones where one more call costs more than the leaves.
+    const nearby = (p: Point) => p.x > -30 && p.x < 31 && p.z > -18 && p.z < 27;
+    const size = (geometry.index?.count ?? geometry.attributes.position.count) > 2400 ? 24 : 60;
     const squares = new Map<string, Spot[]>();
     for (const p of spots) {
-      const key = `${Math.floor(p.x / 24)},${Math.floor(p.z / 24)}`;
+      const key = `${nearby(p)},${Math.floor(p.x / size)},${Math.floor(p.z / size)}`;
       if (!squares.has(key)) squares.set(key, []);
       squares.get(key)!.push(p);
     }
     if (squares.size > 1) return [...squares.values()].flatMap((some) => this.scatter(geometry, material, some, cast, lean));
     // Trees across the water are too far away for anybody to notice their shadows.
     if (!spots.length) return [];
-    cast &&= spots.some((p) => p.x > -30 && p.x < 31 && p.z > -18 && p.z < 27);
+    cast &&= spots.some(nearby);
     const mesh = new InstancedMesh(geometry, material, spots.length);
     const r = random(spots.length);
     spots.forEach((p, i) => {
@@ -222,6 +224,8 @@ export class World {
     });
     mesh.castShadow = cast;
     mesh.receiveShadow = true;
+    // Solid things first, then leaves: what a wall hides is never coloured in.
+    mesh.renderOrder = material.alphaTest ? 2 : 0;
     this.scene.add(mesh);
     return [mesh];
   }
@@ -289,7 +293,7 @@ export class World {
       for (const k of own) box.expandByPoint(V(position[k * 3], position[k * 3 + 1], position[k * 3 + 2]));
       part.boundingBox = box;
       part.boundingSphere = box.getBoundingSphere(new Sphere());
-      this.add(part, material, { cast: false });
+      this.add(part, material, { cast: false }).renderOrder = 1;
     }
   }
 
@@ -562,7 +566,7 @@ export class World {
     const squares = new Map<string, { near: Spot[]; tall: Spot[] }>();
     for (const [kind, spots] of [['near', near], ['tall', tall]] as const) {
       for (const p of spots) {
-        const key = `${Math.floor(p.x / 8)},${Math.floor(p.z / 8)}`;
+        const key = `${Math.floor(p.x / 14)},${Math.floor(p.z / 14)}`;
         if (!squares.has(key)) squares.set(key, { near: [], tall: [] });
         squares.get(key)![kind].push(p);
       }
@@ -575,6 +579,7 @@ export class World {
         const middle = { x: spots.reduce((sum, p) => sum + p.x, 0) / spots.length, z: spots.reduce((sum, p) => sum + p.z, 0) / spots.length };
         for (const mesh of this.scatter(shape.full, blades, spots, false, lean)) {
           this.unmirrored.push(mesh);
+          mesh.renderOrder = 1.5;
           this.lawns.push({ mesh, ...middle, ...shape });
         }
       }

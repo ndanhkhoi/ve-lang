@@ -5,7 +5,8 @@ import { riceClump } from '../gfx/pictures';
 import { random, Shape } from '../gfx/shapes';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
-const TILE = 11;
+/** One patch of rice, drawn at once. */
+const TILE = 26;
 
 /** Ruộng lúa: flooded squares in every stage of the season, as far as the haze lets anybody see. */
 export class Fields {

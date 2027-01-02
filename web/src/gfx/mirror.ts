@@ -1,6 +1,11 @@
-import { HalfFloatType, Matrix4, type Object3D, PerspectiveCamera, Plane, type Scene, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { HalfFloatType, InstancedMesh, Matrix4, Mesh, type Object3D, PerspectiveCamera, Plane, type Scene, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { water } from '../world/layout';
 import { nature } from './look';
+
+/** Layer 1 is what the water shows on a phone. */
+const REFLECTED = 1;
+/** Smaller than this, in metres, nobody finds it again in moving water. */
+const SMALLEST = 1.3;
 
 /** What the water sees: the world from below its surface, drawn small once a frame before the picture itself. */
 export class Mirror {
@@ -11,14 +16,31 @@ export class Mirror {
   static readonly uniforms = { mirrorMap: { value: null as unknown }, mirrorMatrix: { value: new Matrix4() }, mirrorOn: { value: 0 } };
 
   /** `hidden` is what would cost much and show little: the water itself, grass, fallen leaves. `every` skips frames on a phone. */
-  constructor(private hidden: Object3D[], wide: number, private every: number) {
+  constructor(private hidden: Object3D[], wide: number, private every: number, private simple: boolean) {
+    if (simple) this.camera.layers.set(REFLECTED);
     this.target = new WebGLRenderTarget(wide, Math.round(wide * 0.56), { type: HalfFloatType });
     Mirror.uniforms.mirrorMap.value = this.target.texture;
     Mirror.uniforms.mirrorOn.value = 1;
   }
 
+  /** Sky, trees, houses, boats and people: what makes a reflection. */
+  private choose(scene: Scene): void {
+    const size = new Vector3();
+    const first = new Matrix4();
+    scene.traverse((node) => {
+      if ('isLight' in node) node.layers.enable(REFLECTED);
+      if (!(node instanceof Mesh)) return;
+      node.geometry.boundingSphere ?? node.geometry.computeBoundingSphere();
+      const scale = node instanceof InstancedMesh ? (node.getMatrixAt(0, first), size.setFromMatrixScale(first).y) : size.setFromMatrixScale(node.matrixWorld).y;
+      if ('isSkinnedMesh' in node || !(node.geometry.boundingSphere!.radius * scale < SMALLEST)) node.layers.enable(REFLECTED);
+    });
+  }
+
   render(renderer: WebGLRenderer, scene: Scene, eye: PerspectiveCamera, far = false): void {
     // Away from the water the picture in it may lag behind.
+    if (this.simple && far && this.turn) return;
+    // Things keep arriving while the game loads, so the choice is made anew every few seconds.
+    if (this.simple && this.turn % 300 === 0) this.choose(scene);
     if (this.turn++ % (far ? this.every * 2 : this.every)) return;
     const { camera } = this;
     eye.updateMatrixWorld();

@@ -106,26 +106,35 @@ export function setLook(renderer: WebGLRenderer, light: boolean): void {
     { x0: KITCHEN.x0 - 0.3, x1: KITCHEN.x1, z0: KITCHEN.z0 - 0.3, z1: KITCHEN.z1 + 0.3, high: 2 },
     ...Object.values(NEIGHBOURS).map(({ x, z, w, d }) => ({ x0: x - w / 2 - 0.5, x1: x + w / 2 + 0.5, z0: z - d / 2 - 0.5, z1: z + d / 2 + 0.5, high: 2.7 })),
   ];
+  const underRoof = /* glsl */ `
+    float under = 0.0;
+    ${roofs.map((b) => `{
+      vec2 inner = min(vFogPlace.xz - vec2(${glsl(b.x0)}, ${glsl(b.z0)}), vec2(${glsl(b.x1)}, ${glsl(b.z1)}) - vFogPlace.xz);
+      float deep = min(vFogPlace.z - ${glsl(b.z0)}, ${glsl(b.z1)} - vFogPlace.z);
+      under = max(under, smoothstep(0.0, 0.7, min(inner.x, inner.y)) * (1.0 - smoothstep(${glsl(b.high)}, ${glsl(b.high + 0.5)}, vFogPlace.y)) * (0.12 + 0.24 * smoothstep(0.4, 2.3, deep)));
+    }`).join(' ')}`;
+  const cloudShade = /* glsl */ `
+    vec2 over = vFogPlace.xz + vec2( worldTime * 0.9, worldTime * 0.5 );
+    float shade = 1.0 - clouds * smoothstep( 0.25, 0.85, sin( over.x * 0.055 ) * sin( over.y * 0.047 ) + 0.5 * sin( over.x * 0.11 - over.y * 0.083 ) );`;
+  if (light) {
+    // Both change slowly from place to place, so a phone works them out at the corners and blends in between.
+    for (const chunk of ['fog_pars_vertex', 'fog_pars_fragment'] as const) edit(chunk, 'varying vec3 vFogPlace;', 'varying vec3 vFogPlace;\nvarying float vUnder, vShade;');
+    edit('fog_vertex', '- viewMatrix[ 3 ].xyz );', `- viewMatrix[ 3 ].xyz );\n{ ${underRoof} vUnder = under; }\n{ ${cloudShade} vShade = shade; }`);
+  }
   edit('aomap_fragment', '#ifdef USE_AOMAP', /* glsl */ `
     #ifdef USE_FOG
     {
-      float under = 0.0;
-      ${roofs.map((b) => `{
-        vec2 inner = min(vFogPlace.xz - vec2(${glsl(b.x0)}, ${glsl(b.z0)}), vec2(${glsl(b.x1)}, ${glsl(b.z1)}) - vFogPlace.xz);
-        float deep = min(vFogPlace.z - ${glsl(b.z0)}, ${glsl(b.z1)} - vFogPlace.z);
-        under = max(under, smoothstep(0.0, 0.7, min(inner.x, inner.y)) * (1.0 - smoothstep(${glsl(b.high)}, ${glsl(b.high + 0.5)}, vFogPlace.y)) * (0.12 + 0.24 * smoothstep(0.4, 2.3, deep)));
-      }`).join(' ')}
+      ${light ? 'float under = vUnder;' : underRoof}
       reflectedLight.indirectDiffuse *= 1.0 - under;
       reflectedLight.indirectSpecular *= 1.0 - under;
     }
     #endif
-    #ifdef USE_AOMAP`),
+    #ifdef USE_AOMAP`);
   edit('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', /* glsl */ `getDirectionalLightInfo( directionalLight, directLight );
     #ifdef USE_FOG
     {
-      vec2 under = vFogPlace.xz + vec2( worldTime * 0.9, worldTime * 0.5 );
-      float cloud = sin( under.x * 0.055 ) * sin( under.y * 0.047 ) + 0.5 * sin( under.x * 0.11 - under.y * 0.083 );
-      directLight.color *= 1.0 - clouds * smoothstep( 0.25, 0.85, cloud );
+      ${light ? 'float shade = vShade;' : cloudShade}
+      directLight.color *= shade;
     }
     #endif`);
 }

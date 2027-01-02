@@ -1,7 +1,7 @@
 import type { BufferGeometry, Camera, InstancedMesh } from 'three';
 
 /** From this many metres on a tuft of grass is drawn with fewer, broader blades; nobody can count them from there. */
-const PLAIN_FROM = 11;
+const PLAIN_FROM = 17;
 export type Lawn = { mesh: InstancedMesh; x: number; z: number; full: BufferGeometry; plain: BufferGeometry };
 
 /** Everything is always drawn; what stands far away only takes a simpler shape. */
