@@ -332,7 +332,7 @@ export class Hud {
     ], 'menu');
   }
 
-  private card(image: string, name: string, note: string, side: Children, locked = false): HTMLElement {
+  private card(image: string, name: string, note: string | HTMLElement, side: Children, locked = false): HTMLElement {
     return h('div', { className: locked ? 'card locked' : 'card' }, h('div', { className: 'slot' }, picture(image)), h('div', { className: 'about' }, h('b', {}, name), h('small', {}, note)), ...side);
   }
 
@@ -372,7 +372,7 @@ export class Hud {
     } }, `Bán hết ${goods.length} món`, price(total));
     return [...(kept ? [kept] : []), all, ...goods.map((id) => {
       const count = state.sellable(id);
-      return this.card(id, `${itemName(id)} ×${count}`, hot.includes(id) ? `Đang hút hàng! ${state.price(id, place)} đồng, thường ${priceOn(id, state.day)}` : `${state.price(id, place)} đồng một phần`, [
+      return this.card(id, `${itemName(id)} ×${count}`, hot.includes(id) ? `Hút hàng: ${state.price(id, place)} đồng, thường ${priceOn(id, state.day)}` : `${state.price(id, place)} đồng một phần`, [
         count > 1 && h('button', { className: 'wood', key: `${id}-1`, onclick: () => sell(id, 1) }, 'Bán 1'),
         h('button', { className: 'wood green', key: `${id}-all`, onclick: () => sell(id, count) }, `Bán ${count}`, price(count * state.price(id, place))),
       ]);
@@ -395,7 +395,7 @@ export class Hud {
       return [this.card(crock.recipe, `Khạp ${index + 1}: ${itemName(crock.recipe)}`, left ? `Còn ${left} đêm` : 'Tới ngày rồi', [h('button', { className: 'wood gold', key: `crock-${index}`, disabled: left > 0, onclick: () => on.open(index) }, left ? 'Đang ủ' : 'Giở ra')])];
     });
     const room = state.crocks.includes(null);
-    const recipes = RECIPE_IDS.map((id) => this.card(id, itemName(id), `${RECIPES[id].needs.map(([want, amount]) => `${Math.min(state.sellable(want), amount)}/${amount} ${itemName(want).toLowerCase()}`).join(', ')}. ${RECIPES[id].nights} đêm, bán ${sellPrice(id)} đồng`, [
+    const recipes = RECIPE_IDS.map((id) => this.card(id, itemName(id), h('span', {}, ...RECIPES[id].needs.flatMap(([want, amount]) => { const got = Math.min(state.sellable(want), amount); return [h('span', { className: got < amount ? 'lacks' : '' }, `${got}/${amount} ${itemName(want).toLowerCase()}`), ', ']; }).slice(0, -1), `. ${RECIPES[id].nights} đêm, bán ${sellPrice(id)} đồng`), [
       h('button', { className: 'wood green', key: id, disabled: !state.canCook(id), onclick: () => on.cook(id) }, room ? 'Làm' : 'Hết khạp'),
     ]));
     const cost = state.crockPrice;
@@ -418,12 +418,12 @@ export class Hud {
     const mend = state.nextRepair;
     const repair = mend && this.card(`sua-${mend}`, `Sửa nhà: ${REPAIRS[mend].name}`, `${REPAIR_NOTE[mend]}. +${REPAIR_ENERGY} sức mỗi ngày`, [h('button', { className: 'wood gold', key: 'repair', disabled: state.money < REPAIRS[mend].price, onclick: on.repair }, 'Làm', price(REPAIRS[mend].price))]);
     const wanted = this.stall === 'order' && order ? [
-      ...order.items.map(({ want, amount }) => this.card(want, `${itemName(want)} ×${amount}`, state.owned(want) >= amount ? 'Đủ rồi' : `Còn thiếu ${amount - state.owned(want)}`, [h('span', { className: 'owned' }, `Có ${state.owned(want)}`)])),
       h('button', { className: 'wood gold wide', key: 'ship', disabled: !state.canShip(), onclick: on.ship }, shipIsIn(state.day) ? 'Giao hết cho ghe' : 'Thứ bảy ghe ghé', price(order.money)),
+      ...order.items.map(({ want, amount }) => this.card(want, `${itemName(want)} ×${amount}`, state.owned(want) >= amount ? 'Đủ rồi' : h('span', { className: 'lacks' }, `Còn thiếu ${amount - state.owned(want)}`), [h('span', { className: 'owned' }, `Có ${state.owned(want)}`)])),
     ] : null;
     const cards = wanted ?? (this.stall === 'sell' ? this.sellCards(state, on.sell, 'lane') : [...(repair ? [repair] : []), ...DECOR_IDS.filter((id) => carries(`models/${id}.glb`)).map((id) => this.card(id, DECOR[id].name, DECOR_NOTE[id], state.decor.includes(id)
       ? [h('span', { className: 'owned' }, 'Đã có')]
-      : [h('button', { className: 'wood green', key: id, disabled: state.money < DECOR[id].price, onclick: () => on.decor(id) }, price(DECOR[id].price))]))]);
+      : [h('button', { className: 'wood green', key: id, disabled: state.money < DECOR[id].price, onclick: () => on.decor(id) }, 'Mua', price(DECOR[id].price))]))]);
     this.board('Chợ trên bến', state, tabs, cards, [h('p', {}, this.stall === 'sell' ? line : this.stall === 'order' && order ? MARKET.order(order, shipIsIn(state.day), state.gender, rankOf(state.deliveries)) : MARKET.decor)], this.stall === 'order' ? 'ghe-lon' : 'cho-rau');
   }
 

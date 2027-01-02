@@ -1,9 +1,11 @@
 /** Makes the page behave like a game on a phone: landscape only, full screen, no zooming or text selection. */
 
 const touch = () => matchMedia('(pointer: coarse)').matches;
-/** The size every menu and button is drawn for; the whole set is then enlarged or shrunk to the screen. */
-const DESIGN = { width: 844, height: 420 };
-const MAX_SCALE = 2;
+/**
+ * The size every menu and button is drawn for; the whole set is then enlarged or shrunk to the screen. For fingers that is what
+ * an iPhone leaves between its notch and its home bar, so that there a button keeps its true size. A mouse needs less.
+ */
+const DESIGN = { touch: { width: 720, height: 372, most: 1.4 }, mouse: { width: 844, height: 420, most: 2 } };
 const SMALLEST_WINDOW = { width: 640, height: 360 };
 
 /**
@@ -68,7 +70,8 @@ export function scaleInterface(): void {
   followScreen(() => {
     const room = safe.getBoundingClientRect();
     if (!room.width || !room.height) return;
-    const scale = Math.min(MAX_SCALE, room.width / DESIGN.width, room.height / DESIGN.height);
+    const design = DESIGN[touch() ? 'touch' : 'mouse'];
+    const scale = Math.min(design.most, room.width / design.width, room.height / design.height);
     Object.assign(ui.style, {
       left: `${room.left}px`, top: `${room.top}px`, width: `${room.width / scale}px`, height: `${room.height / scale}px`, transform: `scale(${scale})`,
     });

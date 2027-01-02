@@ -56,7 +56,9 @@ export function findTarget(s: Session, seller: Seller, villagers: Villagers, row
   FORAGE_PLACES.forEach((place, index) => {
     if (stillThere(finds[index], s.state.hour) && !s.state.foraged.includes(index) && gap(place) < Math.min(best, 1.1)) { best = gap(place); found = { kind: 'find', index }; }
   });
-  if (s.state.tools.can_cau) ANGLING.forEach((place, index) => {
+  // With the rod put away, whoever or whatever else is here comes before fishing.
+  const rod = s.held === 'can_cau' && !s.stowed;
+  if (s.state.tools.can_cau && (rod || !found)) ANGLING.forEach((place, index) => {
     if (gap(place) < Math.min(best, 1.2)) { best = gap(place); found = { kind: 'angle', index }; }
   });
   const gear = s.state.goods.luoi + s.state.goods.cau_cam > 0;

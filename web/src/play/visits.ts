@@ -236,7 +236,8 @@ export class Visits {
     await this.s.hud.story([{ picture: 'dem', words: 'Đêm xuống, cả nhà đi ngủ.' }], () => {
       const night = this.s.state.sleep();
       this.s.changed();
-      this.s.at = { x: SPOTS.home.x, z: SPOTS.home.z + 0.4 };
+      // Out at the foot of the steps: beside the bed, one tap too many would sleep the new day away.
+      this.s.at = { x: SPOTS.home.x, z: SPOTS.home.z + 2.1 };
       this.s.facing = 0;
       return { picture: isWet(this.s.state.weather) ? 'sang-mua' : 'sang-nang', words: morning(this.s.state, night) };
     }, 2.4);
