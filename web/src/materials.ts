@@ -22,7 +22,6 @@ float gust = gustAt(root.xz);
 vec2 blown = vec2(0.86, 0.5) * gust * gust * 0.75 + gust * vec2(
   sin(worldTime * (1.3 + wind * 0.5) + root.x * 0.6 + root.z * 0.4 + position.x * 0.7),
   0.7 * cos(worldTime * (1.05 + wind * 0.5) + root.z * 0.7 + position.z * 0.9)) * 0.75;
-if (swingHeight < 0.35) transformed *= 1.0 - smoothstep(reach * 0.65, reach, distance(root.xz, cameraPosition.xz));
 transformed.xz += bend * (blown * mat2(stand[0].xz, stand[2].xz)) / dot(stand[0].xyz, stand[0].xyz);
 ${PUSH}`;
 

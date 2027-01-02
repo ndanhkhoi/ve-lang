@@ -14,8 +14,6 @@ export const nature = {
   wet: { value: 0 },
   /** Where the camera looks (the player's chest) and how wide the view to it is kept open; 0 wide leaves everything standing. */
   sight: { value: new Vector4() },
-  /** How far the short grass is drawn; it shrinks away towards that distance. */
-  reach: { value: 1000 },
   /** Colour the haze takes on towards the sun. */
   glow: { value: new Color(1.16, 1.06, 0.86) },
 };
@@ -23,7 +21,7 @@ export const nature = {
 export const share = (shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms'>) => void Object.assign(shader.uniforms, nature);
 
 const COMMON = /* glsl */ `
-uniform float worldTime, wind, clouds, wet, reach;
+uniform float worldTime, wind, clouds, wet;
 uniform vec3 sunWay, glow;
 uniform vec4 sight;
 /** Gusts cross the land as moving fronts, so a field bends in waves. */

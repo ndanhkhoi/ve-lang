@@ -8,6 +8,7 @@ import {
   ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, GOODS_BOAT, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
+import type { Lawn } from './detail';
 import { bankMap, giveSway, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
 import { bananaPlant, bush, coconuts, coconutPalm, pestGeometry, sesbania, cropGeometry, fruitTree, grassTuft, nipaPalm } from './plants';
 import { Fields, onWall } from './fields';
@@ -355,8 +356,6 @@ export class World {
       plant.position.set(p.x, y + 0.07, p.z);
       plant.rotation.y = (i % 4) * (Math.PI / 2);
       this.soil.push(soil);
-      // A seedling is small, but it is what the player comes to look at.
-      plant.userData.always = true;
       this.crops.push(plant);
       for (const list of [this.pests, this.fedMarks]) {
         const extra = this.add(grain, plain);
@@ -534,6 +533,8 @@ export class World {
     });
   }
 
+  /** The grass in squares, for `Detail`. */
+  readonly lawns: Lawn[] = [];
   private buildGrass(): void {
     const r = random(31);
     const near: Spot[] = [];
@@ -566,10 +567,17 @@ export class World {
         squares.get(key)![kind].push(p);
       }
     }
-    const [low, high] = [grassTuft(1, 0.19), grassTuft(2, 0.5)];
-    for (const square of squares.values()) {
-      if (square.near.length) this.unmirrored.push(...this.scatter(low, blades, square.near, false, 0.15));
-      if (square.tall.length) this.unmirrored.push(...this.scatter(high, blades, square.tall, false, 0.2));
+    const low = { full: grassTuft(1, 0.19), plain: grassTuft(1, 0.19, true) };
+    const high = { full: grassTuft(2, 0.5), plain: grassTuft(2, 0.5, true) };
+    for (const { near, tall } of squares.values()) {
+      for (const [shape, spots, lean] of [[low, near, 0.15], [high, tall, 0.2]] as const) {
+        if (!spots.length) continue;
+        const middle = { x: spots.reduce((sum, p) => sum + p.x, 0) / spots.length, z: spots.reduce((sum, p) => sum + p.z, 0) / spots.length };
+        for (const mesh of this.scatter(shape.full, blades, spots, false, lean)) {
+          this.unmirrored.push(mesh);
+          this.lawns.push({ mesh, ...middle, ...shape });
+        }
+      }
     }
   }
 

@@ -14,7 +14,7 @@ import { blocked, enterFullscreen, feelNative, followScreen, guardViewport, scal
 import { type Person, CLEARING, cleanName, WILD_FROM, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isTool, isWet, itemName, QUESTS, stillThere } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
-import { Far, GRASS_ENDS } from './far';
+import { Detail } from './detail';
 import { FieldWork } from './field-work';
 import { Guide } from './guide';
 import { Input } from './input';
@@ -31,6 +31,7 @@ import { Seller, ticketTray } from './seller';
 import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
+import { pressWithAnyFinger } from './tap';
 import { forgeTools } from './tools';
 import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, takeLabel, CLOSER_TEXT, dishName, CO_SAU, CURE_LABEL, foodText, FORAGE_LABEL, friendship, goal, intro, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, SPOT_LABEL, STOPPED, story, SUPPER_TEXT, tiIdle, TRAP_LABEL, WADING } from './words';
 import { keepUpdated } from './update';
@@ -43,9 +44,9 @@ const GUIDE_KEY = 've-lang/guide';
 const STEP_KEY = 've-lang/step';
 /** '1' once the player asked for light graphics. */
 const PLAIN_KEY = 've-lang/plain';
-/** What is given up first when a device can't keep up: sharpness, then small things further off, then shadows and mirror. */
+/** What is given up when a device can't keep up: sharpness first, shadows and mirror last. Nothing is ever left out of the picture. */
 const STEPS = [
-  { ratio: 1.3, limit: 0.02, extras: true }, { ratio: 1.1, limit: 0.026, extras: true }, { ratio: 1, limit: 0.034, extras: true }, { ratio: 0.85, limit: 0.045, extras: false },
+  { ratio: 1.3, extras: true }, { ratio: 1.1, extras: true }, { ratio: 0.95, extras: true }, { ratio: 0.8, extras: false },
 ] as const;
 const MUSIC_KEY = 've-lang/music';
 /** How far the picture was turned down after the device ran out of graphics memory: 0, 1 or 2. */
@@ -97,7 +98,7 @@ class Game {
   private angler: Angler;
   private contacts: Contacts;
   private guide: Guide;
-  private far: Far | null = null;
+  private detail: Detail;
   private guiding = store.get(GUIDE_KEY) !== '0';
   /** Seconds spent pushing against something, and until the next remark about it. */
   private stuck = 0;
@@ -137,7 +138,7 @@ class Game {
     });
     this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1);
     this.guide = new Guide(scene, arrow);
-    if (light) this.far = new Far(scene);
+    this.detail = new Detail(world.lawns);
     const plain = store.get(PLAIN_KEY) === '1';
     // One step better than last time: whatever slowed the device down then may be over.
     this.step = light ? plain ? STEPS.length - 1 : Math.max(0, Math.min(STEPS.length, Number(store.get(STEP_KEY) ?? 0)) - 1) : 0;
@@ -282,14 +283,14 @@ class Game {
   }
 
   private openBag(): void {
-    if (!this.playing || this.hud.busy || this.busy || this.fieldWork.busy) return;
+    if (!this.playing || this.hud.busy || this.busy) return;
     this.input.release();
     this.sound.tap();
     this.hud.bag(this.state);
   }
 
   private openMenu(): void {
-    if (!this.playing || this.hud.busy || this.busy || this.fieldWork.busy) return;
+    if (!this.playing || this.hud.busy || this.busy) return;
     this.sound.tap();
     this.input.release();
     this.hud.menu(this.state, [
@@ -786,14 +787,14 @@ class Game {
     this.sun.target.position.copy(this.focus);
   }
 
-  /** People cost as much as a house each: those behind the camera or too far off to make out are left out. */
+  /** People cost as much as a house each, so nobody is moved or drawn behind the camera's back. */
   private worthDrawing(p: Vector3): boolean {
     const { position: eye } = this.camera;
     const [dx, dz] = [p.x - eye.x, p.z - eye.z];
     const far = Math.hypot(dx, dz);
     if (far < 9) return true;
     const [ax, az] = [this.focus.x - eye.x, this.focus.z - eye.z];
-    return far < (this.light ? 36 : 60) && (dx * ax + dz * az) / (far * Math.hypot(ax, az) + 1e-6) > 0.35;
+    return (dx * ax + dz * az) / (far * Math.hypot(ax, az) + 1e-6) > 0.35;
   }
 
   private resize(): void {
@@ -823,9 +824,8 @@ class Game {
     this.settle();
   }
   private settle(): void {
-    const { ratio, limit, extras } = STEPS[this.step];
+    const { ratio, extras } = STEPS[this.step];
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, ratio * (this.light ? 1 : 1.5)));
-    if (this.far) this.far.limit = limit;
     this.sun.castShadow = extras;
     Mirror.uniforms.mirrorOn.value = extras ? 1 : 0;
     this.resize();
@@ -898,7 +898,7 @@ class Game {
     this.sound.update(delta);
     if (this.playing) this.swing(delta);
     this.aim(1 - Math.exp(-9 * delta));
-    this.far?.update(this.camera);
+    this.detail.update(this.camera);
     if (this.step < STEPS.length - 1) this.mirror?.render(this.renderer, this.scene, this.camera, shore(this.at) < -11);
     // On a phone the shadows are redrawn every fourth frame, never in the same one as the mirror, so no frame takes much longer than the others.
     if (!this.renderer.shadowMap.autoUpdate) this.renderer.shadowMap.needsUpdate = this.frames++ % 4 === 2;
@@ -908,6 +908,7 @@ class Game {
 
 async function boot(): Promise<void> {
   feelNative();
+  pressWithAnyFinger();
   if (mustInstall()) return showInstallGate();
   scaleInterface();
   let game: Game | undefined;
@@ -931,7 +932,7 @@ async function boot(): Promise<void> {
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio, light ? [1.3, 1, 0.75][ease] : 2));
   setLook(renderer, light);
-  if (light) nature.reach.value = GRASS_ENDS;
+
   renderer.toneMappingExposure = 0.94;
   renderer.shadowMap.enabled = ease < 2;
   renderer.shadowMap.type = PCFShadowMap;

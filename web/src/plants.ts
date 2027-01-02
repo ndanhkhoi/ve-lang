@@ -156,13 +156,14 @@ export function bush(seed: number): { leaves: BufferGeometry; flowers: BufferGeo
   return { leaves: shape.build(normals), flowers: flowers.build() };
 }
 
-export function grassTuft(seed: number, height: number): BufferGeometry {
+/** `plain`: three broad blades instead of seven fine ones, for a distance. */
+export function grassTuft(seed: number, height: number, plain = false): BufferGeometry {
   const r = random(seed);
   const shape = new Shape();
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < (plain ? 3 : 7); i++) {
     shape.blade({
-      at: V(r(-0.14, 0.14), -0.02, r(-0.13, 0.13)), yaw: r(0, TAU), pitch: r(0.95, 1.5), length: height * r(0.55, 1.1), width: 0.017, droop: r(0.3, 1.2),
-      segments: 2, color: hex('#3f5a1f'), tip: mix(hex('#7c9a40'), hex('#a5a558'), r()),
+      at: V(r(-0.14, 0.14), -0.02, r(-0.13, 0.13)), yaw: r(0, TAU), pitch: r(0.95, 1.5), length: height * r(0.55, 1.1), width: plain ? 0.042 : 0.017, droop: r(0.3, 1.2),
+      segments: plain ? 1 : 2, color: hex('#3f5a1f'), tip: mix(hex('#7c9a40'), hex('#a5a558'), r()),
     });
   }
   return shape.build();
