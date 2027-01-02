@@ -273,7 +273,12 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
 
   // Strings for the garlic and maize that dry under the eave, hats on the posts, this year's calendar.
   for (const { x, z } of DRYING) goods.tube([V(x, top - 0.1, z), V(x, DRYING_HIGH + 0.44, z)], () => 0.005, () => hex('#8d7a4e'), 4);
-  for (const x of [bays[0], bays[3]]) goods.tube([V(x, 1.72, pz1 - 0.06), V(x, 1.75, pz1 + 0.1)], (t) => 0.21 * (1 - t) + 0.003, () => hex('#a8935f'), 20);
+  // A nón lá hangs on a nail by its chin strap, and so its brim tips away from the post; hoops show through the leaf.
+  for (const x of [bays[0], bays[3]]) {
+    const [brim, top] = [V(x, 1.66, pz1 + 0.1), V(x + 0.01, 1.6, pz1 + 0.28)];
+    goods.tube(Array.from({ length: 13 }, (_, i) => brim.clone().lerp(top, i / 12)), (t) => 0.21 * (1 - t) + 0.004, (t) => hex(Math.round(t * 12) % 2 ? '#c9b787' : '#a8935f'), 20);
+    for (const s of [-1, 1]) goods.tube([V(x + s * 0.17, 1.72, pz1 + 0.1), V(x + s * 0.06, 1.88, pz1 + 0.1), V(x, 1.95, pz1 + 0.09)], () => 0.006, () => hex('#7a3f5a'), 5);
+  }
   goods.block(V(0.26, 0.17, 0.008), at(door[1] + 0.2, floor + 1.58, z1 + 0.035), hex('#a8231d'));
   goods.block(V(0.24, 0.2, 0.008), at(door[1] + 0.2, floor + 1.4, z1 + 0.035), hex('#e0dccd'));
   goods.block(V(0.09, 0.1, 0.002), at(door[1] + 0.2, floor + 1.41, z1 + 0.041), hex('#a8231d'));

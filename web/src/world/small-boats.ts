@@ -103,7 +103,7 @@ export function noodleBoat(): Parts {
   plain.tube([V(-0.52, 0.2, 0.2), V(-0.5, 0.3, 0.2), V(-0.4, 0.3, 0.2), V(-0.38, 0.2, 0.2)], () => 0.008, () => shade(tin, 0.6), 5);
   turned(plain, V(-0.42, SOLE, -0.1), [[0.03, 0], [0.035, 0.1]], hex('#a8743e'), 8);
   for (let i = 0; i < 9; i++) plain.tube([V(-0.42, SOLE + 0.02, -0.1), V(-0.42 + r(-0.03, 0.03), SOLE + 0.21, -0.1 + r(-0.03, 0.03))], () => 0.004, () => hex('#c99c5c'), 4);
-  parasol(parts, V(0, SOLE, -0.02), 1.86, 1.0, [hex('#c43d2e'), hex('#e6b53f')], V(0.07, 0, 0.04));
+  parasol(parts, V(0, SOLE, -0.02), 1.86, 1.0, [hex('#3f7486'), hex('#d6c8a6')], V(0.07, 0, 0.04));
   // The paddle rests across the rails.
   plain.tube([V(-1.3, 0.5, -0.62), V(-1.0, 0.5, 0.62)], () => 0.017, () => hex('#9a6c3c'), 7);
   timber.block(V(0.14, 0.022, 0.42), place(-0.95, 0.5, 0.84, 0.23), hex('#8f6236'));

@@ -109,6 +109,9 @@ export function plantTrees(b: Builder): void {
   grove('tram', 8.4, edge(200, 15, [0.8, 1.35]));
   grove('bank', 2.1, edge(190, 5, [0.9, 1.7]));
   grove('nipa', 3.6, edge(110, 7, [0.6, 1.1]));
+  // Behind all that a tall dark wall of leaves, for whoever looks straight through.
+  grove('tram', 8.4, edge(90, 3, [0.9, 1.2]).map((p) => ({ ...p, x: p.x + Math.sign(p.x - (FOREST.x0 + FOREST.x1) / 2) * 9, z: p.z < FOREST.z0 ? p.z - 13 : p.z })));
+  grove('bank', 2.1, edge(80, 3, [2, 2.8]).map((p) => ({ ...p, z: p.z < FOREST.z0 ? p.z - 7 : p.z })));
   paperbarks(ISLETS.flatMap((i) => Array.from({ length: 5 }, (_, k) => ({ x: i.x + Math.cos(k * 1.3) * i.r * 0.5, z: i.z + Math.sin(k * 1.3) * i.r * 0.5, turn: r(0, 6.3), scale: r(0.8, 1.1) }))));
   // One beside every place where bees may hang their comb.
   paperbarks(WILD_PLACES.map((p, i) => { const islet = ISLETS[i >> 1]; const d = Math.hypot(p.x - islet.x, p.z - islet.z); return { x: p.x + ((islet.x - p.x) / d) * 0.34, z: p.z + ((islet.z - p.z) / d) * 0.34, turn: i, scale: 1 }; }));
@@ -116,8 +119,8 @@ export function plantTrees(b: Builder): void {
   for (const [tree, { high, spots }] of groves) b.scatter(treePicture(tree, high), tree === 'tram' ? shaded : painted, spots);
   kinds.forEach(({ trunk, crown }, k) => {
     const mine = standing.filter((_, i) => i % kinds.length === k);
-    b.scatter(trunk, barks, mine);
-    b.scatter(crown, cards, mine);
+    b.scatter(trunk, barks, mine, true, 0.1);
+    b.scatter(crown, cards, mine, true, 0.1);
   });
   // Wide crowns would hang over the canal and the way into the forest, and boats pass there.
   const offCanal = (p: Point) => !inside(CANAL_WEST, p, -2.6) && !inside(FOREST_MOUTH, p, -2.4);
@@ -126,14 +129,15 @@ export function plantTrees(b: Builder): void {
   b.scatter(tree.trunk, thinNear(b.textures.surface('palmbark', 1, { vertexColors: true, color: '#c9b9a0' })), treeSpots);
   b.scatter(tree.crown, cards, treeSpots);
   const shrub = bush(3);
-  const hedge: Spot[] = HEDGE.map((p) => ({ ...p, scale: r(0.5, 0.62), turn: r(0, 6.3) }));
+  // Clipped by nobody: every bush has its own size and its own place in the row, and some have no flowers today.
+  const hedge: Spot[] = HEDGE.map((p) => ({ x: p.x + r(-0.12, 0.12), z: p.z + r(-0.14, 0.14), scale: r(0.42, 0.68), turn: r(0, 6.3) }));
   b.scatter(shrub.leaves, cards, [
     ...bank(170, 1.5, 16, [0.9, 1.9]).filter(offCanal),
     ...behind(60, 27.6, 36, [0.8, 1.6]), ...line(90, (t) => horizon(t, 5), [1.8, 3]), ...line(60, (t) => across(t, 6), [1.3, 2.4]).filter(offCanal), ...line(70, (t) => south(t, 6), [1, 1.9]),
     ...hedge,
   ]);
   b.brush.push(...HEDGE);
-  b.scatter(shrub.flowers, flower, hedge, false);
+  b.scatter(shrub.flowers, flower, hedge.filter((_, i) => (i * 7) % 10 < 6), false);
 
   const floating: Spot[] = [];
   for (let tries = 0; tries < 9000 && floating.length < few(44); tries++) {

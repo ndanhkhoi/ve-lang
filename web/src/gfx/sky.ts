@@ -7,7 +7,7 @@ import { nature, share } from './look';
 import { clock } from '../core/clock';
 import type { Point } from '../world/layout';
 import { Fireflies } from './fireflies';
-import { RainSplash } from './rain-splash';
+import { EaveDrips, RainSplash } from './rain-splash';
 
 /** What the weather does to the light of the hour. */
 type Mood = { sun: number; sky: number; around: number; fill: number; haze: string; grey: number; thick: number; wind: number; clouds: number };
@@ -20,8 +20,8 @@ const MOODS: Record<WeatherId, Mood> = {
 
 /** The light through the day, by the hour. Between two rows everything blends. */
 const HOURS = [
-  { at: 0, sun: '#8fb8ff', power: 3.3, around: 0.22, fill: 1.6, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
-  { at: 4.8, sun: '#8fb8ff', power: 3.2, around: 0.23, fill: 1.6, haze: '#2f5070', sky: '#27466c', glow: 1, stars: 1 },
+  { at: 0, sun: '#8fc0ff', power: 2.9, around: 0.22, fill: 1.6, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
+  { at: 4.8, sun: '#8fc0ff', power: 3.2, around: 0.23, fill: 1.6, haze: '#2f5070', sky: '#27466c', glow: 1, stars: 1 },
   { at: 5.5, sun: '#ffae84', power: 0.8, around: 0.85, fill: 1.3, haze: '#c2a8b4', sky: '#8a8fb8', glow: 1.35, stars: 0.1 },
   { at: 6.2, sun: '#ffbe80', power: 5.2, around: 0.86, fill: 1.0, haze: '#f5d8b8', sky: '#e6d3cc', glow: 1.3, stars: 0 },
   { at: 7.5, sun: '#ffdba8', power: 5.7, around: 0.78, fill: 0.72, haze: '#c4e2f2', sky: '#fbf7ee', glow: 1.14, stars: 0 },
@@ -30,8 +30,8 @@ const HOURS = [
   { at: 16, sun: '#ffcb85', power: 5.7, around: 0.74, fill: 0.78, haze: '#f3dcae', sky: '#fbe6c6', glow: 1.3, stars: 0 },
   { at: 17.7, sun: '#ffab66', power: 5.0, around: 0.82, fill: 0.95, haze: '#f4c79c', sky: '#ecc4ae', glow: 1.38, stars: 0 },
   { at: 18.3, sun: '#ff9e74', power: 0.8, around: 0.62, fill: 1.2, haze: '#a88fa6', sky: '#a38fa8', glow: 1.35, stars: 0.15 },
-  { at: 19.2, sun: '#8fb8ff', power: 3.2, around: 0.23, fill: 1.6, haze: '#284664', sky: '#213e62', glow: 1, stars: 1 },
-  { at: 24, sun: '#8fb8ff', power: 3.3, around: 0.22, fill: 1.6, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
+  { at: 19.2, sun: '#8fc0ff', power: 3.2, around: 0.23, fill: 1.6, haze: '#284664', sky: '#213e62', glow: 1, stars: 1 },
+  { at: 24, sun: '#8fc0ff', power: 2.9, around: 0.22, fill: 1.6, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
 ].map((row) => ({ ...row, sun: new Color(row.sun), haze: new Color(row.haze), sky: new Color(row.sky) }));
 
 const DAY = { above: new Color('#e9f0ff'), below: new Color('#c9a982') };
@@ -124,13 +124,14 @@ export class Sky {
           vec3 p = head + fall * position.y * (0.1 + 0.34 * seed.w * seed.w) * (1.0 + 0.05 * away) + side * position.x * (0.0011 + 0.00062 * away);
           at = vec2(position.x, position.y);
           // Close drops rush past as a blur; further off they thin out into a grey veil.
-          thin = (0.1 + 0.34 * seed.w) * smoothstep(0.8, 3.0, away) * mix(1.0, 0.42, smoothstep(4.0, 9.0, away)) * (1.0 - smoothstep(10.0, 12.0, away));
+          thin = (0.16 + 0.42 * seed.w) * smoothstep(0.8, 3.0, away) * mix(1.0, 0.42, smoothstep(4.0, 9.0, away)) * (1.0 - smoothstep(10.0, 12.0, away));
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: 'uniform vec3 tint; varying vec2 at; varying float thin;\nvoid main() { gl_FragColor = vec4(mix(tint, vec3(1.0), 0.7), thin * (1.0 - at.y) * (1.0 - abs(at.x)));\n#include <colorspace_fragment>\n}',
     });
     share(streaks);
     this.splash = new RainSplash(scene);
+    this.drips = new EaveDrips(scene);
     this.fireflies = new Fireflies(scene);
     this.rain = new Mesh(drop, streaks);
     this.rain.frustumCulled = false;
@@ -140,6 +141,7 @@ export class Sky {
   }
 
   private fireflies: Fireflies;
+  private drips: EaveDrips;
 
   set(weather: WeatherId): void {
     if (weather === this.weather) return;
@@ -199,6 +201,8 @@ export class Sky {
 
   update(delta: number, camera: Vector3, hour: number, player: Point, dots: number): void {
     this.fireflies.update(this.dark, nature.wet.value, dots);
+    // A soaked roof goes on dripping for a while after the rain.
+    this.drips.running = nature.wet.value > 0.55;
     this.splash.update(delta, player, this.weather === 'dong' ? 1 : isWet(this.weather) ? 0.7 : 0);
     if (Math.abs(hour - this.hour) > 0.01) { this.hour = hour; this.light(); }
     this.dome.position.copy(camera);

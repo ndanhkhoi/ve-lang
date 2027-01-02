@@ -65,7 +65,8 @@ export function furnish(b: Builder): Group[] {
   if (!b.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: -9.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
   put('wooden_bucket_02', [{ x: 1.5, z: 7.3, scale: 1 }, { x: -9.9, z: 8.5, y: 0.1, scale: 1 }]);
   // Lu nước catch the rain from every roof, and each yard has its altar to heaven.
-  put('jar', [...JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })), ...CROCK_PLACES.slice(0, CROCKS).map((p, i) => ({ ...p, scale: 0.62, turn: i * 1.7 }))]);
+  const jarShine = (o: Object3D) => o.traverse((node) => { if (node instanceof Mesh) (node.material as MeshStandardMaterial).roughness = 1.5; });
+  put('jar', [...JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })), ...CROCK_PLACES.slice(0, CROCKS).map((p, i) => ({ ...p, scale: 0.62, turn: i * 1.7 }))], jarShine);
   // The others stand there once they have been bought.
   const moreCrocks = CROCK_PLACES.slice(CROCKS).map(({ x, z }, i) => {
     const crock = new Group();

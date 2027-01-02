@@ -177,7 +177,7 @@ function cakeTable(light: boolean): Parts {
   plain.block(V(0.12, 0.09, 0.02), place(s.x - 0.02, 0.13, s.z - 0.172), hex('#2a1610')).block(V(0.08, 0.05, 0.022), place(s.x - 0.02, 0.12, s.z - 0.174), hex('#f08a2c'));
   plain.tube([0.34, 0.36, 0.56, 0.58].map((h) => s.clone().setY(h)), (t) => [0.17, 0.185, 0.185, 0.195][Math.round(t * 3)], () => hex('#b9c0c2'), 20);
   plain.tube([0.58, 0.62, 0.645, 0.646].map((h) => s.clone().setY(h)), (t) => [0.195, 0.14, 0.05, 0][Math.round(t * 3)], () => hex('#cdd3d4'), 20).fruit(s.clone().setY(0.665), V(0.022, 0.018, 0.022), () => hex('#3a3a3a'), undefined, 8, 6);
-  parasol(parts, V(-0.55, 0, 0.5), 2.25, 1.15, [hex('#b8392f'), hex('#eadfc8')]);
+  parasol(parts, V(-0.55, 0, 0.5), 2.25, 1.15, [hex('#a8463a'), hex('#d9c6a4')]);
   return parts;
 }
 
