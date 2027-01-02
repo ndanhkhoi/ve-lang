@@ -2,7 +2,8 @@ import { Color, type Group, Matrix4, type Scene, Vector3 } from 'three';
 import { random } from '../gfx/shapes';
 import { place, V } from './builder';
 import { BAMBOO, bamboo, basket, blank, cabbage, type Craft, gable, greenStripes, hammock, hex, joined, parasol, type Parts, pineapple, pumpkin, type Random, ribs, ROPE, shade, veil } from './craft';
-import { CAFE, CAKES, CLOTHES, groundHeight, type Point, SLIP, STALLS, TRELLIS } from './layout';
+import { BICYCLES, CAFE, CAKES, CLOTHES, COOP, groundHeight, type Point, SLIP, STALLS, TARPS, TRELLIS } from './layout';
+import { bicycle, coop, tarpStall } from './market-things';
 import { buildNeighbourHouses } from './neighbour-houses';
 import { luffaTrellis } from './trellis';
 
@@ -14,6 +15,9 @@ export function buildTrades(scene: Scene, craft: Craft): Group {
     put(craft.stand(coffeeHut(craft.light)), CAFE), put(craft.stand(slipway()), SLIP), put(craft.stand(cakeTable(craft.light)), CAKES),
     ...STALLS.map((p, i) => put(craft.stand(stall(craft.light, i)), p, (i - 1) * 0.06)),
   ]), 0.7));
+  scene.add(joined([...BICYCLES.map((p) => put(craft.stand(bicycle(craft.light)), p, p.turn)), put(craft.stand(coop(craft.light)), COOP)]));
+  // A tarpaulin stretched at head height would otherwise fill the whole view of somebody behind it.
+  scene.add(veil(joined(TARPS.map((p, i) => put(craft.stand(tarpStall(craft.light, i)), p, p.turn))), 0.35));
   scene.add(put(craft.stand(linePosts()), CLOTHES, Math.PI / 2));
   scene.add(veil(put(craft.stand(luffaTrellis(craft.light)), TRELLIS), 0.4));
   const washing = craft.stand(ourWashing());

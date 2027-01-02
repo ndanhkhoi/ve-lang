@@ -254,6 +254,8 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         image *= clamp(1.0 - 3.4 * tilt * (1.0 - 0.8 * raining) * (1.0 - smoothstep(20.0, 55.0, vFogDepth)), 0.5, 1.75);
         // Brown water never gives the blue of the sky back whole.
         image = mix(image, dot(image, vec3(0.3, 0.55, 0.15)) * vec3(1.0, 0.99, 0.95), 0.18);
+        // The rice stands in a hand's breadth of muddy water, which shows more of its bed than of the sky.
+        image *= mix(vec3(1.0), vec3(0.62, 0.58, 0.46), smoothstep(29.0, 32.0, vFogPlace.x));
         reflectedLight.indirectSpecular = image * vec3(0.96, 1.0, 0.88) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post)) * (1.0 - 0.86 * duckweed);
         // Crests that catch the sun blink in scattered points.
         vec3 half_ = normalize(normalize(cameraPosition - vFogPlace) + sunWay);

@@ -6,7 +6,7 @@ import { random, Shape } from '../gfx/shapes';
 import { CROCKS } from '../rules/homestead';
 import { Builder, type Spot, UP, V } from './builder';
 import { nearPath, plotGap } from './greenery';
-import { ALTARS, BASINS, BICYCLES, COOP, CROCK_PLACES, DRYING, DRYING_HIGH, floorHeight, groundHeight, HAMMOCK, HAYSTACK, HOUSE, JARS, KITCHEN, NEIGHBOURS, PORCH, PORCH_FLOOR, shore, TARPS, TEA } from './layout';
+import { ALTARS, BASINS, CROCK_PLACES, DRYING, DRYING_HIGH, floorHeight, groundHeight, HAMMOCK, HAYSTACK, HOUSE, JARS, KITCHEN, NEIGHBOURS, PORCH, PORCH_FLOOR, shore, TEA } from './layout';
 
 /** Everything that stands about in yards, on the lane and at the market. Returns the crocks that appear once they are bought. */
 export function furnish(b: Builder): Group[] {
@@ -14,12 +14,12 @@ export function furnish(b: Builder): Group[] {
   const net = new Shape();
   const [from, to] = [V(PORCH.x1 - 0.05, 1.62, HAMMOCK.z), V(HAMMOCK.x, 1.62, HAMMOCK.z)];
   const across = to.clone().sub(from).setY(0).normalize().cross(UP);
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 48; i++) {
     const at = (k: number, s: number) => {
-      const t = k / 24;
-      return from.clone().lerp(to, t).addScaledVector(across, s * 0.3 * Math.sin(Math.PI * t) ** 0.6).add(V(0, -0.9 * Math.sin(Math.PI * t) ** 0.8 + Math.abs(s) * 0.06, 0));
+      const t = k / 48;
+      return from.clone().lerp(to, t).addScaledVector(across, s * 0.3 * Math.sin(Math.PI * t) ** 0.6).add(V(0, -0.9 * Math.sin(Math.PI * t) ** 0.8 + s * s * 0.1, 0));
     };
-    for (const [s0, s1] of [[-1, 0], [0, 1]]) net.quad([at(i, s0), at(i, s1), at(i + 1, s1), at(i + 1, s0)], [[0, 0], [1, 0], [1, 1], [0, 1]], new Color(i % 2 ? '#a3926f' : '#8d7c5c'));
+    for (const [s0, s1] of [[-1, -0.5], [-0.5, 0], [0, 0.5], [0.5, 1]]) net.quad([at(i, s0), at(i, s1), at(i + 1, s1), at(i + 1, s0)], [[0, 0], [1, 0], [1, 1], [0, 1]], new Color(i % 4 < 2 ? '#a3926f' : '#97866a'));
   }
   b.add(net.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }));
 
@@ -81,12 +81,8 @@ export function furnish(b: Builder): Group[] {
   put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
   put('pots', [{ x: NEIGHBOURS.thatch.x - 2.5, z: NEIGHBOURS.thatch.z - 3.2, turn: Math.PI / 2 }, { x: 8.55, z: 10.35, turn: 0.3 }]);
   put('d-bong-giay', [{ x: NEIGHBOURS.tin.x + 2.9, z: NEIGHBOURS.tin.z - 4, scale: 0.8, turn: 1 }, { x: NEIGHBOURS.tin.x + 3.1, z: NEIGHBOURS.tin.z - 2.5, scale: 0.62, turn: 3 }]);
-  // A tarpaulin stretched at head height would otherwise fill the whole view of somebody behind it.
-  put('sap-bat', TARPS, (o) => o.traverse((node) => { if (node instanceof Mesh) { const skin = node.material as MeshStandardMaterial; skin.defines = { ...skin.defines, VEIL: '0.35' }; } }));
-  put('xe-dap', BICYCLES);
   put('thau-ca', [{ ...BASINS, turn: 0.1 }]);
   for (const kind of ['garlic', 'corn'] as const) put(kind, DRYING.filter((d) => d.kind === kind).map((d) => ({ ...d, y: DRYING_HIGH, scale: 0.85 })));
-  put('coop', [{ ...COOP, turn: 0 }]);
   put('haystack', [{ ...HAYSTACK, turn: 0.6 }]);
   put('shrine', [{ x: (HOUSE.x0 + HOUSE.x1) / 2, z: HOUSE.z1 - 1.4, y: PORCH_FLOOR, turn: 0 }]);
   put('stove-bench', [{ x: KITCHEN.x0 + 1.15, z: KITCHEN.z0 + 0.5, turn: Math.PI, scale: 0.84 }]);
