@@ -24,6 +24,7 @@ import { Land } from './land';
 import { BRIDGE, BRIDGE_SPANS, DECOR_SPOTS, DOCK, FORAGE_PLACES, GOODS_BOAT, groundHeight, lilyBeside, MARKET_BOATS, paddy, PADDY_LEVEL, placed, PLOTS, type Point, shore, smoothstep, TRAPS, water, WATER_LEVEL } from './layout';
 import { Nest } from './nest';
 import { Passing } from './passing';
+import { PestSigns } from './pest-signs';
 import { furnish } from './props';
 import { Repairs } from './repairs';
 import { RiverLife } from './river-life';
@@ -50,7 +51,10 @@ export class World {
   private village: Village;
   passing!: Passing;
   private crop = leaves(0.035, 0.8);
+  /** What something is eating turns yellow. */
+  private sick = leaves(0.035, 0.8, { color: new Color(2.1, 1.35, 0.5) });
   private ripe: MeshStandardMaterial;
+  private pestSigns: PestSigns;
   private ripeShapes = new Map<CropId, BufferGeometry>();
 
   constructor(private scene: Scene, manager: LoadingManager, private models: GLTFLoader, light: boolean) {
@@ -59,6 +63,7 @@ export class World {
     this.nest = new Nest(scene);
     this.yard = new Boatyard(scene, this.b.craft, light);
     this.river = new RiverLife(scene, this.yard, this.b.craft, (file, into, y) => this.b.model(file, into, y));
+    this.pestSigns = new PestSigns(scene);
     this.ripe = leaves(0.05, 0.8, { map: this.b.textures.load('plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
     this.marker = this.buildMarker();
     this.buildLand();
@@ -109,12 +114,13 @@ export class World {
         const ripe = plot.growth >= CROPS[plot.crop].days;
         if (ripe && !this.ripeShapes.has(plot.crop)) this.ripeShapes.set(plot.crop, cropPicture(plot.crop));
         this.crops[i].geometry = ripe ? this.ripeShapes.get(plot.crop)! : cropGeometry(plot.crop, plot.growth);
-        this.crops[i].material = ripe ? this.ripe : this.crop;
+        this.crops[i].material = ripe ? this.ripe : plot.pest ? this.sick : this.crop;
       }
       this.pests[i].visible = plot.pest !== null;
       if (plot.pest) this.pests[i].geometry = pestGeometry(plot.pest);
       this.fedMarks[i].visible = plot.fed !== null;
     });
+    this.pestSigns.refresh(state);
     state.traps.forEach((trap, i) => {
       for (const [kind, mesh] of Object.entries(this.gear[i])) mesh.visible = trap?.kind === kind;
     });
@@ -143,6 +149,7 @@ export class World {
   see(camera: PerspectiveCamera, focus: Vector3): void {
     const view = viewOf(camera);
     for (const herd of this.b.herds) herd.update(view, camera.position, focus);
+    this.pestSigns.update(camera);
   }
 
   /** How high the turned earth is under somebody's feet. */
