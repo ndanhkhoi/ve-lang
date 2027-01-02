@@ -11,7 +11,7 @@ import { Angler, type Strike } from './angler';
 import { Animals } from './animals';
 import { carries, fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, followScreen, guardViewport, scaleInterface, view } from './device';
-import { type Person, CLEARING, cleanName, WILD_FROM, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isTool, isWet, itemName, QUESTS, stillThere } from './farm-state';
+import { type CropId, type Person, CLEARING, cleanName, WILD_FROM, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isTool, isWet, itemName, QUESTS, stillThere } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
 import { Detail } from './detail';
@@ -76,6 +76,8 @@ function loadGame(): FarmState | null {
 class Game {
   private state = new FarmState('');
   private held: Held = 'hoe';
+  /** The seed held last; sowing goes on with it. */
+  private seed: CropId | null = null;
   private target: Target = null;
   private at: Point = { ...START };
   private facing = Math.PI;
@@ -279,6 +281,7 @@ class Game {
 
   private hold(id: Held): void {
     this.held = id;
+    if (isCrop(id)) this.seed = id;
     this.people.player.take(isTool(id) ? id : null);
   }
 
@@ -346,14 +349,14 @@ class Game {
     this.pressed = this.hud.pressed || this.input.working ? this.pressed + delta : 0;
     if (this.pressed < 0.45 || this.fieldWork.busy || this.hud.busy || this.busy || this.target?.kind !== 'plot') return;
     const { index } = this.target;
-    if (this.state.isWild(index) || (!this.state.toTake(index, this.held) && this.state.blockedReason(index, this.held))) return;
+    if (this.state.isWild(index) || (!this.state.toTake(index, this.held, this.seed) && this.state.blockedReason(index, this.held))) return;
     this.startWork(index);
   }
 
   private startWork(index: number): void {
     const { state, held } = this;
     if (state.isWild(index)) return this.clearBed();
-    const take = state.toTake(index, held);
+    const take = state.toTake(index, held, this.seed);
     if (take) return this.choose(take);
     const reason = state.blockedReason(index, held);
     if (reason) {
@@ -656,7 +659,7 @@ class Game {
     if (found.kind === 'find') return this.hud.prompt(FORAGE_LABEL[finds[found.index]!]!, finds[found.index]!);
     const { pest } = this.state.plots[found.index];
     if (this.state.isWild(found.index)) return this.hud.prompt(`Dọn liếp, ${CLEARING} đồng`, 'sickle', this.state.money >= CLEARING);
-    const take = this.state.toTake(found.index, this.held);
+    const take = this.state.toTake(found.index, this.held, this.seed);
     if (take) return this.hud.prompt(takeLabel(take), isTool(take) ? take : `giong-${take}`);
     const action = this.state.nextAction(found.index, this.held);
     if (!action) return this.hud.prompt('Ướt rồi', '', false);

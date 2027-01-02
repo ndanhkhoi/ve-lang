@@ -393,6 +393,10 @@ describe('what has to be in the hand', () => {
     expect(state.toTake(0, 'hoe')).toBeNull();
     state.work(0, 'hoe');
     expect(state.toTake(0, 'hoe')).toBe('lua');
+    // The seed chosen last goes on being sown while there is any.
+    state.seeds.cai = 1;
+    state.seeds.muong = 1;
+    expect([state.toTake(0, 'hoe', 'cai'), state.toTake(0, 'hoe', 'khoai')]).toEqual(['cai', 'muong']);
     state.work(0, 'lua');
     expect(state.toTake(0, 'lua')).toBe('can');
     state.work(0, 'can');

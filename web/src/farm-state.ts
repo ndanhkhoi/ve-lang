@@ -374,11 +374,11 @@ export class FarmState {
     return plot.watered ? null : 'water';
   }
 
-  /** What has to be taken up first to do the next job on a plot; null when the right thing is already in the hand. */
-  toTake(index: number, held: Held): Held | null {
+  /** What has to be taken up first to do the next job on a plot; null when the right thing is already in the hand. `seed` is sown as long as there is any. */
+  toTake(index: number, held: Held, seed: CropId | null = null): Held | null {
     const action = this.nextAction(index, held);
     if (!action) return null;
-    if (action === 'plant') return isCrop(held) ? null : CROP_IDS.find((id) => this.seeds[id] > 0) ?? null;
+    if (action === 'plant') return isCrop(held) ? null : seed && this.seeds[seed] > 0 ? seed : CROP_IDS.find((id) => this.seeds[id] > 0) ?? null;
     const tool = toolFor(action, this.plots[index].crop);
     return tool && tool !== held ? tool : null;
   }

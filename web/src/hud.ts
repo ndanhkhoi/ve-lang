@@ -33,6 +33,7 @@ export type ShopActions = { sell(id: CropId | GoodId, amount: number): void; see
 
 export type MarketActions = { sell(id: CropId | GoodId, amount: number): void; decor(id: DecorId): void; ship(): void; repair(): void };
 
+const HOP: Keyframe[] = [{ transform: 'none' }, { transform: 'translateY(-9px) scale(1.16) rotate(-5deg)', offset: 0.38 }, { transform: 'translateY(0) scale(.95)', offset: 0.72 }, { transform: 'none' }];
 type Stall = 'sell' | 'order' | 'decor';
 
 /** Paintings that fill the screen beside a board, and which part of their height matters most. */
@@ -57,6 +58,8 @@ export class Hud {
   private stall: Stall = 'sell';
   private chosen: { id: CropId | GoodId; seed: boolean } | null = null;
   private barKey = '';
+  /** The frame around what is held; it glides from slot to slot. */
+  private glow = h('i', { id: 'glow' });
   /** The big button is held down. */
   pressed = false;
 
@@ -160,14 +163,21 @@ export class Hud {
         return slot;
       }));
     }
-    for (const slot of bar.children as HTMLCollectionOf<HTMLElement>) {
+    const glow = this.glow;
+    if (glow.parentElement !== bar) bar.append(glow);
+    for (const slot of bar.querySelectorAll<HTMLElement>('.slot')) {
       const id = slot.dataset.key as Held;
       const count = isTool(id) ? null : isCrop(id) ? state.seeds[id] : state.goods[id];
       if (count !== null) slot.querySelector('b')!.textContent = String(count);
+      const taken = id === held && slot.getAttribute('aria-checked') === 'false';
       slot.setAttribute('aria-checked', String(id === held));
+      // What has just been taken up hops once in its slot.
+      if (taken) slot.querySelector('img')!.animate(HOP, { duration: 380, easing: 'ease-out' });
       slot.setAttribute('aria-label', `${isCrop(id) ? 'Giống ' : ''}${itemName(id)}${count === null ? '' : `: ${count}`}`);
       slot.classList.toggle('empty', count === 0);
-      if (id === held && key) slot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (id !== held) continue;
+      slot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      glow.style.transform = `translateX(${slot.offsetLeft}px)`;
     }
     this.fade('#bar');
     $('#held').textContent = `${isCrop(held) ? 'Giống ' : ''}${isCrop(held) ? itemName(held).toLowerCase() : itemName(held)}`;
