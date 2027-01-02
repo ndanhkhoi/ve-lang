@@ -565,13 +565,17 @@ export class World {
       }
     }
     // In the forest they lie in the still water between the trunks.
-    for (let tries = 0; tries < 900 && tries < few(900); tries++) {
-      const center = random(Math.floor(tries / 14) + 900);
-      const p = { x: center(FOREST.x0, FOREST.x1) + r(-1.7, 1.7), z: center(FOREST.z0, FOREST.z1 + 4) + r(-1.4, 1.4) };
-      if (tries % 14 < 6 && shore(p) > 0.5) floating.push({ ...p, y: WATER_LEVEL - 0.1, scale: r(0.4, 0.8), turn: r(0, 6.3) });
+    const still: Spot[] = [];
+    for (let tries = 0; still.length < few(84); tries++) {
+      const center = random(Math.floor(tries / 4) + 900);
+      const p = { x: center(FOREST.x0, FOREST.x1) + r(-1.5, 1.5), z: center(FOREST.z0, FOREST.z1 + 4) + r(-1.2, 1.2) };
+      if (shore(p) > 0.5) still.push({ ...p, y: WATER_LEVEL - 0.1, scale: r(0.6, 1.1), turn: r(0, 6.3) });
     }
     this.models.load('models/luc-binh.glb', ({ scene }) => {
       this.floats.push(...this.instances(scene, floating));
+      // In four squares, so that only those in view are drawn.
+      const middle = { x: (FOREST.x0 + FOREST.x1) / 2, z: (FOREST.z0 + FOREST.z1) / 2 };
+      for (const k of [0, 1, 2, 3]) this.floats.push(...this.instances(scene, still.filter((p) => (p.x > middle.x ? 1 : 0) + (p.z > middle.z ? 2 : 0) === k)));
     });
   }
 
