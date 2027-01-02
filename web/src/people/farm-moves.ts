@@ -1,4 +1,4 @@
-import { type Object3D, Quaternion, Vector3 } from 'three';
+import { type Bone as ThreeBone, Matrix4, type Object3D, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import type { Job } from '../play/jobs';
 import { smoothstep } from '../world/layout';
 
@@ -128,11 +128,26 @@ const BONES = [
 ] as const;
 type Bone = (typeof BONES)[number];
 
+/** How far something upright leans backwards, in radians. */
+const lean = (up: Vector3) => Math.atan2(-up.z, up.y);
+
 export class FarmPoser {
   private bones = {} as Record<Bone, Object3D>;
+  /** How this person's back leans as drawn, before any movement plays. */
+  private drawn = 0;
+  /** Straight ahead for the face, in the head's own space. */
+  private ahead = V(0, 0, 1);
 
   constructor(private root: Object3D) {
     for (const name of BONES) this.bones[name] = root.getObjectByName(`mixamorig${name}`)!;
+    root.traverse((node) => {
+      if (!(node instanceof SkinnedMesh)) return;
+      // The pose the skin was fitted in, whatever the bones are doing by now.
+      const fitted = (bone: Bone) => node.skeleton.boneInverses[node.skeleton.bones.indexOf(this.bones[bone] as ThreeBone)].clone().invert();
+      const at = (bone: Bone) => new Vector3().setFromMatrixPosition(fitted(bone));
+      this.drawn = lean(at('Neck').sub(at('Hips')));
+      this.ahead = V(0, 0, 1).applyQuaternion(new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(fitted('Head'))).invert());
+    });
   }
 
   private where = (bone: Object3D) => bone.getWorldPosition(new Vector3());
@@ -164,6 +179,21 @@ export class FarmPoser {
     const joint = a.clone().addScaledVector(line, along).addScaledVector(out, Math.sqrt(Math.max(l1 * l1 - along * along, 0)));
     this.aim(upper, lower, joint);
     this.aim(lower, end, a.addScaledVector(line, far));
+  }
+
+  /** The standing movements push the belly out and one throws the head back. This takes back whatever they lean beyond the way this person was drawn. */
+  straighten(): void {
+    const { bones, root } = this;
+    root.updateWorldMatrix(true, true);
+    const facing = root.getWorldQuaternion(new Quaternion());
+    const across = V(1, 0, 0).applyQuaternion(facing);
+    const over = Math.min(lean(this.where(bones.Neck).sub(this.where(bones.Hips)).applyQuaternion(facing.clone().invert())) - this.drawn, 0.2);
+    if (over > 0) {
+      this.turn(bones.Spine, new Quaternion().setFromAxisAngle(across, over * 1.1));
+      this.turn(bones.Neck, new Quaternion().setFromAxisAngle(across, -over * 0.8));
+    }
+    const raised = Math.asin(this.ahead.clone().applyQuaternion(bones.Head.getWorldQuaternion(new Quaternion())).y) - 0.05;
+    if (raised > 0) this.turn(bones.Head, new Quaternion().setFromAxisAngle(across, raised));
   }
 
   /** Turns neck and head towards a place, as far as a neck goes; `amount` from 0 to 1. */

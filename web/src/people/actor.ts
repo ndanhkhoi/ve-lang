@@ -238,6 +238,7 @@ export class Actor {
     const open = this.talking ? 0.5 + 0.5 * Math.sin(this.gait.time * 13) * Math.sin(this.gait.time * 5.3 + 1) : 0;
     this.face.value.set(t <= 0 ? 0 : t < 0.09 ? t / 0.09 : Math.max(0, 1 - (t - 0.09) / 0.15), this.face.value.y + (open - this.face.value.y) * (1 - Math.exp(-18 * delta)));
     if (this.seat !== null) this.poser.sit(this.seat, this.move === null);
+    else this.poser.straighten();
     if (this.rail) Object.assign(this.gripped, this.rail);
     this.hold += ((this.rail ? 1 : 0) - this.hold) * (1 - Math.exp(-7 * delta));
     if (this.hold > 0.02) this.poser.balance(this.gripped.at, this.gripped.right, this.hold);

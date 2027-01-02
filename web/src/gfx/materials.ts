@@ -1,12 +1,8 @@
-import {
-  BufferAttribute, type BufferGeometry, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshStandardMaterial, RedFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, Vector4, type LoadingManager,
-  type MeshStandardMaterialParameters, type Texture, type WebGLProgramParametersWithUniforms,
-} from 'three';
-import { shore } from '../world/layout';
+import { BufferAttribute, type BufferGeometry, DataTexture, DoubleSide, LinearFilter, type LoadingManager, type Material, Mesh, MeshStandardMaterial, type MeshStandardMaterialParameters, RedFormat, RepeatWrapping, RGFormat, ShaderChunk, SRGBColorSpace, type Texture, TextureLoader, Vector2, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
+import { type Point, shore, WATER_LEVEL } from '../world/layout';
 import { share } from './look';
 import { Mirror } from './mirror';
-import { PUSH, touch, DROPLETS, WAVES } from './touch';
-
+import { DROPLETS, PUSH, touch, WAVES } from './touch';
 
 const WIND = /* glsl */ `
 #include <begin_vertex>
@@ -75,6 +71,19 @@ export function leaves(swing: number, height: number, options: MeshStandardMater
     if (mass) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   };
   material.customProgramCacheKey = () => (mass ? 'foliage' : 'leaves');
+  return material;
+}
+
+/** Foliage whose feet stand in the river: bark is dark and smooth below the tide mark, green with moss just above it. */
+export function rooted(material: MeshStandardMaterial): MeshStandardMaterial {
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float above = vFogPlace.y - ${WATER_LEVEL.toFixed(2)};
+      diffuseColor.rgb *= mix(vec3(0.24, 0.25, 0.17), vec3(1.0), smoothstep(0.1, 0.5, above + 0.1 * sin(vFogPlace.x * 9.0 + vFogPlace.z * 7.0))) * mix(vec3(0.72, 0.86, 0.55), vec3(1.0), smoothstep(0.4, 1.3, above));`);
+  };
+  material.customProgramCacheKey = () => 'rooted foliage';
   return material;
 }
 
@@ -199,14 +208,41 @@ export function bankMap(x0: number, z0: number, wide: number, deep: number): { t
   return { texture, area: new Vector4(x0, z0, wide, deep) };
 }
 
+/** Something that stands or floats in the water: a round post, or a hull `long` and `wide` from its middle that lies along `turn`. */
+export type Standing = Point & { wide: number; long?: number; turn?: number };
+/** How near the water is to whatever stands in it, 0 to 2 metres: `always` in the red part, `trading` boats in the green one. */
+export function standingMap(x0: number, z0: number, wide: number, deep: number, always: Standing[], trading: Standing[]): { texture: DataTexture; area: Vector4 } {
+  const fine = 5;
+  const [columns, rows] = [wide * fine, deep * fine];
+  const data = new Uint8Array(columns * rows * 2).fill(255);
+  [always, trading].forEach((things, part) => things.forEach(({ x, z, wide: w, long = w, turn = 0 }) => {
+    const reach = (Math.max(w, long) + 2) * fine;
+    const [ci, cj] = [(x - x0) * fine, (z - z0) * fine];
+    for (let j = Math.max(0, Math.ceil(cj - reach)); j < Math.min(rows, cj + reach); j++) for (let i = Math.max(0, Math.ceil(ci - reach)); i < Math.min(columns, ci + reach); i++) {
+      const [dx, dz] = [(i + 0.5 - ci) / fine, (j + 0.5 - cj) / fine];
+      const along = Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn));
+      // A hull draws in towards both ends.
+      const half = long > w ? w * (1 - 0.8 * Math.min(along / long, 1) ** 2.6) : 0;
+      const gap = long > w ? Math.hypot(Math.max(0, along - long), Math.max(0, Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) - half)) : Math.hypot(dx, dz) - w;
+      const at = (j * columns + i) * 2 + part;
+      data[at] = Math.min(data[at], Math.max(0, (gap + 0.2) / 2.2) * 255);
+    }
+  }));
+  const texture = new DataTexture(data, columns, rows, RGFormat);
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return { texture, area: new Vector4(x0, z0, wide, deep) };
+}
+
 /** Green-brown canal water: clear and warm over the shallows, with a thin moving line of foam at the bank and wind patches further out. */
-export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>): MeshStandardMaterial {
+export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>, standing: ReturnType<typeof standingMap>): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     color: '#605f46', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body, boat: touch.boat, banks: { value: banks.texture }, bankArea: { value: banks.area } }, Mirror.uniforms);
+    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body, boat: touch.boat, banks: { value: banks.texture }, bankArea: { value: banks.area }, standing: { value: standing.texture }, standingArea: { value: standing.area }, trading: touch.trading }, Mirror.uniforms);
     share(shader);
     // Near the horizon the canal mirrors the trees on the far bank, which the sky picture knows nothing about.
     const mirror = /* glsl */ `#include <lights_fragment_end>
@@ -217,7 +253,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         vec2 spot = clamp(seen.xy / seen.w + level.xz * vec2(0.075, 0.11), 0.002, 0.998);
         float glance = pow(1.0 - saturate(dot(geometryViewDir, normal)), 3.0);
         // Silt under the surface keeps its own colour; the flatter the look, the more of the bank is in it.
-        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * vec3(1.0, 0.97, 0.87) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow);
+        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * vec3(1.0, 0.97, 0.87) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post));
         // Crests that catch the sun blink in scattered points.
         vec3 half_ = normalize(normalize(cameraPosition - vFogPlace) + sunWay);
         float blink = pow(saturate(dot(inverseTransformDirection(normalize(mix(nonPerturbedNormal, normal, 2.2)), viewMatrix), half_)), 420.0);
@@ -232,12 +268,19 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         reflectedLight.indirectDiffuse *= 1.0 - 0.45 * glance;
       }`;
     // Four readings at sizes and turns that never line up, bent by slow swells, hide the repeats; far away the ripples flatten out.
-    shader.fragmentShader = `uniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\nuniform float raining;\nuniform vec4 body, boat, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}${DROPLETS}
+    shader.fragmentShader = `uniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\nuniform float raining;\nuniform float trading;\nuniform vec4 body, boat, bankArea, standingArea;\nuniform sampler2D banks, standing;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}${DROPLETS}
       float fromBank(vec2 p) {
         vec2 at = (p - bankArea.xy) / bankArea.zw;
         if (min(min(at.x, at.y), min(1.0 - at.x, 1.0 - at.y)) < 0.0) return 1.2;
         float d = texture2D(banks, at).r * 4.0 - 1.0;
         return d < 0.0 ? mix(1.2, 0.0, smoothstep(-0.5, 0.0, d)) : d;
+      }
+      // Metres to the nearest trunk, post or hull.
+      float fromStanding(vec2 p) {
+        vec2 at = (p - standingArea.xy) / standingArea.zw;
+        if (min(min(at.x, at.y), min(1.0 - at.x, 1.0 - at.y)) < 0.0) return 2.0;
+        vec2 near_ = texture2D(standing, at).rg;
+        return min(near_.r, mix(1.0, near_.g, trading)) * 2.2 - 0.2;
       }
       vec3 rippleAt(vec2 p) {
         p += 0.9 * vec2(sin(p.y * 0.31 + worldTime * 0.11), sin(p.x * 0.27 - worldTime * 0.09)) + 0.35 * sin(p.yx * 0.83 + 1.3);
@@ -250,6 +293,11 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       void main() {`).replace('#include <normal_fragment_maps>',
       ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz', 'rippleAt(vFogPlace.xz)') + /* glsl */ `
       vec2 slope = ringSlope(vFogPlace.xz) * 1.2 + bodySlope(vFogPlace.xz) + wake.xy;
+      // The current breaks on whatever stands in it and runs off in fine rings.
+      if (post < 1.7 && vFogDepth < 40.0) {
+        vec2 away = vec2(fromStanding(vFogPlace.xz + vec2(0.12, 0.0)), fromStanding(vFogPlace.xz + vec2(0.0, 0.12))) - post;
+        slope += away / max(length(away), 0.02) * sin(post * 19.0 - worldTime * 2.3 + 1.5 * sin(vFogPlace.x * 0.9 + vFogPlace.z * 1.3)) * 0.085 * exp(-post * 2.1) * smoothstep(1.7, 1.2, post);
+      }
       if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 1.9 * (1.0 - vFogDepth / 24.0);
       // Gusts ruffle the canal in moving patches; between them it lies smooth and mirrors the bank.
       normal = normalize(mix(nonPerturbedNormal, normal, 0.45 + 0.9 * gustAt(vFogPlace.xz)));
@@ -267,6 +315,10 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       foam = max(foam, 0.62 * smoothstep(0.075, 0.0, abs(lap)) * (0.45 + 0.55 * broken) * step(0.001, bank));
       // A second, fainter line runs out behind the first.
       foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(lap - 0.2 - 0.06 * sin(worldTime * 0.7 + vFogPlace.x * 2.3))) * broken * step(0.001, bank));
+      // Close to a trunk or a hull lies its shadow, with a broken thread of foam in it.
+      float post = fromStanding(vFogPlace.xz);
+      foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(post - 0.07 - 0.03 * sin(worldTime * 1.1 + vFogPlace.x * 3.0))) * broken);
+      diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(0.5, 0.0, post);
       diffuseColor = vec4(mix(diffuseColor.rgb, vec3(0.72, 0.72, 0.6), foam * 0.8), min(1.0, diffuseColor.a + foam));`);
   };
   return material;

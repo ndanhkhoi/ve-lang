@@ -19,8 +19,8 @@ const MOODS: Record<WeatherId, Mood> = {
 
 /** The light through the day, by the hour. Between two rows everything blends. */
 const HOURS = [
-  { at: 0, sun: '#8fb4ff', power: 2.2, around: 0.24, fill: 2, haze: '#2c4470', sky: '#22386b', glow: 1, stars: 1 },
-  { at: 4.8, sun: '#8fb4ff', power: 2.1, around: 0.25, fill: 2, haze: '#35507e', sky: '#2a4278', glow: 1, stars: 1 },
+  { at: 0, sun: '#9cc4f2', power: 2.1, around: 0.24, fill: 1.7, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
+  { at: 4.8, sun: '#9cc4f2', power: 2, around: 0.25, fill: 2, haze: '#2f5070', sky: '#27466c', glow: 1, stars: 1 },
   { at: 5.5, sun: '#ffae84', power: 0.8, around: 0.85, fill: 1.3, haze: '#c2a8b4', sky: '#8a8fb8', glow: 1.35, stars: 0.1 },
   { at: 6.2, sun: '#ffc892', power: 4.4, around: 1.1, fill: 1.3, haze: '#f5d8b8', sky: '#e6d3cc', glow: 1.3, stars: 0 },
   { at: 7.5, sun: '#ffe4bd', power: 4.8, around: 0.98, fill: 0.95, haze: '#d3e9ee', sky: '#fbf7ee', glow: 1.14, stars: 0 },
@@ -29,16 +29,16 @@ const HOURS = [
   { at: 16.5, sun: '#ffe0ad', power: 4.8, around: 0.98, fill: 1.1, haze: '#f0e4c4', sky: '#fdf0dc', glow: 1.18, stars: 0 },
   { at: 17.7, sun: '#ffbd80', power: 4.4, around: 1.08, fill: 1.25, haze: '#f4c79c', sky: '#ecc4ae', glow: 1.38, stars: 0 },
   { at: 18.3, sun: '#ff9e74', power: 0.8, around: 0.62, fill: 1.2, haze: '#a88fa6', sky: '#a38fa8', glow: 1.35, stars: 0.15 },
-  { at: 19.2, sun: '#8fb4ff', power: 2.1, around: 0.25, fill: 2, haze: '#2f4774', sky: '#253b70', glow: 1, stars: 1 },
-  { at: 24, sun: '#8fb4ff', power: 2.2, around: 0.24, fill: 2, haze: '#2c4470', sky: '#22386b', glow: 1, stars: 1 },
+  { at: 19.2, sun: '#9cc4f2', power: 2, around: 0.25, fill: 2, haze: '#284664', sky: '#213e62', glow: 1, stars: 1 },
+  { at: 24, sun: '#9cc4f2', power: 2.1, around: 0.24, fill: 1.7, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
 ].map((row) => ({ ...row, sun: new Color(row.sun), haze: new Color(row.haze), sky: new Color(row.sky) }));
 
 const DAY = { above: new Color('#e9f0ff'), below: new Color('#c9a982') };
 /** Under rain clouds the light is cool and comes from everywhere. */
 const WET = { above: new Color('#c3d2e6'), below: new Color('#8f9690') };
-const NIGHT = { above: new Color('#6c8ff0'), below: new Color('#33507f') };
+const NIGHT = { above: new Color('#5f8fd6'), below: new Color('#274a55') };
 
-const DROPS = 4200;
+const DROPS = 6500;
 const BOX = { x: 15, y: 9, z: 15 };
 const MOON = new Vector3(-0.45, 0.72, -0.53).normalize();
 /** Hours the sun comes up and goes down. */
@@ -110,14 +110,14 @@ export class Sky {
         attribute vec4 seed; uniform vec3 middle; uniform float worldTime, wind; varying vec2 at; varying float thin;
         void main() {
           vec3 box = vec3(${BOX.x.toFixed(1)}, ${BOX.y.toFixed(1)}, ${BOX.z.toFixed(1)});
-          vec3 fall = vec3(-0.11 * wind, 1.0, -0.06 * wind);
+          vec3 fall = vec3(-0.2 * wind, 1.0, -0.1 * wind);
           vec3 corner = middle - box * 0.5;
           vec3 head = mod(seed.xyz - fall * worldTime * (9.5 + 3.0 * seed.w) - corner, box) + corner;
           vec3 side = normalize(cross(fall, cameraPosition - head));
           float away = distance(cameraPosition, head);
-          vec3 p = head + fall * position.y * (0.24 + 0.26 * seed.w) + side * position.x * (0.0028 + 0.0008 * away);
+          vec3 p = head + fall * position.y * (0.3 + 0.4 * seed.w) + side * position.x * (0.0016 + 0.0007 * away);
           at = vec2(position.x, position.y);
-          thin = (0.4 + 0.4 * seed.w) * smoothstep(0.6, 2.0, away) * (1.0 - smoothstep(6.0, 8.5, away));
+          thin = (0.2 + 0.4 * seed.w) * smoothstep(0.6, 2.0, away) * (1.0 - smoothstep(6.0, 8.5, away));
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: 'uniform vec3 tint; varying vec2 at; varying float thin;\nvoid main() { gl_FragColor = vec4(mix(tint, vec3(1.0), 0.7), thin * (1.0 - at.y) * (1.0 - abs(at.x)));\n#include <colorspace_fragment>\n}',

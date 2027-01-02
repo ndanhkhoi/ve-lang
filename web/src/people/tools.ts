@@ -11,7 +11,7 @@ const [hoe, can, sickle, sprayer, trap, basket] = Array.from({ length: 6 }, () =
 /** Puts the tools made after the designer's pictures into the hands: where each is gripped (on the model), its turn and its size. */
 export async function forgeTools(models: GLTFLoader): Promise<void> {
   const fit = [
-    { tool: hoe, file: 'cuoc', grip: V(0.34, 0.217, 0), turn: Math.PI / 2, size: V(1.6, 0.95, 0.95) },
+    { tool: hoe, file: 'cuoc', grip: V(0.34, 0.217, 0), turn: Math.PI / 2, size: V(1.6, 0.78, 0.76) },
     { tool: can, file: 'binh-tuoi', grip: V(-0.045, 0.405, 0), turn: -Math.PI / 2, size: V(0.9, 0.9, 0.9) },
     { tool: sickle, file: 'liem', grip: V(-0.085, 0.025, 0.16), turn: Math.PI + 0.42, size: V(1, 1, 1) },
     { tool: sprayer, file: 'binh-xit', grip: V(0, 0.27, 0), turn: -Math.PI / 2, size: V(1, 1, 1) },

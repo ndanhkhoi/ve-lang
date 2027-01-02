@@ -1,18 +1,54 @@
-import { type Group, Matrix4, type Scene, Vector3 } from 'three';
+import { Color, type Group, Matrix4, type Scene, Vector3 } from 'three';
 import { random } from '../gfx/shapes';
 import { place, V } from './builder';
-import { bamboo, BAMBOO, basket, blank, cabbage, type Craft, gable, greenStripes, hammock, hex, parasol, type Parts, pineapple, pumpkin, type Random, ribs, ROPE, shade } from './craft';
-import { CAFE, CAKES, groundHeight, type Point, SLIP, STALLS } from './layout';
+import { BAMBOO, bamboo, basket, blank, cabbage, type Craft, gable, greenStripes, hammock, hex, parasol, type Parts, pineapple, pumpkin, type Random, ribs, ROPE, shade } from './craft';
+import { CAFE, CAKES, CLOTHES, groundHeight, type Point, SLIP, STALLS } from './layout';
 import { buildNeighbourHouses } from './neighbour-houses';
 
-/** Where people of the hamlet make their living, built by hand after the designer's pictures (art/design/quan-vong, dong-xuong, mam-banh, p-stall). */
-export function buildTrades(scene: Scene, craft: Craft): void {
+/** Where people of the hamlet make their living, built by hand after the designer's pictures (art/design/quan-vong, dong-xuong, mam-banh, p-stall). Returns our own washing, which comes in when it rains. */
+export function buildTrades(scene: Scene, craft: Craft): Group {
   const put = (thing: Group, { x, z }: Point, turn = 0) => { thing.position.set(x, groundHeight({ x, z }), z); thing.rotation.y = turn; scene.add(thing); };
   put(craft.stand(coffeeHut(craft.light)), CAFE);
   put(craft.stand(slipway()), SLIP);
   put(craft.stand(cakeTable(craft.light)), CAKES);
   buildNeighbourHouses(scene, craft);
   for (const mesh of craft.crowd(stall(craft.light), STALLS.map((p, i) => new Matrix4().makeRotationY((i - 1) * 0.06).setPosition(p.x, groundHeight(p), p.z)))) scene.add(mesh);
+  put(craft.stand(linePosts()), CLOTHES, Math.PI / 2);
+  const washing = craft.stand(ourWashing());
+  put(washing, CLOTHES, Math.PI / 2);
+  return washing;
+}
+
+/** The clothes line: two bamboo crotches and a pole across. */
+function linePosts(): Parts {
+  const parts = blank();
+  for (const s of [-1, 1]) {
+    bamboo(parts, V(s * 1.28, -0.1, 0), V(s * 1.22, 1.72, 0), 0.035);
+    bamboo(parts, V(s * 1.52, -0.05, 0.34), V(s * 1.2, 1.66, -0.06), 0.026, 0.85);
+    parts.plain.tube(circle(V(s * 1.22, 1.6, 0), 0.05, 8), () => 0.014, () => ROPE, 5);
+  }
+  bamboo(parts, V(-1.55, 1.68, 0), V(1.55, 1.7, 0), 0.024, 1.1);
+  return parts;
+}
+
+/** Áo bà ba, quần đen, khăn rằn and a child's shirt, hung over the pole. */
+function ourWashing(): Parts {
+  const parts = blank();
+  const { plain } = parts;
+  // A piece of cloth from the pole down: how wide it is and how far it has come, at `v` from 0 to 1.
+  const cloth = (x: number, long: number, half: (v: number) => number, color: (u: number, v: number) => Color, lean = 0, z = 0) => plain.sheet(
+    Array.from({ length: 11 }, (_, i) => Array.from({ length: 11 }, (_, j) => { const [v, u] = [i / 10, j / 5 - 1]; return V(x + u * half(v) + lean * v, 1.7 - v * long, z + 0.03 + (0.008 + 0.03 * v) * Math.sin(u * 5.2 + x * 7 + v * 1.6)); })),
+    (i, j) => [j, i], (i, j) => shade(color(j / 5 - 1, i / 10), 0.94 + 0.08 * Math.cos((j / 5 - 1) * 5.2 + x * 7)));
+  const shirt = (x: number, size: number, color: Color) => {
+    const seam = (u: number, v: number) => shade(color, Math.abs(u) < 0.06 ? 0.72 : v > 0.94 ? 0.82 : 1);
+    cloth(x, 0.66 * size, (v) => size * (0.2 + 0.035 * v), seam);
+    for (const s of [-1, 1]) cloth(x + s * 0.23 * size, 0.5 * size, (v) => size * (0.085 - 0.015 * v), () => color, s * 0.13 * size, -0.01);
+  };
+  shirt(-0.86, 1, hex('#8a5f86'));
+  shirt(0.92, 0.72, hex('#d9c45a'));
+  for (const s of [-1, 1]) cloth(-0.18 + s * 0.085, 0.86, (v) => 0.1 + 0.02 * v, () => hex('#2b2a2e'), s * 0.03);
+  cloth(0.38, 0.62, () => 0.15, (u, v) => hex('#efe9dc').lerp(hex('#26262b'), (Math.sin(u * 15) > 0 ? 0.45 : 0) + (Math.sin(v * 40) > 0 ? 0.45 : 0)));
+  return parts;
 }
 
 const PLANK = hex('#8a6440');

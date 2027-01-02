@@ -26,8 +26,9 @@ const hips = nodes.get('Hips');
 // The movements lift the hips in the skeleton's own size, so this body is measured in that size and the whole person scaled back.
 const size = at('Hips').y / (rest.get('Hips').at.y / new Vector3().setFromMatrixScale(new Matrix4().fromArray(hips.getParentNode().getWorldMatrix())).y);
 
-// Each bone keeps its own way of turning; it is only swung to point where this body's bone points.
-const NEXT = { Neck: 'Head', Head: 'HeadEnd' };
+// Each bone keeps its own way of turning; limbs are swung to point where this body's limbs point. Neck and head are not: everybody is
+// drawn upright, and a neck swung towards a joint guessed from the picture would throw the head back in every movement.
+const NEXT = {};
 for (const s of ['Left', 'Right']) Object.assign(NEXT, { [`${s}Shoulder`]: `${s}Arm`, [`${s}Arm`]: `${s}ForeArm`, [`${s}ForeArm`]: `${s}Hand`, [`${s}UpLeg`]: `${s}Leg`, [`${s}Leg`]: `${s}Foot`, [`${s}Foot`]: `${s}ToeBase` });
 const bind = new Map();
 // Parents first.
@@ -36,7 +37,13 @@ for (const [name, { turn, at: was }] of [...rest].sort(([a], [b]) => deep(nodes.
   if (!person.joints[name]) continue;
   const next = NEXT[name];
   const swing = new Quaternion();
-  if (next && rest.has(next)) swing.setFromUnitVectors(rest.get(next).at.clone().sub(was).normalize(), at(next).sub(at(name)).normalize());
+  if (next && rest.has(next)) {
+    const from = rest.get(next).at.clone().sub(was).normalize();
+    const to = at(next).sub(at(name)).normalize();
+    // How deep a joint lies is only guessed from the picture. Legs therefore spread as drawn, but stand as straight from the side as the skeleton does.
+    if (/Leg$|Foot$/.test(name)) { const keep = Math.sqrt(Math.max(1 - to.x ** 2, 0)) / Math.hypot(from.y, from.z); to.set(to.x, from.y * keep, from.z * keep); }
+    swing.setFromUnitVectors(from, to);
+  }
   if (/Hand$/.test(name)) swing.copy(bind.get(name.replace('Hand', 'ForeArm')).swing);
   bind.set(name, { turn: swing.clone().multiply(turn), swing, at: at(name) });
 }

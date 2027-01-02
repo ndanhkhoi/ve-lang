@@ -1,11 +1,14 @@
 import { Color, DoubleSide, Group, Mesh, MeshStandardMaterial, type Object3D, type Scene, Vector3 } from 'three';
 import { clock } from '../core/clock';
 import { Shape } from '../gfx/shapes';
+import { touch } from '../gfx/touch';
 import { FarmState } from '../rules/farm-state';
 import { floatOpen, wildOn } from '../rules/river';
-import { groundHeight, water } from './layout';
 import { type BoatKind, type Boatyard, DECK_PLACE, type Fleet } from './boats';
+import { Craft } from './craft';
+import { groundHeight, water } from './layout';
 import { Signs } from './signs';
+import { AFLOAT, melonBoat, noodleBoat, sampan } from './small-boats';
 import { BERTH, FLOAT_BOATS, WILD_PLACES } from './waterways';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -14,6 +17,8 @@ const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const BUILT: Partial<Record<string, BoatKind>> = { 'ghe-bac-ba': 'thatched', 'ghe-cho': 'thatched', 'ghe-khom': 'blue' };
 
 /** What lies and grows out on the river: the player's boat, the floating market, and what the forest has to give. */
+const shifted = (thing: Group, y: number) => { thing.position.y = y; return thing; };
+
 export class RiverLife {
   /** The player's own boat; `Rower` moves it. */
   readonly hull = new Group();
@@ -26,15 +31,21 @@ export class RiverLife {
   private patched: boolean | null = null;
   private wood: MeshStandardMaterial[] = [];
 
-  constructor(scene: Scene, yard: Boatyard, model: (file: string, into: Object3D, y?: number) => Promise<unknown>) {
+  constructor(scene: Scene, yard: Boatyard, craft: Craft, model: (file: string, into: Object3D, y?: number) => Promise<unknown>) {
     this.hull.rotation.order = 'YXZ';
     this.hull.position.set(BERTH.x, water.level - 0.2, BERTH.z);
     this.hull.rotation.y = BERTH.turn - Math.PI / 2;
-    void model('xuong-ba-la', this.hull, 0).then(() => this.hull.traverse((node) => {
+    // The player's own hull is measured from 0.2 under the surface.
+    this.hull.add(shifted(craft.stand(sampan()), AFLOAT + 0.1));
+    this.hull.traverse((node) => {
       // Its own colour, so that it can look old until it is mended.
-      if (node instanceof Mesh) this.wood.push(node.material = (node.material as MeshStandardMaterial).clone());
-      if (this.patched !== null) this.mend(this.patched);
-    }));
+      if (!(node instanceof Mesh)) return;
+      const shared = node.material as MeshStandardMaterial;
+      const own = shared.clone();
+      own.onBeforeCompile = shared.onBeforeCompile;
+      own.customProgramCacheKey = shared.customProgramCacheKey;
+      this.wood.push(node.material = own);
+    });
     scene.add(this.hull);
     const berths: Record<BoatKind, Group[]> = { thatched: [], blue: [] };
     for (const { x, z, turn, file } of FLOAT_BOATS) {
@@ -42,9 +53,9 @@ export class RiverLife {
       boat.position.set(x, water.level - 0.1, z);
       boat.rotation.order = 'YXZ';
       const built = BUILT[file];
-      // The small boats come from the designer's pictures and lie along x, the big ones along z.
+      // The small boats lie along x, the big ones along z.
       boat.rotation.y = turn - (built ? 0 : Math.PI / 2);
-      if (built) berths[built].push(boat); else void model(file, boat, -0.3);
+      if (built) berths[built].push(boat); else boat.add(shifted(craft.stand(file === 'melon-boat' ? melonBoat(craft.light) : noodleBoat()), AFLOAT));
       scene.add(boat);
       this.traders.push(boat);
     }
@@ -91,6 +102,7 @@ export class RiverLife {
   /** The traders ride at anchor while the market lasts, then are gone until the next morning. */
   update(hour: number): void {
     const open = floatOpen(hour);
+    touch.trading.value = open ? 1 : 0;
     this.traders.forEach((boat, i) => {
       boat.visible = open;
       boat.position.y = water.level - 0.1 + 0.02 * Math.sin(clock.value * 1.05 + i * 1.7);

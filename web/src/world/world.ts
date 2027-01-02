@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clock } from '../core/clock';
 import type { Lawn } from '../gfx/detail';
 import { nature } from '../gfx/look';
-import { bankMap, landMaterial, leaves, waterMaterial } from '../gfx/materials';
+import { bankMap, landMaterial, leaves, standingMap, waterMaterial } from '../gfx/materials';
 import { cropPicture } from '../gfx/pictures';
 import { bush, coconuts, cropGeometry, grassTuft, pestGeometry, sesbania } from '../gfx/plants';
 import { random, Shape } from '../gfx/shapes';
@@ -13,6 +13,7 @@ import { FarmState, WILD_FROM } from '../rules/farm-state';
 import { type CropId, CROPS, type GoodId } from '../rules/goods';
 import type { DecorId } from '../rules/hamlet';
 import { CROCKS } from '../rules/homestead';
+import { isWet } from '../rules/weather';
 import { forageOn, stillThere } from '../rules/wild';
 import { Boatyard, DECK_PLACE, type Fleet } from './boats';
 import { Builder, place, type Spot, V } from './builder';
@@ -25,9 +26,10 @@ import { Passing } from './passing';
 import { furnish } from './props';
 import { Repairs } from './repairs';
 import { RiverLife } from './river-life';
+import { AFLOAT, noodleBoat, sampan } from './small-boats';
 import { buildTrades } from './trades';
 import { Village } from './village';
-import { TIED } from './waterways';
+import { FLOAT_BOATS, STANDING, TIED } from './waterways';
 
 export class World {
   private b: Builder;
@@ -57,7 +59,7 @@ export class World {
     this.repairs = new Repairs(scene, (file, into) => void this.b.model(file, into));
     this.nest = new Nest(scene);
     this.yard = new Boatyard(scene, this.b.craft, light);
-    this.river = new RiverLife(scene, this.yard, (file, into, y) => this.b.model(file, into, y));
+    this.river = new RiverLife(scene, this.yard, this.b.craft, (file, into, y) => this.b.model(file, into, y));
     this.dry = this.b.textures.surface('soil', 1.5, { color: '#c9a88c', vertexColors: true });
     this.wet = this.b.textures.surface('soil', 1.5, { color: '#a08470', roughness: 0.66, vertexColors: true });
     this.ripe = leaves(0.05, 0.8, { map: this.b.textures.load('../plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
@@ -71,7 +73,7 @@ export class World {
     plantTrees(this.b);
     this.lawns = sowGrass(this.b);
     this.moreCrocks = furnish(this.b);
-    buildTrades(scene, this.b.craft);
+    this.washing = buildTrades(scene, this.b.craft);
     this.buildFinds();
     this.buildWild();
     this.buildTraps();
@@ -101,6 +103,7 @@ export class World {
     this.repairs.show(state.repairs);
     this.river.refresh(state);
     this.nest.show(state.eggs);
+    this.washing.visible = !isWet(state.weather);
     this.moreCrocks.forEach((crock, i) => { crock.visible = state.crocks.length > CROCKS + i; });
     for (const thing of this.wild) thing.visible = !state.cleared;
     state.plots.forEach((plot, i) => {
@@ -278,7 +281,7 @@ export class World {
     ripples.wrapS = ripples.wrapT = RepeatWrapping;
     ripples.repeat.set(20, 18);
     ripples.anisotropy = 8;
-    const water = waterMaterial(ripples, bankMap(-160, -80, 200, 125));
+    const water = waterMaterial(ripples, bankMap(-160, -80, 200, 125), standingMap(-94, -76, 112, 104, STANDING, FLOAT_BOATS.map((b) => ({ ...b, wide: 0.8, long: 3.7 }))));
     const surface = this.b.add(new PlaneGeometry(200, 125).rotateX(-Math.PI / 2), water, { cast: false });
     surface.position.set(-60, WATER_LEVEL, -17.5);
     new Fields(this.scene, this.b.textures, water, this.b.light);
@@ -288,7 +291,7 @@ export class World {
 
   private buildPlots(): void {
     // A low heap of turned earth with three furrows.
-    const heap = new PlaneGeometry(1.56, 1.56, 30, 30).rotateX(-Math.PI / 2);
+    const heap = new PlaneGeometry(1.9, 1.62, 36, 30).rotateX(-Math.PI / 2);
     const r = random(9);
     const at = heap.attributes.position;
     const shade = new Float32Array(at.count * 3);
@@ -296,8 +299,8 @@ export class World {
       const x = at.getX(i);
       const z = at.getZ(i);
       // The hoe never leaves a ruler's edge: rounded corners, and a rim that runs in and out.
-      const out = (Math.abs(x) ** 5 + Math.abs(z) ** 5) ** 0.2 + 0.035 * Math.sin(x * 9 + z * 3) + 0.03 * Math.sin(z * 13 - x * 5) + 0.02 * Math.sin((x - z) * 23);
-      const rim = smoothstep(0.79, 0.6, out);
+      const out = (Math.abs(x * 0.84) ** 5 + Math.abs(z) ** 5) ** 0.2 + 0.035 * Math.sin(x * 9 + z * 3) + 0.03 * Math.sin(z * 13 - x * 5);
+      const rim = smoothstep(0.8, 0.56, out);
       const ridge = Math.cos((x / 1.5) * Math.PI * 6 + 0.35 * Math.sin(z * 4));
       at.setXYZ(i, x, rim * (0.085 + 0.05 * ridge + r(-0.014, 0.014)) - 0.02, z);
       // Little light reaches the bottom of a furrow.
@@ -368,9 +371,9 @@ export class World {
     // The plain ones are the neighbours'.
     const goods = moor(GOODS_BOAT.x, GOODS_BOAT.z, GOODS_BOAT.turn);
     const tied = TIED.map(({ x, z, turn }) => moor(x, z, turn - Math.PI / 2));
-    for (const boat of tied) this.b.model('xuong-ba-la', boat, -0.26);
+    for (const mesh of this.b.craft.crowd(sampan(), tied.map((boat) => { boat.updateMatrixWorld(); return boat.matrixWorld.clone().multiply(new Matrix4().makeTranslation(0, AFLOAT, 0)); }))) this.scene.add(mesh);
     const market = MARKET_BOATS.map(({ x, z, turn }) => moor(x, z, turn));
-    market.forEach((boat, i) => { if (MARKET_BOATS[i].file === 'xuong-hu-tieu') void this.b.model('xuong-hu-tieu', boat, -0.3); });
+    market.forEach((boat, i) => { if (MARKET_BOATS[i].file === 'xuong-hu-tieu') boat.add(this.b.craft.stand(noodleBoat()).translateY(AFLOAT)); });
     const of = (file: string) => market.filter((_, i) => MARKET_BOATS[i].file === file);
     this.fleets = [this.yard.fleet('thatched', [goods]), this.yard.fleet('thatched', of('ghe-cho')), this.yard.fleet('blue', of('ghe-khom'))];
     this.boats = [goods, ...tied, ...market];
@@ -380,6 +383,8 @@ export class World {
   readonly river: RiverLife;
   private nest: Nest;
   private moreCrocks: Group[] = [];
+  /** Clothes out on the line; somebody takes them in before the rain. */
+  private washing: Group;
   private repairs: Repairs;
   private decorated = new Set<DecorId>();
 

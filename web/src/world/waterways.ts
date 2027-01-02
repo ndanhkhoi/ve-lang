@@ -1,5 +1,5 @@
 import { random } from '../gfx/shapes';
-import { canStand, DOCK, FOREST, GOODS_BOAT, inside, ISLETS, LOG_BRIDGE, MARKET_BOATS, type Point, shore, WALLS } from './layout';
+import { canStand, DOCK, FOREST, GOODS_BOAT, inside, ISLETS, LOG_BRIDGE, MARKET_BOATS, NEIGHBOURS, type Point, shore, WALLS } from './layout';
 
 /** Where boats go: the arms round the garden, the canal, the big river and the flooded forest. */
 
@@ -41,6 +41,13 @@ export function canFloat(p: Point, trading = true): boolean {
   if (WALLS.some((w) => inside(w, p, -0.7))) return false;
   return !TRUNKS.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 0.85) && !MOORED.some((b) => nearHull(b, p)) && !TIED.some((b) => nearHull(b, p, 3.4, 1.3)) && !(trading && FLOAT_BOATS.some((b) => nearHull(b, p)));
 }
+/** What breaks the current all day long. */
+export const STANDING = [
+  ...TRUNKS.map((p) => ({ ...p, wide: 0.13 })),
+  ...MOORED.map(({ x, z, turn }) => ({ x, z, turn, wide: 0.8, long: 3.7 })),
+  ...TIED.map((b) => ({ ...b, wide: 0.5, long: 1.9 })),
+  ...[-2.85, 0, 2.85].flatMap((a) => [3.1, 1.2].map((d) => ({ x: NEIGHBOURS.river.x + d, z: NEIGHBOURS.river.z + a, wide: 0.18 }))),
+];
 /** Within a boat's length and beam of something at anchor. */
 function nearHull(b: Point & { turn: number }, p: Point, long = 4.6, wide = 2.1): boolean {
   const [dx, dz] = [p.x - b.x, p.z - b.z];

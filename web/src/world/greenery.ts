@@ -1,6 +1,6 @@
 import { DoubleSide, MeshStandardMaterial } from 'three';
 import type { Lawn } from '../gfx/detail';
-import { leaves, thinNear } from '../gfx/materials';
+import { leaves, rooted, thinNear } from '../gfx/materials';
 import { type TreeId, treePicture } from '../gfx/pictures';
 import { bananaPlant, bush, coconutPalm, fruitTree, grassTuft, hyacinth, nipaPalm } from '../gfx/plants';
 import { random } from '../gfx/shapes';
@@ -57,7 +57,7 @@ export function plantTrees(b: Builder): void {
   // Everything across the water comes from the designer's pictures: cheaper than modelled leaves, and truer.
   const painted = leaves(0.1, 6, { map: b.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#d8d8d2' });
   // Under a closed canopy less light comes down.
-  const shaded = leaves(0.1, 6, { map: b.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#b5b8a8' });
+  const shaded = rooted(leaves(0.1, 6, { map: b.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#b5b8a8' }));
   const afloat = (p: Point) => p.x > FOREST.x0 - 3 && p.x < FOREST.x1 + 3 && p.z < FOREST.z1 + 3 && shore(p) > 0;
   const grove = (tree: TreeId, high: number, spots: Spot[]) => void b.scatter(treePicture(tree, high), tree === 'tram' ? shaded : painted, tree === 'tram' ? spots : spots.filter((p) => !afloat(p)));
   grove('nipa', 3.6, bank(130, -0.6, 1.4, [0.75, 1.2]));

@@ -4,7 +4,7 @@ import { random, Shape } from '../gfx/shapes';
 import { CROCKS } from '../rules/homestead';
 import { Builder, type Spot, UP, V } from './builder';
 import { nearPath, plotGap } from './greenery';
-import { ALTARS, BASINS, BICYCLES, CLOTHES, COOP, CROCK_PLACES, DRYING, DRYING_HIGH, floorHeight, groundHeight, HAMMOCK, HAYSTACK, HOUSE, JARS, KITCHEN, NEIGHBOURS, PORCH, PORCH_FLOOR, shore, TARPS, TEA, TRELLIS } from './layout';
+import { ALTARS, BASINS, BICYCLES, COOP, CROCK_PLACES, DRYING, DRYING_HIGH, floorHeight, groundHeight, HAMMOCK, HAYSTACK, HOUSE, JARS, KITCHEN, NEIGHBOURS, PORCH, PORCH_FLOOR, shore, TARPS, TEA, TRELLIS } from './layout';
 
 /** Everything that stands about in yards, on the lane and at the market. Returns the crocks that appear once they are bought. */
 export function furnish(b: Builder): Group[] {
@@ -76,14 +76,12 @@ export function furnish(b: Builder): Group[] {
   });
   put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
   put('pots', [{ x: NEIGHBOURS.thatch.x - 2.5, z: NEIGHBOURS.thatch.z - 3.2, turn: Math.PI / 2 }, { x: 8.55, z: 10.35, turn: 0.3 }]);
-  // Nhà sàn: its front posts stand in the river.
   put('d-bong-giay', [{ x: NEIGHBOURS.tin.x + 2.9, z: NEIGHBOURS.tin.z - 4, scale: 0.8, turn: 1 }, { x: NEIGHBOURS.tin.x + 3.1, z: NEIGHBOURS.tin.z - 2.5, scale: 0.62, turn: 3 }]);
   put('sap-bat', TARPS);
   put('xe-dap', BICYCLES);
   put('thau-ca', [{ ...BASINS, turn: 0.1 }]);
   for (const kind of ['garlic', 'corn'] as const) put(kind, DRYING.filter((d) => d.kind === kind).map((d) => ({ ...d, y: DRYING_HIGH, scale: 0.85 })));
   put('coop', [{ ...COOP, turn: 0 }]);
-  put('phoi-do', [{ ...CLOTHES, turn: Math.PI / 2 }]);
   put('gian-muop', [{ ...TRELLIS, turn: 0 }]);
   put('haystack', [{ ...HAYSTACK, turn: 0.6 }]);
   put('shrine', [{ x: (HOUSE.x0 + HOUSE.x1) / 2, z: HOUSE.z1 - 1.4, y: PORCH_FLOOR, turn: 0 }]);

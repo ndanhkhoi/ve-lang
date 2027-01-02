@@ -11,6 +11,8 @@ export const touch = {
   raining: { value: 0 },
   /** Somebody standing in the water: x, z, how deep, and how much they stir it. */
   body: { value: new Vector4(0, 0, 0, 0) },
+  /** Whether the floating market's boats lie on the water. */
+  trading: { value: 0 },
   /** The player's boat under way: x, z, the way its bow points, metres a second. */
   boat: { value: new Vector4(0, 0, 0, 0) },
 };
