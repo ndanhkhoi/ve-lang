@@ -25,6 +25,7 @@ import { BRIDGE, BRIDGE_SPANS, DECOR_SPOTS, DOCK, FORAGE_PLACES, GOODS_BOAT, gro
 import { Nest } from './nest';
 import { Passing } from './passing';
 import { PestSigns } from './pest-signs';
+import { ThirstSigns } from './thirst-signs';
 import { furnish } from './props';
 import { Repairs } from './repairs';
 import { RiverLife } from './river-life';
@@ -55,6 +56,7 @@ export class World {
   private sick = leaves(0.035, 0.8, { color: new Color(2.1, 1.35, 0.5) });
   private ripe: MeshStandardMaterial;
   private pestSigns: PestSigns;
+  private thirstSigns: ThirstSigns;
   private ripeShapes = new Map<CropId, BufferGeometry>();
 
   constructor(private scene: Scene, manager: LoadingManager, private models: GLTFLoader, light: boolean) {
@@ -64,6 +66,7 @@ export class World {
     this.yard = new Boatyard(scene, this.b.craft, light);
     this.river = new RiverLife(scene, this.yard, this.b.craft, (file, into, y) => this.b.model(file, into, y));
     this.pestSigns = new PestSigns(scene);
+    this.thirstSigns = new ThirstSigns(scene);
     this.ripe = leaves(0.05, 0.8, { map: this.b.textures.load('plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
     this.marker = this.buildMarker();
     this.buildLand();
@@ -121,6 +124,7 @@ export class World {
       this.fedMarks[i].visible = plot.fed !== null;
     });
     this.pestSigns.refresh(state);
+    this.thirstSigns.refresh(state);
     state.traps.forEach((trap, i) => {
       for (const [kind, mesh] of Object.entries(this.gear[i])) mesh.visible = trap?.kind === kind;
     });
@@ -145,11 +149,12 @@ export class World {
   }
   private set: { thing: Object3D; day: number }[] = [];
 
-  /** Hands the graphics chip the plants in view; call before drawing. `focus` is where the camera looks. */
-  see(camera: PerspectiveCamera, focus: Vector3): void {
+  /** Hands the graphics chip the plants in view; call before drawing. `focus` is where the camera looks, `watering` whether the can is in the hand. */
+  see(camera: PerspectiveCamera, focus: Vector3, watering: boolean): void {
     const view = viewOf(camera);
     for (const herd of this.b.herds) herd.update(view, camera.position, focus);
     this.pestSigns.update(camera);
+    this.thirstSigns.update(watering);
   }
 
   /** How high the turned earth is under somebody's feet. */

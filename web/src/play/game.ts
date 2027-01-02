@@ -451,7 +451,7 @@ export class Game {
 
   private draw(): void {
     const { stage: { renderer, scene }, rig: { camera } } = this;
-    this.s.world.see(camera, this.rig.focus);
+    this.s.world.see(camera, this.rig.focus, this.s.held === 'can' && !this.s.stowed && this.s.playing);
     if (this.quality.extras) this.mirror.render(renderer, scene, camera, shore(this.s.at) < -11);
     // On a phone the shadows are redrawn every fourth frame, never in the same one as the mirror, so no frame takes much longer than the others.
     if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = this.frames++ % 4 === 2;

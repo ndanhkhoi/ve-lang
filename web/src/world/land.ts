@@ -1,4 +1,5 @@
 import { BufferAttribute, CanvasTexture, Color, type Group, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, SRGBColorSpace } from 'three';
+import { share } from '../gfx/look';
 import { leaves } from '../gfx/materials';
 import { bush, grassTuft } from '../gfx/plants';
 import { random } from '../gfx/shapes';
@@ -11,6 +12,31 @@ import { groundHeight, PLOTS, type Point, smoothstep } from './layout';
 const WIDE = 1.62;
 const FURROWS = 4;
 
+/** Earth that has had no water: pale, and split into flakes by fine dark cracks. */
+function cracked(material: MeshStandardMaterial): MeshStandardMaterial {
+  material.onBeforeCompile = (shader) => {
+    share(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+      {
+        // The distance to the nearest border between cells that each have one loose point.
+        vec2 at = vFogPlace.xz * 5.2 + 0.25 * sin(vFogPlace.zx * 11.0);
+        vec2 cell = floor(at);
+        float first = 9.0, second = 9.0;
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+          vec2 near_ = cell + vec2(i, j);
+          vec2 to = near_ + fract(sin(vec2(dot(near_, vec2(127.1, 311.7)), dot(near_, vec2(269.5, 183.3)))) * 43758.5453) - at;
+          float d = dot(to, to);
+          if (d < first) { second = first; first = d; } else second = min(second, d);
+        }
+        float crack = 1.0 - smoothstep(0.02, 0.11, sqrt(second) - sqrt(first));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.4, 0.45, 0.15))) * vec3(1.16, 1.0, 0.78), 0.6);
+        diffuseColor.rgb *= 1.0 - 0.72 * crack * (1.0 - smoothstep(7.0, 20.0, vFogDepth));
+      }`);
+  };
+  material.customProgramCacheKey = () => 'cracked';
+  return material;
+}
+
 /** The ground of the plots: turned earth, land that waits for the hoe, and what is still overgrown, with a sign on it. */
 export class Land {
   /** Dry earth, watered earth, and open land nobody has dug yet. */
@@ -22,7 +48,7 @@ export class Land {
     const turned = { vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
     const earth = (color: Color, roughness?: number) => b.textures.surface('soil', 1.5, { color, ...(roughness && { roughness }), ...turned });
     const furrowed = patch(0.1);
-    this.crowds = ([[furrowed, earth(new Color(1.35, 1.1, 0.86))], [furrowed, earth(new Color(0.95, 0.76, 0.6), 0.8)], [patch(0.012), b.textures.surface('soil', 1.5, { color: new Color(2.5, 2.75, 2.7), ...turned })]] as const).map(([shape, material]) => {
+    this.crowds = ([[furrowed, cracked(earth(new Color(2, 1.84, 1.6)))], [furrowed, earth(new Color(0.66, 0.47, 0.36), 0.62)], [patch(0.012), b.textures.surface('soil', 1.5, { color: new Color(2.5, 2.75, 2.7), ...turned })]] as const).map(([shape, material]) => {
       const crowd = new InstancedMesh(shape, material, PLOTS.length);
       crowd.receiveShadow = true;
       crowd.frustumCulled = false;
@@ -40,7 +66,9 @@ export class Land {
   refresh(state: FarmState): void {
     const open = PLOTS.map((_, i) => state.shut(i) === null);
     this.tilled = state.plots.map((plot) => plot.tilled);
-    const shown = [(i: number) => this.tilled[i] && !state.plots[i].watered, (i: number) => this.tilled[i] && state.plots[i].watered, (i: number) => !this.tilled[i] && open[i]];
+    // A ripe crop needs no more water, so its earth does not ask for any.
+    const dry = (i: number) => !state.plots[i].watered && !state.isRipe(i);
+    const shown = [(i: number) => this.tilled[i] && dry(i), (i: number) => this.tilled[i] && !dry(i), (i: number) => !this.tilled[i] && open[i]];
     this.crowds.forEach((crowd, k) => {
       const plots = PLOTS.filter((_, i) => shown[k](i));
       plots.forEach((p, i) => crowd.setMatrixAt(i, place(p.x, groundHeight(p) + 0.01, p.z)));

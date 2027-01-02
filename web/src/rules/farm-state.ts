@@ -355,6 +355,12 @@ export class FarmState {
   }
 
   /** What working on this plot would do now, or null when it only needs time. */
+  /** A growing crop that still wants water today and can be given it. */
+  thirsty(index: number): boolean {
+    const { crop, watered, pest } = this.plots[index];
+    return !!crop && !watered && !pest && !this.isRipe(index);
+  }
+
   nextAction(index: number, held: Held): Action | null {
     const plot = this.plots[index];
     if (this.shut(index)) return null;

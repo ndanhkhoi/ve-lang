@@ -53,6 +53,18 @@ describe('farming', () => {
     expect(state.blockedReason(0, 'phan')).toBe('not-seed');
   });
 
+  it('calls a plot thirsty only while its crop can use water today', () => {
+    const state = new FarmState('Út');
+    const plot = state.plots[0];
+    expect(state.thirsty(0)).toBe(false);
+    Object.assign(plot, { tilled: true, crop: 'lua', growth: 0 });
+    expect(state.thirsty(0)).toBe(true);
+    plot.watered = true;
+    expect(state.thirsty(0)).toBe(false);
+    Object.assign(plot, { watered: false, growth: 99 });
+    expect(state.thirsty(0)).toBe(false);
+  });
+
   it('picks chillies again two watered days later', () => {
     const state = ripe('ot', 0);
     state.work(0, 'lua');
