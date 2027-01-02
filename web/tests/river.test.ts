@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { FarmState, TRAP_SPOTS } from '../src/farm-state';
-import { ANGLING, canStand, shore, TRAPS } from '../src/layout';
-import { appetite, bite, catchOf, FISH_IDS, lottery, springOn, ticketsSoldOn, tideAt, tideName, TICKET_PRICE } from '../src/river';
+import { FarmState, TRAP_SPOTS } from '../src/rules/farm-state';
+import { ANGLING, canStand, shore, TRAPS } from '../src/world/layout';
+import { appetite, bite, catchOf, FISH_IDS, lottery, springOn, ticketsSoldOn, tideAt, tideName, TICKET_PRICE } from '../src/rules/river';
 
 it('turns the tide twice a day, higher at the full and new moon', () => {
   const range = (day: number) => {

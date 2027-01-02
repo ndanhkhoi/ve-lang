@@ -1,0 +1,390 @@
+import { Vector3 } from 'three';
+import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clock } from '../core/clock';
+import { blocked, enterFullscreen, followScreen, view } from '../core/device';
+import { Input } from '../core/input';
+import { Sound } from '../core/sound';
+import { KEY, store } from '../core/storage';
+import { Contacts } from '../gfx/contact';
+import { Detail } from '../gfx/detail';
+import { Mirror } from '../gfx/mirror';
+import { Quality } from '../gfx/quality';
+import { Sky } from '../gfx/sky';
+import { Splashes } from '../gfx/splash';
+import { Actor } from '../people/actor';
+import { Animals } from '../people/animals';
+import { Seller } from '../people/seller';
+import { cleanName, FarmState, type Gender, type GoodId, type Person, WILD_FROM } from '../rules/farm-state';
+import { marketOpen, type PageId, PAGES } from '../rules/hamlet';
+import { springOn, TIDE_NAME, tideAt, tideName } from '../rules/river';
+import { Hud } from '../ui/hud';
+import { blockedText, CO_SAU, foodText, intro, MARKET } from '../ui/words';
+import { CONTACTS, floorHeight, PLOTS, SELLERS, shore, smoothstep, SPOTS, underRoof, water, WATER_LEVEL } from '../world/layout';
+import { CameraRig } from './camera';
+import { FieldWork } from './field-work';
+import { Gathering } from './gathering';
+import { Guide } from './guide';
+import { loadGame, type People, Session } from './session';
+import { type Stage } from './stage';
+import { findTarget, placeOfGoal, showTarget, type Target } from './targets';
+import { Visits } from './visits';
+import { Walker } from './walker';
+
+/** What the stage hands to the game: see stage.ts. */
+export type Cast = { leads: Record<Gender, Actor>; people: People };
+
+/** The running game: takes what the player does, moves everything by one frame, and draws it. */
+export class Game {
+  readonly s: Session;
+  readonly rig = new CameraRig();
+  readonly visits: Visits;
+  readonly gathering: Gathering;
+  readonly fieldWork: FieldWork;
+  readonly quality: Quality;
+  readonly mirror: Mirror;
+  private walker: Walker;
+  private sky: Sky;
+  private animals: Animals;
+  private contacts: Contacts;
+  private guide: Guide;
+  private detail: Detail;
+  private seller: Seller;
+  private sellers: Actor[] = [];
+  private target: Target = null;
+  private guiding = store.get(KEY.guide) !== '0';
+  /** The day cô Sáu was last heard. */
+  private called = 0;
+  /** Seconds the big button has been held down. */
+  private pressed = 0;
+  private frames = 0;
+  private last = 0;
+
+  constructor(private stage: Stage, private cast: Cast, models: GLTFLoader) {
+    const { renderer, scene, sun, light, world } = stage;
+    const { people } = cast;
+    const sound = new Sound(store.isOn(KEY.muted), store.get(KEY.music) !== '0');
+    const hud = new Hud({
+      act: () => this.act(), choose: (id) => this.s.choose(id), menu: () => this.openMenu(), bag: () => this.openBag(),
+      eat: (id) => this.eat(id), turn: () => sound.page(), claim: (page) => this.claim(page),
+    });
+    const input = new Input(renderer.domElement, {
+      act: () => this.act(),
+      pick: (i) => { const id = hud.barItems(this.s.state, this.s.held)[i]; if (id) this.s.choose(id); },
+      bag: () => (hud.busy ? hud.close() : this.openBag()), close: () => (hud.busy ? hud.close() : this.openMenu()),
+      look: (dx, dy) => this.rig.look(dx, dy), zoom: (amount) => this.rig.zoom(amount), stick: (at) => hud.stick(at),
+    });
+    this.sky = new Sky(scene, sun, stage.fill, stage.clouds, (delay) => sound.thunder(delay));
+    this.s = new Session(world, people, hud, sound, new Splashes(scene), input, (state) => this.sky.set(state.weather));
+    this.animals = new Animals(scene, models, light, {
+      duck: (pan, volume) => sound.duck(pan, volume), cluck: (pan) => sound.cluck(pan), bark: () => this.s.playing && sound.bark(), moo: (pan) => this.s.playing && sound.moo(pan),
+    });
+    this.gathering = new Gathering(this.s, scene);
+    this.walker = new Walker(this.s);
+    this.fieldWork = new FieldWork(this.s.bits, sound, hud, (index, job) => {
+      if (job === 'trap') world.leaveTrap(index, this.s.state.day);
+      this.s.changed();
+    });
+    this.seller = new Seller(people['co-sau']);
+    this.visits = new Visits(this.s, () => this.seller);
+    this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1);
+    this.guide = new Guide(scene, stage.arrow);
+    this.detail = new Detail(world.lawns);
+    this.contacts = new Contacts(scene, CONTACTS, people);
+    for (const id of ['ma', 'ba', 'ti', 'bac-ba'] as const) {
+      const { root } = people[id];
+      root.position.set(SPOTS[id].x, floorHeight(SPOTS[id]), SPOTS[id].z);
+      root.rotation.y = { ma: 0.12, ba: 0.1, ti: 0.5, 'bac-ba': 0 }[id];
+      scene.add(root);
+    }
+    scene.add(people['co-sau'].root);
+    // Ba má rest on the porch: she on the plank bed, he in the hammock.
+    people.ma.seat = 0.45;
+    people.ba.seat = 0.4;
+    this.become('nu');
+    this.quality = new Quality(renderer, sun, light, () => { this.s.fresh = 3; });
+    document.addEventListener('visibilitychange', () => { this.last = 0; sound.sleep(document.hidden); input.release(); });
+    followScreen(() => this.resize());
+    world.refresh(this.s.state);
+    this.aim(1);
+  }
+
+  /** Puts the chosen lead on the stage. */
+  private become(gender: Gender): void {
+    const { people } = this.s;
+    people.player.take(null);
+    people.player.root.removeFromParent();
+    people.player = this.cast.leads[gender];
+    this.s.hold(this.s.held);
+    this.stage.scene.add(people.player.root);
+    for (const id of ['ma', 'ba', 'ti', 'bac-ba', 'co-sau'] as const) people[id].watching = people.player.root;
+    people['co-sau'].restless = false;
+  }
+
+  /** People at the market, who arrive after everything else has loaded. */
+  addSeller(actor: Actor, { x, z, turn, y }: (typeof SELLERS)[number]): void {
+    actor.root.position.set(x, floorHeight({ x, z }) + (y ?? 0), z);
+    actor.root.rotation.y = turn;
+    this.stage.scene.add(actor.root);
+    this.sellers.push(actor);
+  }
+
+  /** True while leaving would cut something off. */
+  get working(): boolean { return this.fieldWork.busy || this.s.busy; }
+
+  /** Lets go of every key and finger, for when something covers the game. */
+  pause(): void { this.s.input.release(); }
+
+  /** Tells the player that the device has given up. */
+  failed(message: string): void { this.s.hud.failed(message); }
+
+  async start(): Promise<void> {
+    const { s } = this;
+    const saved = loadGame();
+    if (saved) s.world.refresh(saved);
+    // The title shows the hour the player left at.
+    if (saved) s.state.minute = saved.minute;
+    this.sky.set((saved ?? s.state).weather);
+    // The first touch of the page already brings the garden to life, before the game begins.
+    for (const first of ['pointerdown', 'keydown'] as const) addEventListener(first, () => s.sound.start(), { once: true });
+    s.hud.onLetters = (who) => s.sound.say(VOICES[who]);
+    const choice = await s.hud.title(saved, cleanName);
+    void enterFullscreen();
+    s.sound.start();
+    if ('resume' in choice) {
+      s.state = saved!;
+      this.become(s.state.gender);
+      return this.begin();
+    }
+    s.state = new FarmState(choice.name);
+    s.state.gender = choice.gender;
+    this.become(choice.gender);
+    await s.hud.story(intro(choice.name, choice.gender), () => this.begin(), 4.5);
+    s.people.ma.once('waving', 1.6);
+    this.visits.talkToParent('ma');
+  }
+
+  private begin(): void {
+    this.s.playing = this.s.input.enabled = true;
+    this.s.hud.show();
+    this.s.changed();
+  }
+
+  private openBag(): void {
+    if (!this.s.open) return;
+    this.pause();
+    this.s.sound.tap();
+    this.s.hud.bag(this.s.state);
+  }
+
+  private openMenu(): void {
+    const { s, quality } = this;
+    if (!s.open) return;
+    s.sound.tap();
+    this.pause();
+    s.hud.menu(s.state, [
+      { name: 'Nhạc nền', note: 'Nhạc chơi lúc làm vườn', on: () => s.sound.music, flip: () => { s.sound.setMusic(!s.sound.music); store.turn(KEY.music, s.sound.music); } },
+      { name: 'Âm thanh', note: 'Tiếng chim, tiếng nước, cả nhạc', on: () => !s.sound.muted, flip: () => { s.sound.setMuted(!s.sound.muted); store.turn(KEY.muted, s.sound.muted); } },
+      { name: 'Đồ hoạ nhẹ', note: 'Cho máy yếu: chạy mượt, đỡ nóng máy', on: () => quality.plain, flip: () => { quality.plain = !quality.plain; } },
+      { name: 'Mũi tên chỉ đường', note: 'Dẫn tới chỗ cần làm', on: () => this.guiding, flip: () => { this.guiding = !this.guiding; store.turn(KEY.guide, this.guiding); } },
+    ], () => {
+      // The farm is saved after everything that happens; only the hour has moved on since.
+      s.changed();
+      location.reload();
+    });
+  }
+
+  private eat(id: GoodId): void {
+    const { s } = this;
+    if (!s.state.eat(id)) return s.sound.no();
+    s.sound.eat();
+    s.hud.notice(foodText(id), id);
+    s.changed();
+    s.hud.bag(s.state);
+  }
+
+  private claim(page: PageId): void {
+    const { s } = this;
+    const reward = s.state.claim(page);
+    if (!reward) return s.sound.no();
+    s.sound.good();
+    s.hud.notice(`Đủ trang ${PAGES[page].name.toLowerCase()}: +${reward} đồng`, 'tien');
+    s.changed();
+    s.hud.book(s.state);
+  }
+
+  /** The big button. */
+  private act(): void {
+    const { s, target } = this;
+    if (s.hud.busy) return s.hud.advance();
+    if (this.gathering.angler.busy) return this.gathering.angler.lift();
+    if (!s.playing || this.working || s.picking > 0 || !target) return;
+    switch (target.kind) {
+      case 'angle': return this.gathering.cast(target.index);
+      case 'trap': return this.gathering.tendTrap(target.index);
+      case 'find': return this.gathering.pickUp(target.index);
+      case 'plot': return this.startWork(target.index);
+      case 'seller': return this.visits.buyTicket();
+      case 'spot': return this.visits.visit(target.id);
+      case 'market':
+        s.sound.tap();
+        return marketOpen(s.state.hour) ? this.visits.market() : s.hud.notice(MARKET.closed);
+    }
+  }
+
+  /** Holding the big button, or E, goes on with the next job on the same plot: hoe, sow, water. */
+  private keepOn(delta: number): void {
+    const { s, target } = this;
+    this.pressed = s.hud.pressed || s.input.working ? this.pressed + delta : 0;
+    if (this.pressed < 0.45 || this.working || s.hud.busy || target?.kind !== 'plot') return;
+    const { index } = target;
+    if (s.state.isWild(index) || (!s.state.toTake(index, s.held, s.seed) && s.state.blockedReason(index, s.held))) return;
+    this.startWork(index);
+  }
+
+  private startWork(index: number): void {
+    const { s } = this;
+    if (s.state.isWild(index)) return this.clearBed();
+    const take = s.state.toTake(index, s.held, s.seed);
+    if (take) return s.choose(take);
+    const reason = s.state.blockedReason(index, s.held);
+    if (reason) {
+      s.sound.no();
+      return s.hud.notice(blockedText(reason, s.held, s.state.plots[index].pest));
+    }
+    s.face(PLOTS[index]);
+    this.fieldWork.start(s.state, index, s.held);
+  }
+
+  /** The third bed: weeds and bushes come down all at once. */
+  private clearBed(): void {
+    const { s } = this;
+    if (!s.state.clear()) return s.sound.no();
+    s.sound.harvest();
+    s.sound.coin();
+    for (const { x, z } of PLOTS.slice(WILD_FROM)) s.bits.throw('leaf', 12, new Vector3(x, floorHeight({ x, z }) + 0.5, z), new Vector3(0, 1.6, 0), 1.2, floorHeight({ x, z }));
+    s.hud.notice('Dọn xong liếp ba: thêm mười hai ô đất', 'hoe');
+    s.changed();
+  }
+
+  private aim(amount: number): void {
+    const { s, rig, stage: { sun } } = this;
+    rig.aim(amount, { at: s.at, high: s.people.player.root.position.y, playing: s.playing });
+    sun.position.copy(rig.focus).addScaledVector(this.sky.way, 40);
+    sun.target.position.copy(rig.focus);
+  }
+
+  private resize(): void {
+    this.s.fresh = 3;
+    this.stage.renderer.setSize(view.width, view.height, false);
+    this.rig.resize();
+  }
+
+  frame(now: number): void {
+    const { s } = this;
+    const raw = this.last ? (now - this.last) / 1000 : 0;
+    this.last = now;
+    // Turned upright or squeezed too small: the game waits behind the sheet.
+    if (blocked()) return;
+    // Behind a board the clock stands still, so the picture already there is kept: the phone has only the board to draw.
+    if (!s.hud.boarded) s.fresh = 3;
+    else if (s.fresh-- <= 0) { s.fresh = 0; return; }
+    const delta = Math.min(raw, 0.1);
+    clock.value += delta;
+    water.level = WATER_LEVEL + tideAt(s.state.day, s.state.hour);
+    if (s.playing) {
+      this.play(delta);
+      this.quality.measure(raw);
+    }
+    this.movePeople(delta);
+    this.moveWorld(delta);
+    this.listen(delta);
+    if (s.playing) this.rig.swing(delta);
+    this.aim(1 - Math.exp(-9 * delta));
+    this.draw();
+  }
+
+  /** The player's part of a frame. */
+  private play(delta: number): void {
+    const { s, fieldWork, gathering: { angler } } = this;
+    const { player } = s.people;
+    this.keepOn(delta);
+    if (fieldWork.busy) fieldWork.update(delta, player, s.state, s.facing);
+    else if (s.picking > 0) {
+      s.picking = Math.max(0, s.picking - delta / 1.05);
+      player.work(s.picking ? 'catch' : null, 1 - s.picking);
+    }
+    if (s.open) {
+      // A day takes about eleven minutes.
+      s.state.pass(delta * 1.5);
+      const { day, hour } = s.state;
+      const spring = springOn(day);
+      s.hud.time(hour);
+      s.hud.tide(TIDE_NAME[tideName(day, hour)], spring > 0.66 ? 'con rong' : spring < 0.34 ? 'con kém' : 'con vừa');
+    }
+    this.walker.update(delta, this.rig.orbit.yaw, fieldWork.busy, angler);
+    const lifted = angler.update(delta);
+    if (lifted !== null) player.work('angle', lifted);
+    if (this.working || s.picking || angler.busy) return;
+    this.target = findTarget(s, this.seller);
+    showTarget(s, this.target);
+  }
+
+  private movePeople(delta: number): void {
+    const { s, rig, seller } = this;
+    seller.update(delta, s.state.day, s.state.hour, s.at);
+    if (seller.here && s.playing && this.called !== s.state.day && Math.hypot(seller.at.x - s.at.x, seller.at.z - s.at.z) < 14) {
+      this.called = s.state.day;
+      s.hud.notice(CO_SAU.call, 've_so');
+    }
+    s.world.deck(s.people['bac-ba'].root.position);
+    for (const [id, person] of Object.entries(s.people)) {
+      if (id !== 'player') person.root.visible = rig.sees(person.root.position) && (id !== 'co-sau' || seller.here);
+      if (!person.root.visible) continue;
+      if (id !== 'player' && person.seat === null && person.root.userData.look !== undefined) person.turnTo(person.root.userData.look, 1 - Math.exp(-5 * delta));
+      person.talking = s.hud.speaking === id;
+      if (id !== 'co-sau') person.update(delta);
+    }
+    const trading = marketOpen(s.state.hour);
+    for (const actor of this.sellers) {
+      actor.root.visible = trading && rig.sees(actor.root.position);
+      if (!actor.root.visible) continue;
+      actor.watching = s.people.player.root;
+      actor.update(delta);
+    }
+  }
+
+  private moveWorld(delta: number): void {
+    const { s, guide, sky } = this;
+    s.bits.update(delta);
+    s.world.update(delta, s.state.hour, sky.dark);
+    guide.dim = 1 - 0.6 * sky.dark;
+    guide.update(delta, s.at, this.guiding && s.open && !this.fieldWork.busy ? placeOfGoal(s) : null);
+    this.contacts.update();
+    this.animals.update(delta, s.at, sky.dark > 0.6);
+    sky.update(delta, this.rig.camera.position, s.playing ? s.state.hour : 8.5);
+  }
+
+  /** What can be heard from here. */
+  private listen(delta: number): void {
+    const { s, sky } = this;
+    const { hour, weather } = s.state;
+    s.sound.evening = hour > 15.5 && hour < 18.6;
+    s.sound.engine(s.world.passing.engine);
+    const trade = marketOpen(hour) ? 1 - smoothstep(7, 24, Math.hypot(s.at.x + 50, s.at.z - 18)) : 0;
+    s.sound.place(smoothstep(-5, 0, shore(s.at)), s.playing ? trade : 0);
+    s.sound.around(weather, sky.dark, underRoof(this.rig.camera.position));
+    s.sound.update(delta);
+  }
+
+  private draw(): void {
+    const { stage: { renderer, scene }, rig: { camera } } = this;
+    this.detail.update(camera);
+    if (this.quality.extras) this.mirror.render(renderer, scene, camera, shore(this.s.at) < -11);
+    // On a phone the shadows are redrawn every fourth frame, never in the same one as the mirror, so no frame takes much longer than the others.
+    if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = this.frames++ % 4 === 2;
+    renderer.render(scene, camera);
+  }
+}
+
+/** How high each of them speaks, in hertz. */
+const VOICES: Record<Person, number> = { ma: 300, ba: 168, ti: 430, 'bac-ba': 150, 'co-sau': 330 };

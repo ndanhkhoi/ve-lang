@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, CROP_IDS, CROPS, FarmState, FORAGE_SPOTS, forageOn, GOODS, isWet, type CropId, type Held, MAX_ENERGY, PEST_IDS, PESTS, QUESTS, weatherOn } from '../src/farm-state';
+import { cleanName, CROP_IDS, CROPS, FarmState, FORAGE_SPOTS, forageOn, GOODS, isWet, type CropId, type Held, MAX_ENERGY, PEST_IDS, PESTS, QUESTS, weatherOn } from '../src/rules/farm-state';
 
 const farm = () => new FarmState('Mai');
 /** A farm with this crop ready to cut on these plots. */

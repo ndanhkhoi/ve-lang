@@ -6,7 +6,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 const ART_FOLDERS = ['characters', 'characters-nhe', 'items', 'models', 'models-nhe', 'plants', 'portraits', 'sky', 'sound', 'story', 'textures', 'ui'];
 
-/** `virtual:art-manifest`: every picture and model with its size and a revision of its content, for src/art.ts. */
+/** `virtual:art-manifest`: every picture and model with its size and a revision of its content, for src/core/art.ts. */
 function artManifest(): Plugin {
   const id = 'virtual:art-manifest';
   const files = () => ART_FOLDERS.flatMap((folder) => readdirSync(`public/${folder}`).filter((name) => /\.(webp|glb|hdr|mp3)$/.test(name)).sort().map((name) => {
@@ -53,7 +53,7 @@ export default defineConfig({
     workbox: {
       cleanupOutdatedCaches: true,
       clientsClaim: true,
-      // The code is kept per version. Art stays in one lasting cache that src/art.ts fills and keeps current;
+      // The code is kept per version. Art stays in one lasting cache that src/core/art.ts fills and keeps current;
       // the worker only serves it, and lets the loader's own requests (?rev=) through to the network.
       globPatterns: ['*.{html,png,svg}', 'assets/*.{js,css,woff2}'],
       runtimeCaching: [{

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CROP_IDS, CROPS, FarmState, forageOn, isCrop, priceOn, QUESTS, sellPrice } from '../src/farm-state';
-import { CLOSER, DECOR, DECOR_IDS, hotGoods, marketOpen, marketPrice, PAGES, REPAIR_IDS, requestOn } from '../src/hamlet';
-import { FISH_IDS } from '../src/river';
+import { CROP_IDS, CROPS, FarmState, forageOn, isCrop, priceOn, QUESTS, sellPrice } from '../src/rules/farm-state';
+import { CLOSER, DECOR, DECOR_IDS, hotGoods, marketOpen, marketPrice, PAGES, REPAIR_IDS, requestOn } from '../src/rules/hamlet';
+import { FISH_IDS } from '../src/rules/river';
 
 const settled = () => Object.assign(new FarmState('Út'), { quest: QUESTS.length, earned: 800, day: 20 });
 

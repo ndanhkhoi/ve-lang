@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { findWay } from '../src/guide';
-import { canStand, PLOTS, SPOTS, START, wading } from '../src/layout';
+import { findWay } from '../src/play/guide';
+import { canStand, PLOTS, SPOTS, START, wading } from '../src/world/layout';
 
 it('leads over the bridges, never through the water', () => {
   const way = findWay(START, PLOTS[20]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CLEARING, FarmState, inSeason, isWet, PLOT_COUNT, priceOn, QUESTS, seasonOn, sellPrice, weatherOn, WILD_FROM } from '../src/farm-state';
-import { bigOrder, rankOf, RANKS, SUPPER } from '../src/hamlet';
+import { CLEARING, FarmState, inSeason, isWet, PLOT_COUNT, priceOn, QUESTS, seasonOn, sellPrice, weatherOn, WILD_FROM } from '../src/rules/farm-state';
+import { bigOrder, rankOf, RANKS, SUPPER } from '../src/rules/hamlet';
 
 describe('seasons', () => {
   it('turn every two weeks, and the rainy one is the wetter', () => {

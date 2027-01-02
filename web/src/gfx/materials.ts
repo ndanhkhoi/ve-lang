@@ -1,0 +1,262 @@
+import {
+  BufferAttribute, type BufferGeometry, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshStandardMaterial, RedFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, Vector4, type LoadingManager,
+  type MeshStandardMaterialParameters, type Texture, type WebGLProgramParametersWithUniforms,
+} from 'three';
+import { shore } from '../world/layout';
+import { share } from './look';
+import { Mirror } from './mirror';
+import { PUSH, touch, WAVES } from './touch';
+
+
+const WIND = /* glsl */ `
+#include <begin_vertex>
+#ifdef USE_INSTANCING
+  mat4 stand = modelMatrix * instanceMatrix;
+#else
+  mat4 stand = modelMatrix;
+#endif
+vec3 root = stand[3].xyz;
+float bend = swing * pow(max(position.y, 0.0) / swingHeight, 1.6);
+float gust = gustAt(root.xz);
+// Leaning with the gust, and trembling the faster the harder it blows.
+vec2 blown = vec2(0.86, 0.5) * gust * gust * 0.75 + gust * vec2(
+  sin(worldTime * (1.3 + wind * 0.5) + root.x * 0.6 + root.z * 0.4 + position.x * 0.7),
+  0.7 * cos(worldTime * (1.05 + wind * 0.5) + root.z * 0.7 + position.z * 0.9)) * 0.75;
+transformed.xz += bend * (blown * mat2(stand[0].xz, stand[2].xz)) / dot(stand[0].xyz, stand[0].xyz);
+${PUSH}`;
+
+/** What comes right up to the camera thins out to nothing, so a tree never blocks the view of the player. */
+export function clearView(shader: WebGLProgramParametersWithUniforms): void {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
+    float grainy = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    #ifdef PERSON
+    if (vFogDepth < 1.1 && (vFogDepth - 0.6) / 0.5 < grainy) discard;
+    #else
+    if (vFogDepth < 2.6 && (vFogDepth - 1.1) / 1.5 < grainy) discard;
+    #endif
+    #include <map_fragment>`);
+}
+
+/** The same for trunks. */
+export function thinNear(material: MeshStandardMaterial): MeshStandardMaterial {
+  material.onBeforeCompile = (shader) => { share(shader); clearView(shader); };
+  material.defines = { ...material.defines, TRUNK: '' };
+  material.customProgramCacheKey = () => 'trunk';
+  return material;
+}
+
+/** Makes a plant's surface bend in the wind and give way to whoever walks through it. */
+function sway(shader: WebGLProgramParametersWithUniforms, swing: number, height: number): void {
+  share(shader);
+  Object.assign(shader.uniforms, { swing: { value: swing }, swingHeight: { value: height }, walkers: touch.walkers });
+  clearView(shader);
+  shader.vertexShader = `uniform float swing, swingHeight;\nuniform vec2 walkers[2];\n${shader.vertexShader}`.replace('#include <begin_vertex>', WIND);
+}
+
+/** The same for a scanned plant, whose shape has to be in metres and stand at the origin. */
+export function giveSway(material: Material, swing: number, height: number): void {
+  material.onBeforeCompile = (shader) => sway(shader, swing, height);
+  material.customProgramCacheKey = () => 'scanned plant';
+}
+
+/** Painted leaves that sway: `swing` metres at `height` metres above the ground. */
+export function leaves(swing: number, height: number, options: MeshStandardMaterialParameters = {}, mass = !!options.map): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.62, ...options });
+  material.onBeforeCompile = (shader) => {
+    sway(shader, swing, height);
+    // Sunlight passes through a leaf: its shaded side glows a little.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+        reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(0.9, 1.0, 0.45) * 0.07 * saturate(dot(-normal, directionalLights[0].direction));
+      #endif
+      // Without this, rough leaves seen edge-on shine white with the sky.
+      reflectedLight.indirectSpecular *= 0.25;`);
+    // Cards of foliage are lit as one round mass, whichever side of a card is seen.
+    if (mass) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+  };
+  material.customProgramCacheKey = () => (mass ? 'foliage' : 'leaves');
+  return material;
+}
+
+/** Replaces a picture by one of half the width and height, which takes a quarter of the graphics memory. */
+function halve(texture: Texture): void {
+  const image = texture.image as HTMLImageElement | ImageBitmap;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width / 2;
+  canvas.height = image.height / 2;
+  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  if ('close' in image) image.close();
+  texture.source.data = canvas as unknown as HTMLImageElement;
+  texture.needsUpdate = true;
+}
+
+export class Textures {
+  private loader: TextureLoader;
+  private sources = new Map<string, Texture>();
+
+  /** `small` halves every picture: a phone has room for about a quarter of the graphics memory. */
+  constructor(manager: LoadingManager, private small: boolean) {
+    this.loader = new TextureLoader(manager);
+  }
+
+  /** One picture is decoded and uploaded once, however many surfaces show it at different sizes. */
+  load(file: string, color = false): Texture {
+    let first = this.sources.get(file);
+    if (!first) {
+      first = this.loader.load(`textures/${file}.webp`, (texture) => {
+        if (!this.small) return;
+        halve(texture);
+      });
+      first.wrapS = first.wrapT = RepeatWrapping;
+      first.anisotropy = this.small ? 2 : 8;
+      if (color) first.colorSpace = SRGBColorSpace;
+      this.sources.set(file, first);
+      return first;
+    }
+    const copy = first.clone();
+    // The picture may still be on its way; the source is shared, so it arrives for every copy.
+    copy.source = first.source;
+    return copy;
+  }
+
+  /** A scanned surface; `metres` is the size of one repeat when uvs are in metres. */
+  surface(name: string, metres = 1, options: MeshStandardMaterialParameters = {}): MeshStandardMaterial {
+    const arm = this.load(`${name}_arm`);
+    const material = new MeshStandardMaterial({
+      map: this.load(`${name}_color`, true), normalMap: this.load(`${name}_normal`), roughnessMap: arm, aoMap: arm, ...options,
+    });
+    for (const texture of [material.map!, material.normalMap!, arm]) texture.repeat.setScalar(1 / metres);
+    return material;
+  }
+}
+
+/**
+ * The land: grass, trodden yard and wet mud blended by the `ground` attribute (x = yard, y = mud).
+ * A second, much larger reading of the grass picture hides the repeats.
+ */
+export function landMaterial(textures: Textures): MeshStandardMaterial {
+  const material = textures.surface('grass', 2.6, { roughness: 1 });
+  const extra = {
+    yardMap: { value: textures.load('yard_color', true) }, yardNormal: { value: textures.load('yard_normal') },
+    mudMap: { value: textures.load('mud_color', true) }, mudNormal: { value: textures.load('mud_normal') },
+  };
+  material.onBeforeCompile = (shader) => {
+    share(shader);
+    Object.assign(shader.uniforms, extra);
+    shader.vertexShader = `attribute vec2 ground;\nvarying vec2 vGround;\n${shader.vertexShader}`
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = ground;');
+    shader.fragmentShader = `uniform sampler2D yardMap, yardNormal, mudMap, mudNormal;\nvarying vec2 vGround;\n${shader.fragmentShader}`
+      .replace('#include <map_fragment>', /* glsl */ `
+        vec3 far = texture2D(map, vMapUv * 0.17).rgb;
+        vec3 grass = texture2D(map, vMapUv).rgb * vec3(0.57, 0.9, 0.42) * (0.6 + 1.5 * far.g);
+        // Delta soil is grey-brown silt; the scan is redder and speckled with weeds, so most of its colour is replaced.
+        vec3 scan = texture2D(yardMap, vMapUv * 1.1, 0.8).rgb;
+        vec3 yard = mix(scan, dot(scan, vec3(0.45, 0.45, 0.1)) * vec3(1.62, 1.24, 0.8), 0.78) * (0.82 + 0.7 * far.r);
+        vec3 mud = texture2D(mudMap, vMapUv * 1.2).rgb * 0.62;
+        float patchy = (far.r - 0.3) * 0.45;
+        float yardPart = smoothstep(0.3, 0.7, vGround.x + patchy * step(0.01, vGround.x));
+        float mudPart = smoothstep(0.25, 0.75, vGround.y);
+        diffuseColor.rgb *= mix(mix(grass, yard, yardPart), mud, mudPart);
+        // Rain darkens bare earth and stands in the low spots.
+        float puddle = wet * yardPart * smoothstep(0.52, 0.34, far.g + 0.25 * far.r);
+        diffuseColor.rgb *= 1.0 - wet * (0.14 + 0.3 * yardPart) - 0.12 * puddle;`)
+      .replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps.replace(
+        'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+        `vec3 mapN = mix(mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(yardNormal, vNormalMapUv * 1.1).xyz, yardPart),
+          texture2D(mudNormal, vNormalMapUv * 1.2).xyz, mudPart) * 2.0 - 1.0;`))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, mudPart * 0.8);\nroughnessFactor = mix(roughnessFactor, mix(0.74, 0.08, puddle), wet * yardPart);');
+  };
+  return material;
+}
+
+/** Where the banks are, as seen from the water: distance to the nearest bank in metres, -1 to 3, over the whole sheet of water. */
+export function bankMap(x0: number, z0: number, wide: number, deep: number): { texture: DataTexture; area: Vector4 } {
+  const [columns, rows] = [Math.round(wide * 2.5), Math.round(deep * 2.5)];
+  const data = new Uint8Array(columns * rows);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) data[j * columns + i] = Math.min(Math.max((shore({ x: x0 + ((i + 0.5) / columns) * wide, z: z0 + ((j + 0.5) / rows) * deep }) + 1) / 4, 0), 1) * 255;
+  const texture = new DataTexture(data, columns, rows, RedFormat);
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return { texture, area: new Vector4(x0, z0, wide, deep) };
+}
+
+/** Green-brown canal water: clear and warm over the shallows, with a thin moving line of foam at the bank and wind patches further out. */
+export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({
+    color: '#55654c', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
+    envMapIntensity: 0.8,
+  });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body, banks: { value: banks.texture }, bankArea: { value: banks.area } }, Mirror.uniforms);
+    share(shader);
+    // Near the horizon the canal mirrors the trees on the far bank, which the sky picture knows nothing about.
+    const mirror = /* glsl */ `#include <lights_fragment_end>
+      vec3 bounced = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+      if (mirrorOn > 0.0) {
+        vec4 seen = mirrorMatrix * vec4(vFogPlace, 1.0);
+        vec3 level = inverseTransformDirection(normal, viewMatrix);
+        vec2 spot = clamp(seen.xy / seen.w + level.xz * vec2(0.075, 0.11), 0.002, 0.998);
+        float glance = pow(1.0 - saturate(dot(geometryViewDir, normal)), 3.0);
+        // Silt under the surface keeps its own colour; the flatter the look, the more of the bank is in it.
+        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * (0.24 + 0.68 * glance) * (1.0 - 0.4 * shallow);
+        // Crests that catch the sun blink in scattered points.
+        vec3 half_ = normalize(normalize(cameraPosition - vFogPlace) + sunWay);
+        float blink = pow(saturate(dot(inverseTransformDirection(normalize(mix(nonPerturbedNormal, normal, 2.2)), viewMatrix), half_)), 420.0);
+        reflectedLight.directSpecular += glow * blink * 2.6 * (1.0 - raining) * smoothstep(0.05, 0.3, sunWay.y);
+        reflectedLight.indirectDiffuse *= 1.0 - 0.45 * glance;
+      } else reflectedLight.indirectSpecular *= mix(vec3(0.25, 0.25, 0.14), vec3(0.96, 0.96, 0.94), smoothstep(0.1, 0.42, bounced.y));`;
+    // Four readings at sizes and turns that never line up, bent by slow swells, hide the repeats; far away the ripples flatten out.
+    shader.fragmentShader = `uniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\nuniform float raining;\nuniform vec4 body, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}
+      float fromBank(vec2 p) {
+        vec2 at = (p - bankArea.xy) / bankArea.zw;
+        if (min(min(at.x, at.y), min(1.0 - at.x, 1.0 - at.y)) < 0.0) return 1.2;
+        float d = texture2D(banks, at).r * 4.0 - 1.0;
+        return d < 0.0 ? mix(1.2, 0.0, smoothstep(-0.5, 0.0, d)) : d;
+      }
+      vec3 rippleAt(vec2 p) {
+        p += 0.9 * vec2(sin(p.y * 0.31 + worldTime * 0.11), sin(p.x * 0.27 - worldTime * 0.09)) + 0.35 * sin(p.yx * 0.83 + 1.3);
+        vec3 sum = texture2D(normalMap, p * 0.137 + worldTime * vec2(0.011, 0.017)).xyz * 0.34;
+        sum += texture2D(normalMap, mat2(0.36, 0.93, -0.93, 0.36) * p * 0.083 - worldTime * vec2(0.009, -0.006)).xyz * 0.3;
+        sum += texture2D(normalMap, mat2(-0.74, 0.67, -0.67, -0.74) * p * 0.211 + worldTime * vec2(0.019, -0.012)).xyz * 0.2;
+        sum += texture2D(normalMap, mat2(0.8, 0.6, -0.6, 0.8) * p * 0.029 + worldTime * 0.004).xyz * 0.16;
+        return mix(sum, vec3(0.5, 0.5, 1.0), smoothstep(5.0, 30.0, vFogDepth) * 0.9);
+      }
+      void main() {`).replace('#include <normal_fragment_maps>',
+      ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz', 'rippleAt(vFogPlace.xz)') + /* glsl */ `
+      vec2 slope = ringSlope(vFogPlace.xz) * 1.2 + bodySlope(vFogPlace.xz);
+      if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 1.1 * (1.0 - vFogDepth / 24.0);
+      // Gusts ruffle the canal in moving patches; between them it lies smooth and mirrors the bank.
+      normal = normalize(mix(nonPerturbedNormal, normal, 0.45 + 0.9 * gustAt(vFogPlace.xz)));
+      normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));`).replace('#include <lights_fragment_end>', mirror)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float foam = foamAt(vFogPlace.xz);
+      float bank = fromBank(vFogPlace.xz);
+      float shallow = 1.0 - smoothstep(0.05, 1.5, bank);
+      // Silt warms the shallows and lets the bed shine through; the middle is deep and green.
+      diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.0, 0.95, 0.82), vec3(0.235, 0.205, 0.13), shallow * 0.62);
+      diffuseColor.a *= 1.0 - 0.38 * shallow * shallow;
+      float lap = bank - 0.09 - 0.05 * sin(worldTime * 0.9 + vFogPlace.x * 1.7 + vFogPlace.z * 2.1) - 0.04 * sin(vFogPlace.x * 5.3 - vFogPlace.z * 4.1);
+      float broken = 0.5 + 0.5 * sin(vFogPlace.x * 9.1 + 2.0 * sin(vFogPlace.z * 6.3 + worldTime * 0.4)) * sin(vFogPlace.z * 8.3 - worldTime * 0.3);
+      foam = max(foam, 0.62 * smoothstep(0.075, 0.0, abs(lap)) * (0.45 + 0.55 * broken) * step(0.001, bank));
+      // A second, fainter line runs out behind the first.
+      foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(lap - 0.2 - 0.06 * sin(worldTime * 0.7 + vFogPlace.x * 2.3))) * broken * step(0.001, bank));
+      diffuseColor = vec4(mix(diffuseColor.rgb, vec3(0.72, 0.72, 0.6), foam * 0.8), min(1.0, diffuseColor.a + foam));`);
+  };
+  return material;
+}
+
+/** A packed model's shape, unpacked to metres so its own height can be read while drawing. */
+export function inMetres(node: Mesh): BufferGeometry {
+  const geometry = node.geometry.clone() as BufferGeometry;
+  for (const name of ['position', 'normal', 'tangent']) {
+    const packed = geometry.attributes[name];
+    if (!packed) continue;
+    const plain = new Float32Array(packed.count * packed.itemSize);
+    for (let i = 0; i < packed.count; i++) for (let k = 0; k < packed.itemSize; k++) plain[i * packed.itemSize + k] = packed.getComponent(i, k);
+    geometry.setAttribute(name, new BufferAttribute(plain, packed.itemSize));
+  }
+  geometry.applyMatrix4(node.matrixWorld);
+  geometry.computeBoundingBox();
+  return geometry;
+}

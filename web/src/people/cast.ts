@@ -1,0 +1,40 @@
+import { type AnimationClip, type LoadingManager, Mesh } from 'three';
+import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { thinNear } from '../gfx/materials';
+import { type Gender } from '../rules/farm-state';
+import { Actor } from './actor';
+import { ticketTray } from './seller';
+
+/** The people of the story and how each of them stands when nothing is going on. */
+const ROLES = {
+  'player-nu': 'standing_idle', 'player-nam': 'standing_idle', ma: 'breathing_idle', ba: 'neutral_idle', ti: 'happy_idle', 'bac-ba': 'bored_idle', 'co-sau': 'standing_idle',
+} as const;
+const HEIGHTS = { 'player-nu': 1.6, 'player-nam': 1.7 } as const;
+
+export type Troupe = { leads: Record<Gender, Actor>; people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba' | 'co-sau', Actor>; clips: Map<string, AnimationClip> };
+
+/** Loads everybody who is there from the beginning. */
+export async function callCast(models: GLTFLoader, manager: LoadingManager): Promise<Troupe> {
+  const names = Object.keys(ROLES) as (keyof typeof ROLES)[];
+  const [hat, moves, ...bodies] = await Promise.all(['models/hat', 'characters/moves', ...names.map((name) => `characters/${name}`)].map((file) => models.loadAsync(`${file}.glb`)));
+  const clips = new Map(moves.animations.map((clip) => [clip.name, clip]));
+  const all = Object.fromEntries(names.map((name, i) => [name, new Actor(bodies[i].scene, clips, ROLES[name])])) as Record<keyof typeof ROLES, Actor>;
+  // Nobody works in this sun without a nón lá.
+  hat.scene.traverse((node) => {
+    if (!(node instanceof Mesh)) return;
+    node.castShadow = true;
+    // It thins out together with its wearer when the camera comes close.
+    thinNear(node.material);
+    node.material.defines = { ...node.material.defines, PERSON: '' };
+  });
+  for (const name of ['player-nu', 'player-nam'] as const) {
+    all[name].learnGrip();
+    const worn = hat.scene.clone();
+    worn.position.set(0, HEIGHTS[name] - 0.135, 0.02);
+    worn.rotation.x = -0.1;
+    all[name].carry(worn, 'Head');
+  }
+  all['co-sau'].carry(ticketTray(manager), 'Spine1');
+  const { 'player-nu': nu, 'player-nam': nam, ...others } = all;
+  return { leads: { nu, nam }, people: { player: nu, ...others }, clips };
+}

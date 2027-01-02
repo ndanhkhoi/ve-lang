@@ -66,7 +66,7 @@ const uv = read('uvs', Float32Array);
 const primitive = document.createPrimitive().setMaterial(material).setIndices(accessor(read('faces', Uint32Array), 'SCALAR'))
   .setAttribute('POSITION', accessor(read('points', Float32Array), 'VEC3')).setAttribute('NORMAL', accessor(read('normals', Float32Array), 'VEC3')).setAttribute('TEXCOORD_0', accessor(uv, 'VEC2'))
   .setAttribute('JOINTS_0', accessor(read('joints', Uint16Array), 'VEC4')).setAttribute('WEIGHTS_0', accessor(read('weights', Float32Array), 'VEC4'));
-// Closed eyes and a speaking mouth travel in the slot for glowing parts, which stays dark; web/src/actor.ts takes them from there.
+// Closed eyes and a speaking mouth travel in the slot for glowing parts, which stays dark; web/src/people/actor.ts takes them from there.
 if (existsSync(`${folder}/face.png`)) {
   material.setEmissiveTexture(document.createTexture('face').setImage(readFileSync(`${folder}/face.png`)).setMimeType('image/png'));
   primitive.setAttribute('_FACE', accessor(read('face', Float32Array), 'VEC3'));

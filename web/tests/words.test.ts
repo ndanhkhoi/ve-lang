@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FarmState, QUESTS } from '../src/farm-state';
-import { bigOrder, CLOSER, FRIENDS, requestOn } from '../src/hamlet';
-import { intro, MARKET, questAsk, questThanks, story, tiIdle } from '../src/words';
+import { FarmState, QUESTS } from '../src/rules/farm-state';
+import { bigOrder, CLOSER, FRIENDS, requestOn } from '../src/rules/hamlet';
+import { intro, MARKET, questAsk, questThanks, story, tiIdle } from '../src/ui/words';
 
 /** Everything Tí and anh Tư Lắm can say to somebody playing as `gender`. */
 function heard(gender: 'nu' | 'nam'): string {
