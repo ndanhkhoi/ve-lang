@@ -137,7 +137,7 @@ const HABITS: Record<Habit, (t: number) => { Right?: Reach; Left?: Reach; /** Ho
     const hand = (phase: number): Reach => ({ at: [-0.05 + 0.1 * busy * Math.sin(t * 1.7 + phase), -0.34 + 0.06 * busy * Math.max(0, Math.sin(t * 3.4 + phase)), 0.3 + 0.07 * busy * Math.cos(t * 1.7 + phase)], elbow: [0.7, -0.6, -0.4] });
     return { Right: hand(0), Left: hand(2.4), bow: 0.1 + 0.16 * busy };
   },
-  fan: (t) => ({ Right: { at: [-0.1 + 0.06 * Math.sin(t * 4.6), -0.16 + 0.015 * Math.sin(t * 9.2), 0.25], elbow: [0.7, -0.8, 0] } }),
+  fan: (t) => ({ Right: { at: [0.05 + 0.05 * Math.sin(t * 4.6), -0.32 + 0.015 * Math.sin(t * 9.2), 0.24], elbow: [0.7, -0.8, 0] } }),
   behind: () => ({ Right: { at: [-0.15, -0.44, -0.16], elbow: [0.8, 0, -0.7] }, Left: { at: [-0.13, -0.41, -0.18], elbow: [0.8, 0, -0.7] } }),
   hip: () => ({ Left: { at: [0.0, -0.36, 0.07], elbow: [1, 0, -0.25] } }),
   clasp: (t) => { const y = -0.35 + 0.01 * Math.sin(t * 1.1); return { Right: { at: [-0.14, y, 0.2], elbow: [0.8, -0.5, -0.3] }, Left: { at: [-0.13, y - 0.02, 0.22], elbow: [0.8, -0.5, -0.3] } }; },
