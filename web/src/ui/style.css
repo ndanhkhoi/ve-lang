@@ -227,6 +227,8 @@ h1 img { display: block; width: 300px; margin: -14px 0 -8px -8px; filter: drop-s
 #story { position: fixed; inset: 0; overflow: hidden; background: linear-gradient(#bfe0e6, #f6e6bd 62%, #e6cf95); opacity: 0; pointer-events: none; transition: opacity .6s; }
 #story.on { opacity: 1; pointer-events: auto; }
 #story img { filter: saturate(1.18) brightness(1.05); position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .9s; }
+/* Their people sit low in the picture: lifted clear of the words. */
+#story img:is([src*='ba-ma'], [src*='ve-que']) { object-position: bottom; }
 #story img.on { opacity: 1; animation: drift 9s ease-out forwards; }
 #story p { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); translate: -50% 0; width: max-content; max-width: min(34em, 86vw); margin: 0; padding: 12px 26px; text-align: center; text-wrap: balance; font-size: 20px; line-height: 1.4; color: #3d2810; background: rgb(255 246 222 / .93); border: 2px solid #9a6a34; border-radius: 14px; box-shadow: 0 4px 16px rgb(60 36 8 / .28); }
 @keyframes drift { from { scale: 1.07; } to { scale: 1; } }

@@ -45,7 +45,7 @@ export function blockedText(reason: Blocked, held: Held, pest: PestId | null): s
 export const intro = (name: string, gender: Gender): { picture: string; words: string }[] => [
   { picture: `sai-gon-${gender}`, words: 'Làm ở Sài Gòn riết, người cũng đuối.' },
   { picture: 'ba-ma', words: 'Ba má có tuổi rồi mà ngày nào cũng còn ra vườn.' },
-  { picture: `ve-que-${gender}`, words: `${name} gói đồ, bắt chuyến xe đêm về quê.` },
+  { picture: `ve-que-${gender}`, words: `${name} gói đồ về quê, sáng sớm đã ngồi xuồng vô xóm.` },
 ];
 
 /** The screen between two days: date, weather, and what the night did. */
