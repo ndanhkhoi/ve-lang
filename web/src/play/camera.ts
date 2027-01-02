@@ -80,8 +80,9 @@ export class CameraRig {
     const { position: eye } = this.camera;
     const [dx, dz] = [p.x - eye.x, p.z - eye.z];
     const far = Math.hypot(dx, dz);
-    if (far < 9) return true;
+    // Somebody this near may still throw a shadow into the picture.
+    if (far < 12) return true;
     const [ax, az] = [this.focus.x - eye.x, this.focus.z - eye.z];
-    return (dx * ax + dz * az) / (far * Math.hypot(ax, az) + 1e-6) > 0.35;
+    return (dx * ax + dz * az) / (far * Math.hypot(ax, az) + 1e-6) > Math.cos(Math.min(Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) + 0.12, 1.5));
   }
 }

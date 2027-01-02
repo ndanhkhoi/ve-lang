@@ -1,15 +1,19 @@
-import { DoubleSide, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, type Scene, Vector3, Color } from 'three';
+import { DoubleSide, type Material, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, type Scene, Vector3, Color } from 'three';
 import { FIELDS, FORAGE_PLACES, groundHeight, LANE, lilyBeside, paddy, PADDY_LEVEL, type Point, season } from './layout';
+import { Herd } from './herd';
 import { leaves, type Textures } from '../gfx/materials';
 import { riceClump } from '../gfx/pictures';
 import { random, Shape } from '../gfx/shapes';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 /** One patch of rice, drawn at once. */
-const TILE = 26;
+const TILE = 13;
 
 /** Ruộng lúa: flooded squares in every stage of the season, as far as the haze lets anybody see. */
 export class Fields {
+  /** The rice, for whoever hands out what is in view. */
+  readonly herds: Herd[];
+
   constructor(private scene: Scene, textures: Textures, water: Material, small: boolean) {
     const surface = new Mesh(new PlaneGeometry(FIELDS.x1 - FIELDS.x0 + 60, 120).rotateX(-Math.PI / 2), water);
     surface.position.set((FIELDS.x0 + FIELDS.x1) / 2 + 30, PADDY_LEVEL, 6);
@@ -25,7 +29,7 @@ export class Fields {
     const gap = small ? 0.62 : 0.44;
     // Open water where the lilies come up.
     const lilies = FORAGE_PLACES.filter((p) => p.x > FIELDS.x0).map(lilyBeside);
-    const tiles = new Map<string, Matrix4[]>();
+    const tiles = shapes.map(() => new Map<string, Matrix4[]>());
     for (let x = FIELDS.x0; x < FIELDS.x1 + 24; x += gap) {
       for (let z = FIELDS.z0 - 22; z < FIELDS.z1 + 22; z += gap) {
         const p = { x: x + r(-0.1, 0.1), z: z + r(-0.1, 0.1) };
@@ -33,19 +37,14 @@ export class Fields {
         const far = p.x > FIELDS.x1 || p.z < FIELDS.z0 || p.z > FIELDS.z1;
         if (paddy(p) < 0.22 || lilies.some((l) => Math.hypot(l.x - p.x, l.z - p.z) < 0.55) || (far && r() < 0.5)) continue;
         const age = season(p);
-        const key = `${age},${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`;
-        if (!tiles.has(key)) tiles.set(key, []);
+        const key = `${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`;
+        if (!tiles[age].has(key)) tiles[age].set(key, []);
         const size = r(0.85, 1.12) * (far ? 1.25 : 1);
-        tiles.get(key)!.push(new Matrix4().compose(V(p.x, groundHeight(p), p.z), new Quaternion().setFromAxisAngle(V(0, 1, 0), r(0, 6.3)), V(size, size, size)));
+        tiles[age].get(key)!.push(new Matrix4().compose(V(p.x, groundHeight(p), p.z), new Quaternion().setFromAxisAngle(V(0, 1, 0), r(0, 6.3)), V(size, size, size)));
       }
     }
-    for (const [key, places] of tiles) {
-      const age = Number(key[0]);
-      const mesh = new InstancedMesh(shapes[age], kinds[age], places.length);
-      places.forEach((m, i) => mesh.setMatrixAt(i, m));
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-    }
+    this.herds = shapes.flatMap((shape, age) => (tiles[age].size ? [new Herd(shape, kinds[age], [...tiles[age].values()])] : []));
+    for (const { meshes } of this.herds) for (const mesh of meshes) { mesh.receiveShadow = true; scene.add(mesh); }
     for (const [x, z, turn] of [[44.5, 6, 0.4], [58, 11.5, -0.6], [52, 23.5, 2.2]]) this.scarecrow({ x, z }, turn);
   }
 

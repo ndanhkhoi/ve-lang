@@ -8,9 +8,8 @@ const [HALF_X, HALF_Z, HIGH] = [1, 0.6, 2.05];
 const TURN = Math.PI * 2;
 const [DEEP, FRESH] = [hex('#3c6e2a'), hex('#86ae48')];
 
-/** A luffa leaf: five blunt lobes around the stalk, hanging a little over its rim. `yaw` turns the tip, `tilt` lowers it. */
-function leaf(plain: Shape, at: Vector3, size: number, yaw: number, tilt: number, color: Color): void {
-  const rim = 16;
+/** A luffa leaf: five blunt lobes around the stalk, hanging a little over its rim of `rim` points. `yaw` turns the tip, `tilt` lowers it. */
+function leaf(plain: Shape, at: Vector3, size: number, yaw: number, tilt: number, color: Color, rim = 10): void {
   const point = (share: number, k: number) => {
     const a = (k / rim - 0.5) * TURN;
     const lobes = 0.8 + 0.2 * Math.cos(a * 5);
@@ -19,8 +18,8 @@ function leaf(plain: Shape, at: Vector3, size: number, yaw: number, tilt: number
     const local = V(Math.sin(a) * out, -share * share * size * 0.16, Math.cos(a) * out);
     return local.applyAxisAngle(V(1, 0, 0), tilt).applyAxisAngle(V(0, 1, 0), yaw).add(at);
   };
-  const shares = [0, 0.55, 1];
-  plain.sheet(shares.map((share) => Array.from({ length: rim + 1 }, (_, k) => point(share, k))), (i, j) => [j / rim, i / 2], (i, j) => shade(color, [0.8, 1, 1.12][i] * (j % 3 ? 1 : 0.93)));
+  const shares = [0, 1];
+  plain.sheet(shares.map((share) => Array.from({ length: rim + 1 }, (_, k) => point(share, k))), (i, j) => [j / rim, i], (i, j) => shade(color, [0.82, 1.1][i] * (j % 2 ? 1 : 0.9)));
 }
 
 /** Five broad yellow petals, open towards `yaw`. */
@@ -35,8 +34,8 @@ function luffa(plain: Shape, top: Vector3, long: number, r: Random): void {
   const thick = r(0.034, 0.042);
   plain.tube([top, top.clone().add(V(0, -stalk - 0.02, 0))], () => 0.006, () => hex('#6c8a3a'), 5);
   const middle = top.clone().add(V(0, -stalk - long / 2, 0));
-  plain.fruit(middle, V(thick, long / 2, thick), (u, v) => shade(hex('#6f9a3e').lerp(hex('#3a6426'), Math.max(0, Math.cos(u * TURN * 9)) ** 3), 0.82 + 0.25 * v), (_, v) => 1 + 0.18 * (1 - v), 18, 12);
-  plain.fruit(middle.clone().add(V(0, -long / 2, 0)), V(0.012, 0.014, 0.012), () => hex('#9a7a3a'), undefined, 6, 4);
+  plain.fruit(middle, V(thick, long / 2, thick), (u, v) => shade(hex('#6f9a3e').lerp(hex('#3a6426'), Math.max(0, Math.cos(u * TURN * 9)) ** 3), 0.82 + 0.25 * v), (_, v) => 1 + 0.18 * (1 - v), 12, 8);
+  plain.fruit(middle.clone().add(V(0, -long / 2, 0)), V(0.012, 0.014, 0.012), () => hex('#9a7a3a'), undefined, 5, 3);
 }
 
 /** Giàn mướp: four bamboo posts and a roof of poles, a luffa grown up each post and all over the top. */

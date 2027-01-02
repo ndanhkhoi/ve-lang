@@ -289,7 +289,7 @@ export class World {
     const water = waterMaterial(ripples, bankMap(-160, -80, 200, 125), standingMap(-94, -76, 112, 104, STANDING, FLOAT_BOATS.map((b) => ({ ...b, wide: 0.8, long: 3.7 }))));
     const surface = this.b.add(new PlaneGeometry(200, 125).rotateX(-Math.PI / 2), water, { cast: false });
     surface.position.set(-60, WATER_LEVEL, -17.5);
-    new Fields(this.scene, this.b.textures, water, this.b.light);
+    this.b.herds.push(...new Fields(this.scene, this.b.textures, water, this.b.light).herds);
     this.b.floats.push(surface);
     this.scene.traverse((node) => { if (node instanceof Mesh && node.material === water) this.b.unmirrored.push(node); });
   }

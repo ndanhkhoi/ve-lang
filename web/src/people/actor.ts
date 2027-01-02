@@ -15,7 +15,7 @@ import { BASKETS, CARRIED, reachOf, TOOLS } from './tools';
 const UPRIGHT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI));
 
 /** Metres from the camera. */
-const FAR = 13;
+const FAR = 8;
 
 const FAN = new Mesh(new Shape().sheet([0, 0.06, 0.12, 0.2, 0.27, 0.32, 0.345].map((y, i) => [-1, -0.5, 0, 0.5, 1].map((u) => new Vector3(u * [0.014, 0.014, 0.07, 0.115, 0.115, 0.08, 0.02][i], y, 0.018 * u * u))), (i, j) => [j, i], (i, j) => new Color('#cdb389').multiplyScalar(0.86 + 0.07 * ((i + j) % 3))).build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: DoubleSide }));
 FAN.castShadow = true;

@@ -1,21 +1,23 @@
 import { Color, type Group, Matrix4, type Scene, Vector3 } from 'three';
 import { random } from '../gfx/shapes';
 import { place, V } from './builder';
-import { BAMBOO, bamboo, basket, blank, cabbage, type Craft, gable, greenStripes, hammock, hex, parasol, type Parts, pineapple, pumpkin, type Random, ribs, ROPE, shade } from './craft';
-import { CAFE, CAKES, CLOTHES, groundHeight, type Point, SLIP, STALLS } from './layout';
+import { BAMBOO, bamboo, basket, blank, cabbage, type Craft, gable, greenStripes, hammock, hex, joined, parasol, type Parts, pineapple, pumpkin, type Random, ribs, ROPE, shade } from './craft';
+import { CAFE, CAKES, CLOTHES, groundHeight, type Point, SLIP, STALLS, TRELLIS } from './layout';
 import { buildNeighbourHouses } from './neighbour-houses';
+import { luffaTrellis } from './trellis';
 
 /** Where people of the hamlet make their living, built by hand after the designer's pictures (art/design/quan-vong, dong-xuong, mam-banh, p-stall). Returns our own washing, which comes in when it rains. */
 export function buildTrades(scene: Scene, craft: Craft): Group {
-  const put = (thing: Group, { x, z }: Point, turn = 0) => { thing.position.set(x, groundHeight({ x, z }), z); thing.rotation.y = turn; scene.add(thing); };
-  put(craft.stand(coffeeHut(craft.light)), CAFE);
-  put(craft.stand(slipway()), SLIP);
-  put(craft.stand(cakeTable(craft.light)), CAKES);
+  const put = (thing: Group, { x, z }: Point, turn = 0) => { thing.position.set(x, groundHeight({ x, z }), z); thing.rotation.y = turn; return thing; };
   buildNeighbourHouses(scene, craft);
-  STALLS.forEach((p, i) => put(craft.stand(stall(craft.light, i)), p, (i - 1) * 0.06));
-  put(craft.stand(linePosts()), CLOTHES, Math.PI / 2);
+  scene.add(joined([
+    put(craft.stand(coffeeHut(craft.light)), CAFE), put(craft.stand(slipway()), SLIP), put(craft.stand(cakeTable(craft.light)), CAKES),
+    ...STALLS.map((p, i) => put(craft.stand(stall(craft.light, i)), p, (i - 1) * 0.06)),
+  ]));
+  // What stands about our own yard.
+  scene.add(joined([put(craft.stand(linePosts()), CLOTHES, Math.PI / 2), put(craft.stand(luffaTrellis(craft.light)), TRELLIS)]));
   const washing = craft.stand(ourWashing());
-  put(washing, CLOTHES, Math.PI / 2);
+  scene.add(put(washing, CLOTHES, Math.PI / 2));
   return washing;
 }
 

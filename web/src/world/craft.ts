@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { Textures } from '../gfx/materials';
 import { random, Shape } from '../gfx/shapes';
@@ -54,6 +55,23 @@ export class Craft {
     }
     return group;
   }
+}
+
+/** Makes one thing of several that stand near each other and never move: one draw call per surface for all of them. */
+export function joined(things: Group[]): Group {
+  const surfaces = new Map<MeshStandardMaterial, Mesh[]>();
+  for (const thing of things) {
+    thing.updateMatrixWorld(true);
+    for (const mesh of thing.children as Mesh<BufferGeometry, MeshStandardMaterial>[]) surfaces.set(mesh.material, [...(surfaces.get(mesh.material) ?? []), mesh]);
+  }
+  const whole = new Group();
+  for (const [material, meshes] of surfaces) {
+    const mesh = new Mesh(mergeGeometries(meshes.map(({ geometry, matrixWorld }) => geometry.applyMatrix4(matrixWorld))), material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.renderOrder = meshes[0].renderOrder;
+    whole.add(mesh);
+  }
+  return whole;
 }
 
 /** A bamboo pole with its joints. */
