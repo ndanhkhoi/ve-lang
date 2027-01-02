@@ -63,6 +63,9 @@ export class Input {
   }
 
   /** Lets go of everything, so nobody keeps walking while a talk is open. */
+  /** The key that does the work is held down. */
+  get working(): boolean { return this.keys.has('KeyE'); }
+
   release(): void {
     this.keys.clear();
     this.look = null;

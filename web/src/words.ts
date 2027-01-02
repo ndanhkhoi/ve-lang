@@ -1,7 +1,8 @@
 import {
+  CLEARING, inSeason, seasonOn, SEASON_DAYS,
   type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn, type Wanted } from './farm-state';
 import type { SpotId } from './layout';
-import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOpen, type RepairId, type Request, shipIsIn, weekday } from './hamlet';
+import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOpen, rankOf, type RepairId, type Request, shipIsIn, weekday } from './hamlet';
 import { TICKET_PRICE } from './river';
 
 /** Everything the game says. Southern Vietnamese, the way people talk in the Mekong Delta. */
@@ -29,6 +30,7 @@ const low = (id: Held | Wanted) => itemName(id).toLowerCase();
 export function blockedText(reason: Blocked, held: Held, pest: PestId | null): string {
   if (reason === 'pest') return `${PESTS[pest!].name} phá rồi! Ra bác Ba mua ${low(PESTS[pest!].cure!)}`;
   return {
+    wild: `Liếp này còn rậm lắm, dọn hết ${CLEARING} đồng`,
     watered: 'Ướt rồi, chờ tới mai',
     tired: 'Mệt rồi, ăn gì đó hoặc vô nhà ngủ',
     'no-seed': `Hết giống ${low(held)}, ra bác Ba mua thêm`,
@@ -45,8 +47,10 @@ export const intro = (name: string, gender: Gender): { picture: string; words: s
 ];
 
 /** The screen between two days: date, weather, and what the night did. */
+export const SEASON_NAME = { nang: 'mùa nắng', mua: 'mùa mưa' } as const;
 export function morning(state: FarmState, night: { eaten: string[]; pests: PestId[]; won: number | null }): string {
-  const lines = [`Ngày ${state.day}. ${WEATHER[state.weather].name}.`];
+  const lines = [`Ngày ${state.day}, ${SEASON_NAME[seasonOn(state.day)]}. ${WEATHER[state.weather].name}.`];
+  if (state.day > 1 && (state.day - 1) % SEASON_DAYS === 0) lines.push(`Sang mùa rồi, trồng ${CROP_IDS.filter((id) => state.isOpen(id) && inSeason(id, state.day)).map(low).slice(0, 3).join(', ')} là được giá.`);
   if (isWet(state.weather)) lines.push('Khỏi tưới cây.');
   if (state.weather === 'gat') lines.push('Nóng quá, mau mệt lắm.');
   if (night.eaten.length) lines.push(`Sâu rầy ăn hết ${night.eaten.length} ô rồi!`);
@@ -55,7 +59,7 @@ export function morning(state: FarmState, night: { eaten: string[]; pests: PestI
   else if (night.won === 0) lines.push('Vé số trật lất.');
   if (state.day > 2) lines.push(MARKET.hello(state));
   if (state.traps.some(Boolean)) lines.push('Nhớ ra thăm câu, kéo lưới.');
-  if (state.order && weekday(state.day) === 3) lines.push('Cuối tuần có ghe lớn ghé bến gom hàng, trả gấp đôi.');
+  if (state.order && weekday(state.day) === 3) lines.push(`Cuối tuần có ghe lớn ghé bến gom hàng, trả gấp ${TIMES[rankOf(state.deliveries)]}.`);
   else if (state.order && shipIsIn(state.day)) lines.push('Ghe lớn ghé bến rồi, giao hàng trước khi chợ tan nghen.');
   return lines.join(' ');
 }
@@ -128,12 +132,14 @@ export const CLOSER_TEXT: Record<Friend, string> = { ma: 'Má thương con hơn 
 export const friendship = (state: FarmState, who: Friend): string => '♥'.repeat(closeness(state.hearts[who]));
 
 /** The morning market. */
+/** How much more the big boat pays, as people say it, by rank. */
+export const TIMES = ['đôi', 'hơn hai lần', 'hai lần rưỡi', 'ba'] as const;
 export const MARKET = {
   label: 'Ghé chợ', closed: 'Chợ tan rồi',
   hello: (state: FarmState) => `Sáng nay chợ hút hàng: ${hotGoods(state.day, state.earned).map(low).join(', ')}.`,
   sold: (made: number) => `Bán được ${made} đồng. Mai ghé nữa nghen!`,
   decor: 'Chị Bảy Hường: Đem về chưng trước sân, nhà cửa ấm cúng hẳn.',
-  order: (order: BigOrder, here: boolean, gender: Gender) => here ? `Anh Tư Lắm: Ghe anh đậu đây tới hết sáng chủ nhật. Đủ ba món là anh trả ${order.money} đồng, tiền trao liền tay.` : `Anh Tư Lắm: Thứ bảy ghe lớn ghé bến, anh gom ba món này. ${gender === 'nam' ? 'Chú em' : 'Cô em'} lo giùm anh nghen, trả gấp đôi đó.`,
+  order: (order: BigOrder, here: boolean, gender: Gender, rank = 0) => here ? `Anh Tư Lắm: ${rank ? 'Mối ruột tới rồi! ' : ''}Ghe anh đậu đây tới hết sáng chủ nhật. Đủ ${order.items.length === 4 ? 'bốn' : 'ba'} món là anh trả ${order.money} đồng, tiền trao liền tay.` : `Anh Tư Lắm: Thứ bảy ghe lớn ghé bến, anh gom ${order.items.length === 4 ? 'bốn' : 'ba'} món này. ${gender === 'nam' ? 'Chú em' : 'Cô em'} lo giùm anh nghen, trả gấp ${TIMES[rank]} đó.`,
   shipped: 'Anh Tư Lắm: Hàng đẹp hết sảy! Tuần sau ghe ghé nữa, nhớ để dành cho anh.',
 };
 export const DECOR_NOTE: Record<DecorId, string> = {
@@ -189,11 +195,13 @@ export function goal(state: FarmState): Goal {
   if (state.hour >= 17 && plots.some((p) => p.crop !== null)) return { text: 'Chiều tối rồi, vô nhà ngủ cho cây lớn', at: 'home' };
   if (quest && state.day > 1 && plots.some((p) => p.crop !== null)) return { text: `${SPEAKER[quest.from]} đang cần ${low(quest.want)} (${Math.min(state.owned(quest.want), quest.amount)}/${quest.amount})`, at: quest.from };
   const bare = which((i) => plots[i].tilled && !plots[i].crop);
+  // Two beds in use and money in hand: time for the third.
+  if (!state.cleared && state.money >= CLEARING * 1.5 && plots.filter((p) => p.tilled).length >= 16) return { text: 'Liếp ba còn rậm, dọn ra là có thêm mười hai ô', plots: which((i) => state.isWild(i)) };
   const seeds = CROP_IDS.some((id) => state.seeds[id] > 0);
   if (plots.some((p) => p.crop !== null)) return bare.length && seeds ? { text: 'Gieo thêm giống, hoặc ngủ cho cây lớn', plots: bare } : { text: 'Cuốc thêm đất, hoặc ngủ cho cây lớn', at: 'home' };
   if (!seeds) return { text: 'Ra bến gặp bác Ba mua giống', at: 'bac-ba' };
   if (bare.length) return { text: 'Gieo giống xuống ô đất đã cuốc', plots: bare };
-  return { text: 'Qua cầu ván, lại gần một ô đất rồi cuốc', plots: which((i) => !plots[i].tilled) };
+  return { text: 'Qua cầu ván, lại gần một ô đất rồi cuốc', plots: which((i) => !plots[i].tilled && !state.isWild(i)) };
 }
 
 /** Fishing. */
@@ -216,7 +224,7 @@ const DISHES: Partial<Record<Wanted, string>> = {
 };
 export const dishName = (id: Wanted): string => DISHES[id] ?? itemName(id);
 export const SUPPER_TEXT = {
-  label: 'Dọn cơm', title: 'Mâm cơm chiều', ask: 'Má: Chiều nay ăn gì con? Chọn một món, má nấu cho.',
+  label: 'Dọn cơm', title: 'Mâm cơm chiều', ask: (dish: string) => `Má: Chiều nay ba má thèm ${low2(dish)} quá. Mà con muốn ăn gì cứ chọn, má nấu cho.`, loved: 'Trúng món ba má thèm! Cả nhà vui quá trời',
   bare: 'Nhà hổng còn gì nấu con ơi. Kiếm mớ rau hay con cá về đây, má làm bữa cơm cho cả nhà.',
   eaten: (dish: string, turn: number): string => [
     `${dish}, cơm nóng, cả nhà quây quần. Ngày dài mấy cũng hết mệt.`, `Ba gắp cho con miếng ngon nhất. ${dish} má nấu, đi đâu cũng nhớ.`, `${dish} vừa dọn ra là thơm nức hiên nhà. Má cười hoài.`, `Đèn vừa lên, gió sông mát rượi. Cả nhà ngồi ăn ${low2(dish)}, kể chuyện hồi xưa.`,

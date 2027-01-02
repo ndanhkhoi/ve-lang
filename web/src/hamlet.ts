@@ -1,4 +1,4 @@
-import { CROP_IDS, CROPS, type GoodId, GOODS, isCrop, luck, type Person, sellPrice, type Wanted } from './farm-state';
+import { CROP_IDS, CROPS, type GoodId, GOODS, isCrop, luck, type Person, priceOn, sellPrice, type Wanted } from './farm-state';
 import { FISH_IDS } from './river';
 
 /** Life in the hamlet beyond the garden: the morning market, neighbours' requests, friendship, the book of finds, and a nicer home. */
@@ -20,7 +20,7 @@ export function hotGoods(day: number, earned: number): Wanted[] {
 }
 /** Everything else goes for a little less or more than at bác Ba's, and differently every day. */
 export function marketPrice(id: Wanted, day: number, earned: number): number {
-  const base = sellPrice(id);
+  const base = priceOn(id, day);
   if (!base) return 0;
   const place = [...CROP_IDS, ...Object.keys(GOODS)].indexOf(id);
   return hotGoods(day, earned).includes(id) ? Math.ceil(base * 1.5) : Math.max(1, Math.round(base * (0.9 + 0.3 * luck(day, 19, place))));
@@ -84,14 +84,18 @@ export const WEEKDAY = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
 const weekOf = (day: number): number => Math.floor((day - 1) / 7);
 
 /** Mâm cơm chiều: one dish from the garden or the water, eaten with ba má. */
-export const SUPPER = { from: 17, to: 21.5, energy: 10, morning: 5, points: 4, treatEvery: 5 } as const;
+export const SUPPER = { from: 17, to: 21.5, energy: 10, morning: 5, points: 4, loved: 8, treatEvery: 5 } as const;
 export const supperTime = (hour: number): boolean => hour >= SUPPER.from && hour < SUPPER.to;
 
-/** Ghe lớn: at the weekend a big boat comes for three goods at once and pays double. Word of it goes round from Thursday on. */
+/** What a big order pays, in times the usual price, after so many filled before it; the best suppliers are asked for a fourth thing. */
+export const RANKS = [{ from: 0, times: 2 }, { from: 2, times: 2.25 }, { from: 5, times: 2.5 }, { from: 9, times: 3 }] as const;
+export const rankOf = (deliveries: number): number => RANKS.findLastIndex(({ from }) => deliveries >= from);
+
+/** Ghe lớn: at the weekend a big boat comes for three goods at once and pays double or more. Word of it goes round from Thursday on. */
 export type BigOrder = { week: number; items: { want: Wanted; amount: number }[]; money: number };
 export const BIG_POINTS = 18;
 export const shipIsIn = (day: number): boolean => weekday(day) >= 5;
-export function bigOrder(day: number, earned: number, fishes: boolean): BigOrder | null {
+export function bigOrder(day: number, earned: number, fishes: boolean, deliveries = 0): BigOrder | null {
   if (weekday(day) < 3) return null;
   const week = weekOf(day);
   const grown = CROP_IDS.filter((id) => earned >= CROPS[id].opens);
@@ -104,7 +108,10 @@ export function bigOrder(day: number, earned: number, fishes: boolean): BigOrder
     { want: dear[first] as Wanted, amount: 3 + Math.floor(luck(week, 47) * 3) }, { want: dear[second] as Wanted, amount: 2 + Math.floor(luck(week, 53) * 3) },
     { want: wild[Math.floor(luck(week, 59) * wild.length)], amount: 2 },
   ];
-  return { week, items, money: items.reduce((sum, { want, amount }) => sum + sellPrice(want) * amount * 2, 0) };
+  const rank = rankOf(deliveries);
+  const more = dear.filter((id) => !items.some(({ want }) => want === id));
+  if (rank >= 2 && more.length) items.push({ want: more[Math.floor(luck(week, 61) * more.length)], amount: 3 });
+  return { week, items, money: Math.round(items.reduce((sum, { want, amount }) => sum + sellPrice(want) * amount, 0) * RANKS[rank].times) };
 }
 
 /** Sửa nhà cho ba má, one thing after another. Each makes every day a little easier. */

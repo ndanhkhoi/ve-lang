@@ -3,7 +3,7 @@ import {
   Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, Sphere, Vector3,
 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CROPS, type CropId, type FarmState, forageOn, type GoodId, stillThere } from './farm-state';
+import { CROPS, type CropId, type FarmState, forageOn, type GoodId, stillThere, WILD_FROM } from './farm-state';
 import {
   ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, GOODS_BOAT, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
 } from './layout';
@@ -85,6 +85,7 @@ export class World {
     this.buildGrass();
     this.buildProps();
     this.buildFinds();
+    this.buildWild();
     this.buildTraps();
   }
 
@@ -110,6 +111,7 @@ export class World {
       this.model(id, stand);
     }
     this.repairs.show(state.repairs);
+    for (const thing of this.wild) thing.visible = !state.cleared;
     state.plots.forEach((plot, i) => {
       this.soil[i].visible = plot.tilled;
       this.soil[i].material = plot.watered ? this.wet : this.dry;
@@ -569,6 +571,18 @@ export class World {
       if (square.near.length) this.unmirrored.push(...this.scatter(low, blades, square.near, false, 0.15));
       if (square.tall.length) this.unmirrored.push(...this.scatter(high, blades, square.tall, false, 0.2));
     }
+  }
+
+  /** The third bed, grown over until somebody clears it. */
+  private wild: Object3D[] = [];
+  private buildWild(): void {
+    const r = random(83);
+    const over = (count: number, size: [number, number]): Spot[] => PLOTS.slice(WILD_FROM).flatMap((p) => Array.from({ length: count }, () => ({ x: p.x + r(-0.8, 0.8), z: p.z + r(-0.8, 0.8), scale: r(...size) })));
+    const shrub = bush(9);
+    this.wild = [
+      ...this.scatter(grassTuft(7, 0.75), leaves(0.09, 0.75, { roughness: 0.8 }), over(this.light ? 7 : 16, [0.7, 1.3]), false, 0.25),
+      ...this.scatter(shrub.leaves, leaves(0.05, 4, { map: this.textures.load('../plants/twigs', true), alphaTest: 0.5, color: '#c9cf9a' }), over(1, [0.3, 0.55])),
+    ];
   }
 
   private buildFinds(): void {

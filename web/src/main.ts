@@ -11,7 +11,7 @@ import { Angler, type Strike } from './angler';
 import { Animals } from './animals';
 import { carries, fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, followScreen, guardViewport, scaleInterface, view } from './device';
-import { type Person, cleanName, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isTool, isWet, itemName, QUESTS, stillThere } from './farm-state';
+import { type Person, CLEARING, cleanName, WILD_FROM, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isTool, isWet, itemName, QUESTS, stillThere } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
 import { Far, GRASS_ENDS } from './far';
@@ -339,8 +339,19 @@ class Game {
     else this.visit(this.target.id);
   }
 
+  private pressed = 0;
+  /** Holding the big button, or E, goes on with the next job on the same plot: hoe, sow, water. */
+  private keepOn(delta: number): void {
+    this.pressed = this.hud.pressed || this.input.working ? this.pressed + delta : 0;
+    if (this.pressed < 0.45 || this.fieldWork.busy || this.hud.busy || this.busy || this.target?.kind !== 'plot') return;
+    const { index } = this.target;
+    if (this.state.isWild(index) || (!this.state.toTake(index, this.held) && this.state.blockedReason(index, this.held))) return;
+    this.startWork(index);
+  }
+
   private startWork(index: number): void {
     const { state, held } = this;
+    if (state.isWild(index)) return this.clearBed();
     const take = state.toTake(index, held);
     if (take) return this.choose(take);
     const reason = state.blockedReason(index, held);
@@ -351,6 +362,16 @@ class Game {
     }
     this.facing = Math.atan2(PLOTS[index].x - this.at.x, PLOTS[index].z - this.at.z);
     this.fieldWork.start(state, index, held);
+  }
+
+  /** The third bed: weeds and bushes come down all at once. */
+  private clearBed(): void {
+    if (!this.state.clear()) return this.sound.no();
+    this.sound.harvest();
+    this.sound.coin();
+    for (const { x, z } of PLOTS.slice(WILD_FROM)) this.splashes.throw('leaf', 12, new Vector3(x, floorHeight({ x, z }) + 0.5, z), new Vector3(0, 1.6, 0), 1.2, floorHeight({ x, z }));
+    this.hud.notice('Dọn xong liếp ba: thêm mười hai ô đất', 'hoe');
+    this.changed();
   }
 
   private cast(index: number): void {
@@ -458,7 +479,7 @@ class Game {
       void this.hud.story([{ picture: `mam-com-${state.gender}`, words: SUPPER_TEXT.eaten(dishName(id), state.suppers) }], () => this.changed(), 4).then(() => {
         this.busy = false;
         this.sound.good();
-        this.hud.notice(eaten.treat ? SUPPER_TEXT.treat : SUPPER_TEXT.gain, eaten.treat ? 'ca_phe' : 'suc');
+        this.hud.notice(eaten.treat ? SUPPER_TEXT.treat : eaten.loved ? SUPPER_TEXT.loved : SUPPER_TEXT.gain, eaten.treat ? 'ca_phe' : 'suc');
         for (const { who, gift } of eaten.closer) this.befriended(who, gift);
       });
     });
@@ -633,6 +654,7 @@ class Game {
     }
     if (found.kind === 'find') return this.hud.prompt(FORAGE_LABEL[finds[found.index]!]!, finds[found.index]!);
     const { pest } = this.state.plots[found.index];
+    if (this.state.isWild(found.index)) return this.hud.prompt(`Dọn liếp, ${CLEARING} đồng`, 'sickle', this.state.money >= CLEARING);
     const take = this.state.toTake(found.index, this.held);
     if (take) return this.hud.prompt(takeLabel(take), isTool(take) ? take : `giong-${take}`);
     const action = this.state.nextAction(found.index, this.held);
@@ -821,6 +843,7 @@ class Game {
     clock.value += delta;
     water.level = WATER_LEVEL + tideAt(this.state.day, this.state.hour);
     if (this.playing) {
+      this.keepOn(delta);
       if (this.fieldWork.busy) this.fieldWork.update(delta, this.people.player, this.state, this.facing);
       else if (this.picking > 0) {
         this.picking = Math.max(0, this.picking - delta / 1.05);

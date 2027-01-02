@@ -19,15 +19,15 @@ export const CROPS = {
   cai: { name: 'Cải xanh', days: 2, seedPrice: 4, sellPrice: 10, again: 0, opens: 0 },
   sa: { name: 'Sả', days: 3, seedPrice: 6, sellPrice: 14, again: 0, opens: 30 },
   khoai: { name: 'Khoai lang', days: 3, seedPrice: 7, sellPrice: 19, again: 0, opens: 60 },
-  dua: { name: 'Dưa hấu', days: 3, seedPrice: 8, sellPrice: 22, again: 0, opens: 100 },
-  dua_leo: { name: 'Dưa leo', days: 3, seedPrice: 16, sellPrice: 8, again: 1, opens: 150 },
-  ot: { name: 'Ớt hiểm', days: 3, seedPrice: 18, sellPrice: 11, again: 2, opens: 200 },
-  ca_chua: { name: 'Cà chua', days: 3, seedPrice: 21, sellPrice: 13, again: 2, opens: 270 },
-  dau_bap: { name: 'Đậu bắp', days: 3, seedPrice: 19, sellPrice: 10, again: 1, opens: 340 },
-  bap: { name: 'Bắp', days: 4, seedPrice: 10, sellPrice: 31, again: 0, opens: 400 },
-  khom: { name: 'Khóm', days: 4, seedPrice: 12, sellPrice: 36, again: 0, opens: 480 },
-  bi: { name: 'Bí đỏ', days: 5, seedPrice: 15, sellPrice: 52, again: 0, opens: 600 },
-  ca: { name: 'Cà tím', days: 4, seedPrice: 30, sellPrice: 18, again: 2, opens: 720 },
+  dua: { name: 'Dưa hấu', days: 3, seedPrice: 8, sellPrice: 22, again: 0, opens: 110 },
+  dua_leo: { name: 'Dưa leo', days: 3, seedPrice: 16, sellPrice: 8, again: 1, opens: 180 },
+  ot: { name: 'Ớt hiểm', days: 3, seedPrice: 18, sellPrice: 11, again: 2, opens: 250 },
+  ca_chua: { name: 'Cà chua', days: 3, seedPrice: 21, sellPrice: 13, again: 2, opens: 360 },
+  dau_bap: { name: 'Đậu bắp', days: 3, seedPrice: 19, sellPrice: 10, again: 1, opens: 460 },
+  bap: { name: 'Bắp', days: 4, seedPrice: 10, sellPrice: 31, again: 0, opens: 850 },
+  khom: { name: 'Khóm', days: 4, seedPrice: 12, sellPrice: 36, again: 0, opens: 600 },
+  bi: { name: 'Bí đỏ', days: 5, seedPrice: 15, sellPrice: 52, again: 0, opens: 1250 },
+  ca: { name: 'Cà tím', days: 4, seedPrice: 30, sellPrice: 18, again: 2, opens: 1800 },
 } as const;
 export type CropId = keyof typeof CROPS;
 /** Cut with the sickle. Sweet potatoes are dug up with the hoe, and everything else is picked by hand. */
@@ -35,6 +35,15 @@ const CUT: readonly CropId[] = ['lua', 'cai', 'muong', 'sa'];
 export const isCut = (crop: CropId): boolean => CUT.includes(crop);
 export const isDug = (crop: CropId): boolean => crop === 'khoai';
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
+
+/** Two weeks of sun, two weeks of rain, and round again. */
+export type Season = 'nang' | 'mua';
+export const SEASON_DAYS = 14;
+export const seasonOn = (day: number): Season => (Math.floor((day - 1) / SEASON_DAYS) % 2 ? 'mua' : 'nang');
+/** What is at its best in each season. Everything still grows all year; rice and lemongrass never mind. */
+const IN_SEASON: Record<Season, readonly CropId[]> = { nang: ['khoai', 'dua', 'ot', 'ca_chua', 'bap', 'khom'], mua: ['muong', 'cai', 'dua_leo', 'dau_bap', 'bi', 'ca'] };
+export const inSeason = (id: string, day: number): boolean => (IN_SEASON[seasonOn(day)] as readonly string[]).includes(id);
+const SEASON_BONUS = 1.2;
 
 /** Things in the basket besides seeds and crops. `energy`: what eating one gives back. */
 export const GOODS = {
@@ -107,7 +116,9 @@ export function luck(...seeds: number[]): number {
 export function weatherOn(day: number): WeatherId {
   if (day <= 2) return 'nang';
   const draw = luck(day, 7);
-  return draw < 0.48 ? 'nang' : draw < 0.76 ? 'mua' : draw < 0.86 ? 'dong' : 'gat';
+  return seasonOn(day) === 'nang'
+    ? draw < 0.54 ? 'nang' : draw < 0.74 ? 'mua' : draw < 0.8 ? 'dong' : 'gat'
+    : draw < 0.34 ? 'nang' : draw < 0.75 ? 'mua' : draw < 0.94 ? 'dong' : 'gat';
 }
 export const isWet = (weather: WeatherId): boolean => weather === 'mua' || weather === 'dong';
 export const maxEnergyOn = (day: number): number => (weatherOn(day) === 'gat' ? HOT_DAY_ENERGY : MAX_ENERGY);
@@ -128,7 +139,7 @@ export type Action = 'till' | 'plant' | 'feed' | 'water' | 'harvest' | 'catch' |
 export type Trap = { kind: TrapId; day: number } | null;
 export const TRAP_SPOTS = 4;
 export type Gender = 'nu' | 'nam';
-export type Blocked = 'watered' | 'tired' | 'no-seed' | 'not-seed' | 'no-feed' | 'fed' | 'pest';
+export type Blocked = 'wild' | 'watered' | 'tired' | 'no-seed' | 'not-seed' | 'no-feed' | 'fed' | 'pest';
 /** What the player holds: a tool, seeds for an empty plot, or something to put on a growing one. */
 export type Held = CropId | SupplyId | ToolId;
 /** Everybody has a plain hoe, can and sickle; bác Ba sells better ones, and the rod. */
@@ -153,6 +164,12 @@ export const isCrop = (id: string): id is CropId => Object.hasOwn(CROPS, id);
 export const isTool = (id: string): id is ToolId => Object.hasOwn(TOOLS, id);
 export const itemName = (id: Wanted | ToolId): string => (isCrop(id) ? CROPS[id].name : isTool(id) ? HAND_TOOLS[id] : GOODS[id].name);
 export const sellPrice = (id: Wanted): number => (isCrop(id) ? CROPS[id].sellPrice : GOODS[id].sellPrice);
+/** What it is worth at this time of the year. */
+export const priceOn = (id: Wanted, day: number): number => (inSeason(id, day) ? Math.ceil(sellPrice(id) * SEASON_BONUS) : sellPrice(id));
+
+/** The third bed lies wild until somebody pays for clearing it. */
+export const WILD_FROM = 24;
+export const CLEARING = 150;
 
 /** The name a player typed, tidied up. Empty when there is nothing usable in it. */
 export function cleanName(raw: string): string {
@@ -276,21 +293,22 @@ export class FarmState {
   /** What could go on the tray tonight. */
   get dishes(): Wanted[] { return [...CROP_IDS, ...GOOD_IDS].filter((id) => this.sellable(id) > 0); }
   /** Eats with ba má: strength now, a better start tomorrow, and everybody a little closer. Every fifth time má adds a treat. */
-  dine(id: Wanted): { treat: boolean; closer: { who: Friend; gift: [GoodId, number] }[] } | null {
+  dine(id: Wanted): { treat: boolean; loved: boolean; closer: { who: Friend; gift: [GoodId, number] }[] } | null {
     if (!this.canDine || this.sellable(id) <= 0) return null;
+    const loved = id === this.craving;
     this.take(id, 1);
     this.supper = this.day;
     this.suppers += 1;
     this.energy = Math.min(this.maxEnergy, this.energy + SUPPER.energy);
     const treat = this.suppers % SUPPER.treatEvery === 0;
     if (treat) this.goods.ca_phe += 1;
-    const closer = (['ma', 'ba'] as const).flatMap((who) => { const gift = this.warm(who, SUPPER.points); return gift ? [{ who, gift }] : []; });
-    return { treat, closer };
+    const closer = (['ma', 'ba'] as const).flatMap((who) => { const gift = this.warm(who, loved ? SUPPER.loved : SUPPER.points); return gift ? [{ who, gift }] : []; });
+    return { treat, loved, closer };
   }
 
   /** What the big boat wants this weekend, known from Thursday on; null when there is nothing to do about it. */
   get order(): BigOrder | null {
-    const order = this.day > 3 ? bigOrder(this.day, this.orderEarned, this.tools.can_cau) : null;
+    const order = this.day > 3 ? bigOrder(this.day, this.orderEarned, this.tools.can_cau, this.deliveries) : null;
     return order && order.week !== this.shipped ? order : null;
   }
   /** The order is fixed when word of it arrives, however much is sold afterwards. */
@@ -308,8 +326,26 @@ export class FarmState {
     this.money += order.money;
     this.earned += order.money;
     this.shipped = order.week;
+    this.deliveries += 1;
     return { order, closer: this.warm('bac-ba', BIG_POINTS) };
   }
+
+  cleared = false;
+  isWild(index: number): boolean { return index >= WILD_FROM && !this.cleared; }
+  /** Pays for cutting back the third bed: twelve plots more. */
+  clear(): boolean {
+    if (this.cleared || !this.pay(CLEARING)) return false;
+    return (this.cleared = true);
+  }
+
+  /** What ba má would love to eat tonight, out of what the player can get. */
+  get craving(): Wanted {
+    const can = [...CROP_IDS.filter((id) => this.isOpen(id)), 'dien_dien', ...(this.tools.can_cau ? ['ca_ro', 'ca_loc'] : [])] as Wanted[];
+    return can[Math.floor(luck(this.day, 67) * can.length)];
+  }
+
+  /** How many big orders have been filled; anh Tư Lắm pays regular suppliers better. */
+  deliveries = 0;
 
   /** The next thing to mend at home; they go in order. */
   get nextRepair(): RepairId | null { return REPAIR_IDS.find((id) => !this.repairs.includes(id)) ?? null; }
@@ -329,6 +365,7 @@ export class FarmState {
   /** What working on this plot would do now, or null when it only needs time. */
   nextAction(index: number, held: Held): Action | null {
     const plot = this.plots[index];
+    if (this.isWild(index)) return null;
     if (!plot.tilled) return 'till';
     if (!plot.crop) return 'plant';
     if (this.isRipe(index)) return 'harvest';
@@ -353,6 +390,7 @@ export class FarmState {
   blockedReason(index: number, held: Held): Blocked | null {
     const action = this.nextAction(index, held);
     const { pest } = this.plots[index];
+    if (this.isWild(index)) return 'wild';
     if (!action) return isFeed(held) ? 'fed' : 'watered';
     if (action === 'plant' && !isCrop(held)) return 'not-seed';
     if (action === 'plant' && this.seeds[held as CropId] <= 0) return 'no-seed';
@@ -485,7 +523,7 @@ export class FarmState {
   }
 
   isOpen(crop: CropId): boolean {
-    return this.earned >= CROPS[crop].opens;
+    return this.earned >= CROPS[crop].opens || this.seen.includes(crop);
   }
 
   private pay(price: number): boolean {
@@ -528,7 +566,7 @@ export class FarmState {
   }
 
   /** What one of these brings: bác Ba always pays the same, the market by the day. */
-  price(id: Wanted, atMarket = false): number { return atMarket ? marketPrice(id, this.day, this.earned) : sellPrice(id); }
+  price(id: Wanted, atMarket = false): number { return atMarket ? marketPrice(id, this.day, this.earned) : priceOn(id, this.day); }
 
   /** Returns the money made. */
   sell(id: Wanted, amount: number, atMarket = false): number {
@@ -618,8 +656,8 @@ export class FarmState {
   get hour(): number { return this.minute / 60; }
 
   toJSON() {
-    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard } = this;
-    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard };
+    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries } = this;
+    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries };
   }
 
   /** Returns null when the data is not a usable save. */
@@ -674,6 +712,9 @@ export class FarmState {
     for (const key of ['supper', 'suppers'] as const) if (count(data[key], data.day)) state[key] = data[key];
     if (Number.isInteger(data.shipped) && data.shipped >= -1 && data.shipped <= data.day) state.shipped = data.shipped;
     if (count(data.heard?.week) && count(data.heard?.earned)) state.heard = { week: data.heard.week, earned: data.heard.earned };
+    // Farms from before there was anything to clear keep all their land.
+    state.cleared = data.cleared !== false;
+    if (count(data.deliveries, data.day)) state.deliveries = data.deliveries;
     state.energy = Math.min(state.energy, state.maxEnergy + SUPPER.morning);
     if (data.gender === 'nam') state.gender = 'nam';
     if (data.traps) state.traps = data.traps.map((trap: Trap) => trap && { kind: trap.kind, day: trap.day });

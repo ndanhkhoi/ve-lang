@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CROP_IDS, CROPS, FarmState, forageOn, isCrop, QUESTS, sellPrice } from '../src/farm-state';
+import { CROP_IDS, CROPS, FarmState, forageOn, isCrop, priceOn, QUESTS, sellPrice } from '../src/farm-state';
 import { CLOSER, DECOR, DECOR_IDS, hotGoods, marketOpen, marketPrice, PAGES, REPAIR_IDS, requestOn } from '../src/hamlet';
 import { FISH_IDS } from '../src/river';
 
@@ -15,14 +15,14 @@ describe('morning market', () => {
       expect(new Set(hot).size).toBe(3);
       for (const id of hot) {
         if (isCrop(id)) expect(CROPS[id].opens).toBe(0);
-        expect(marketPrice(id, day, 0)).toBe(Math.ceil(sellPrice(id) * 1.5));
+        expect(marketPrice(id, day, 0)).toBe(Math.ceil(priceOn(id, day) * 1.5));
       }
     }
   });
   it('keeps other prices near the usual ones and buys nothing that has no price', () => {
     for (let day = 1; day < 60; day++) for (const id of CROP_IDS) {
       if (hotGoods(day, 800).includes(id)) continue;
-      const share = marketPrice(id, day, 800) / sellPrice(id);
+      const share = marketPrice(id, day, 800) / priceOn(id, day);
       expect(share).toBeGreaterThan(0.8);
       expect(share).toBeLessThan(1.3);
     }
@@ -188,9 +188,9 @@ it('mends the house in order, each time for a little more strength', () => {
   expect(FarmState.parse(JSON.stringify(farm))).toEqual(farm);
 });
 
-it('has lilies out in the fields in the morning only, crabs after rain, and all of them within two weeks', () => {
+it('has lilies out in the fields in the morning only, crabs after rain, and all of them within three weeks', () => {
   const kinds = new Set<string>();
-  for (let day = 1; day < 15; day++) for (const id of forageOn(day).slice(8)) if (id) kinds.add(id);
+  for (let day = 1; day < 22; day++) for (const id of forageOn(day).slice(8)) if (id) kinds.add(id);
   expect(kinds).toEqual(new Set(['bong_sung', 'cua', 'nam_rom']));
   const day = Array.from({ length: 60 }, (_, i) => i + 1).find((d) => forageOn(d).slice(8).includes('bong_sung'))!;
   const farm = Object.assign(settled(), { day });
