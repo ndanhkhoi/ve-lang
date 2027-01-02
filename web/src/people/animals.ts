@@ -226,7 +226,7 @@ export class Animals {
     this.rooster = new Flock(scene, models, ROOSTER, 1, { x: -2, z: 11 }, 4.2, false, 64);
     this.buffalo = new Buffalo(scene, models);
     this.dog = new Dog(scene, models, () => this.calls.bark());
-    this.egrets = new Egrets(scene, models, [{ x: 6.6, z: -2.2 }, { x: -7.9, z: -9.5 }, { x: 7.4, z: -14 }, { x: 8, z: -9.5 }, { x: 25, z: 7.5 }, { x: -2, z: -15.2 }, { x: -12.5, z: 15.9 }], light ? 2 : 4);
+    this.egrets = new Egrets(scene, models, [{ x: 6.6, z: -2.2 }, { x: -7.9, z: -9.5 }, { x: 8, z: -9.5 }, { x: 7.4, z: -14 }, { x: 25, z: 7.5 }, { x: -2, z: -15.2 }, { x: -12.5, z: 15.9 }], light ? 3 : 4);
   }
   private yard: Flock;
   readonly dog: Dog;

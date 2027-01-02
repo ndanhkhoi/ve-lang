@@ -143,18 +143,18 @@ export function paperbark(seed: number, light: boolean): { trunk: BufferGeometry
   const at = (y: number) => { const t = Math.max(y, 0) / tall; return V(bendX * t * t + 0.09 * Math.sin(t * 7 + phase) * t, y, bendZ * t * t + 0.09 * Math.cos(t * 6 + phase) * t); };
   const thick = (y: number) => 0.155 - 0.095 * Math.max(y, 0) / tall + 0.17 * Math.exp(-Math.max(y + 0.25, 0) * 2.6);
   const bark = (shade: number) => hex('#e9e0cc').multiplyScalar(shade);
-  const sides = light ? 8 : 14;
+  const sides = light ? 12 : 16;
   const heights = [-0.9, -0.4, -0.1, 0.12, 0.35, 0.7, 1.2, 1.9, 2.7, 3.6, 4.6, 5.6, tall];
   // Ridges run up from the roots and lose themselves in the trunk.
   trunk.sheet(heights.map((y) => Array.from({ length: sides + 1 }, (_, j) => {
     const a = (j / sides) * TAU;
-    const ridge = 1 + 0.26 * Math.exp(-Math.max(y + 0.2, 0) * 1.6) * Math.cos(a * 4 + phase) + 0.06 * Math.sin(a * 3 + y * 2.3 + phase);
+    const ridge = 1 + 0.17 * Math.exp(-Math.max(y + 0.2, 0) * 1.6) * Math.cos(a * 4 + phase) + 0.06 * Math.sin(a * 3 + y * 2.3 + phase);
     return at(y).add(V(Math.cos(a) * thick(y) * ridge, 0, Math.sin(a) * thick(y) * ridge));
   })), (i, j) => [heights[i] * 0.35, (j / sides) * 1.6], (i, j) => bark(0.86 + 0.16 * Math.sin((j / sides) * TAU * 2 + i * 1.3 + phase)));
   // Papery sheets that have come loose, curling away from the wood.
   for (let k = 0; k < (light ? 10 : 34); k++) {
     const [y, a, long, wide, curl, drift] = [r(0.5, tall * 0.75), r(0, TAU), r(0.35, 1.1), r(0.1, 0.26), r(0.01, 0.06), r(-0.25, 0.25)];
-    trunk.sheet([0, 0.25, 0.5, 0.75, 1].map((v, i) => [-1, 0, 1].map((u) => {
+    trunk.sheet([0, 0.25, 0.5, 0.75, 1].map((v, i) => [1, 0, -1].map((u) => {
       const half = wide * [0.25, 0.9, 1, 0.7, 0.12][i];
       const out = thick(y + long * (1 - v)) * 1.03 + 0.006 + curl * v * v * v + 0.008 * u * u;
       const turn = a + drift * v + u * half;
