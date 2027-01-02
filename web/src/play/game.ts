@@ -114,7 +114,7 @@ export class Game {
     people.ma.seat = 0.45;
     people.ba.seat = 0.4;
     this.become('nu');
-    this.quality = new Quality(renderer, sun, light, () => { this.s.fresh = 3; });
+    this.quality = new Quality(renderer, sun, light, stage.ease, () => { this.s.fresh = 3; });
     document.addEventListener('visibilitychange', () => { this.last = 0; sound.sleep(document.hidden); input.release(); });
     followScreen(() => this.resize());
     world.refresh(this.s.state);

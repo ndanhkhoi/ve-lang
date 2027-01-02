@@ -12,7 +12,7 @@ export const KEY = {
   /** '1' once the player asked for light graphics. */
   plain: 've-lang/plain',
   /** How far this device had to be relieved last time (see quality.ts). */
-  step: 've-lang/step',
+  sharp: 've-lang/sharp',
   /** How far the picture was turned down after the device ran out of graphics memory: 0, 1 or 2. */
   ease: 've-lang/ease',
 } as const;

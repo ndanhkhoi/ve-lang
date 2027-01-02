@@ -102,7 +102,7 @@ export class Textures {
     if (!first) {
       first = this.loader.load(`${file.includes('/') ? '' : 'textures/'}${file}.webp`);
       first.wrapS = first.wrapT = RepeatWrapping;
-      first.anisotropy = this.small ? 2 : 8;
+      first.anisotropy = this.small ? 6 : 8;
       if (color) first.colorSpace = SRGBColorSpace;
       this.sources.set(file, first);
       return first;

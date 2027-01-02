@@ -12,12 +12,13 @@ export type Stage = {
   renderer: WebGLRenderer; scene: Scene; sun: DirectionalLight; fill: HemisphereLight; clouds: Texture; arrow: Texture; world: World;
   /** A phone, or a device that asked for less. */
   light: boolean;
+  /** How often this device has run out of graphics memory. */
+  ease: number;
 };
 
 /** Throws when the device has no 3D graphics. `ease`: how often it has run out of graphics memory before. */
 export function openRenderer(light: boolean, ease: number): WebGLRenderer {
   const renderer = new WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#view')!, antialias: ease === 0, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, light ? [1.3, 1, 0.75][ease] : 2));
   setLook(renderer, light);
   renderer.toneMappingExposure = 0.94;
   renderer.shadowMap.enabled = ease < 2;
@@ -26,7 +27,7 @@ export function openRenderer(light: boolean, ease: number): WebGLRenderer {
   return renderer;
 }
 
-export function buildStage(renderer: WebGLRenderer, manager: LoadingManager, models: GLTFLoader, light: boolean): Stage {
+export function buildStage(renderer: WebGLRenderer, manager: LoadingManager, models: GLTFLoader, light: boolean, ease: number): Stage {
   const scene = new Scene();
   scene.fog = new FogExp2('#c9d6d6', 0.014);
   const pictures = new TextureLoader(manager);
@@ -56,5 +57,5 @@ export function buildStage(renderer: WebGLRenderer, manager: LoadingManager, mod
   // Light from the ground and the open sky, so faces under a nón lá stay readable.
   const fill = new HemisphereLight('#e9f0ff', '#c9a982', 0.75);
   scene.add(sun, sun.target, fill);
-  return { renderer, scene, sun, fill, clouds, arrow, light, world: new World(scene, manager, models, light) };
+  return { renderer, scene, sun, fill, clouds, arrow, light, ease, world: new World(scene, manager, models, light) };
 }

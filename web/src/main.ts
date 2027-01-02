@@ -105,7 +105,7 @@ async function boot(): Promise<void> {
   const models = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
 
   try {
-    const stage = buildStage(renderer, manager, models, light);
+    const stage = buildStage(renderer, manager, models, light, ease);
     const [{ clips, ...cast }] = await Promise.all([callCast(models, manager), forgeTools(models), ready]);
     const playing = (game = new Game(stage, cast, models));
     if (import.meta.env.DEV) (await import('./dev')).expose(playing, stage);
