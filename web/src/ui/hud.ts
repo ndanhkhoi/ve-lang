@@ -66,8 +66,9 @@ export class Hud {
   /** The big button is held down. */
   pressed = false;
 
-  constructor(private on: { act(): void; choose(id: Held): void; menu(): void; bag(): void; eat(id: GoodId): void; claim(page: PageId): void; turn(): void }) {
+  constructor(private on: { act(): void; uproot(): void; choose(id: Held): void; menu(): void; bag(): void; eat(id: GoodId): void; claim(page: PageId): void; turn(): void }) {
     this.act.addEventListener('click', () => on.act());
+    $('#uproot').addEventListener('click', () => on.uproot());
     this.act.addEventListener('pointerdown', () => { this.pressed = true; });
     for (const end of ['pointerup', 'pointercancel', 'blur']) addEventListener(end, () => { this.pressed = false; });
     $('#pause-open').addEventListener('click', () => on.menu());
@@ -205,6 +206,9 @@ export class Hud {
     icon.classList.toggle('face', image.startsWith('../'));
     if (image && !icon.src.endsWith(`/${image.replace('../', '')}.webp`)) icon.src = `items/${image}.webp`;
   }
+
+  /** The second button, for taking a plant out again. */
+  offerUproot(on: boolean): void { $('#uproot').hidden = !on; }
 
   notice(text: string, image?: string): void {
     const box = $('#notice');

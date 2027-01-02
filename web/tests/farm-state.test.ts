@@ -65,6 +65,17 @@ describe('farming', () => {
     expect(state.thirsty(0)).toBe(false);
   });
 
+  it('digs out a growing plant and leaves the plot ready to sow', () => {
+    const state = new FarmState('Út');
+    const { energy } = state;
+    expect(state.uproot(0)).toBeNull();
+    Object.assign(state.plots[0], { tilled: true, crop: 'ot', growth: 2, watered: true, fed: 'phan' });
+    expect(state.uproot(0)).toBe('ot');
+    expect(state.plots[0]).toMatchObject({ tilled: true, crop: null, growth: 0, watered: false, fed: null });
+    expect(state.energy).toBe(energy - 1);
+    expect(state.nextAction(0, 'lua')).toBe('plant');
+  });
+
   it('picks chillies again two watered days later', () => {
     const state = ripe('ot', 0);
     state.work(0, 'lua');

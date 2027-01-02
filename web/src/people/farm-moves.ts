@@ -207,6 +207,15 @@ export class FarmPoser {
       this.turn(bones.Spine, new Quaternion().setFromAxisAngle(across, over * 1.1));
       this.turn(bones.Neck, new Quaternion().setFromAxisAngle(across, -over * 0.8));
     }
+    // One stretch in the breathing movement lays the head right over on the shoulder; a little of that is plenty.
+    const ahead = V(0, 0, 1).applyQuaternion(facing);
+    const crown = V(0, 1, 0).applyQuaternion(facing.clone().invert().multiply(bones.Head.getWorldQuaternion(new Quaternion())));
+    const [aside, nod] = [Math.atan2(crown.x, crown.y), Math.atan2(crown.z, crown.y)];
+    /** What goes beyond `most`, which is only ever neared. */
+    const beyond = (angle: number, most: number) => angle - most * Math.tanh(angle / most);
+    for (const [name, share] of [['Neck', 0.6], ['Head', 0.4]] as const) {
+      this.turn(bones[name], new Quaternion().setFromAxisAngle(ahead, beyond(aside, 0.09) * share).multiply(new Quaternion().setFromAxisAngle(across, -beyond(nod, 0.17) * share)));
+    }
     const raised = Math.asin(this.ahead.clone().applyQuaternion(bones.Head.getWorldQuaternion(new Quaternion())).y) - 0.05;
     if (raised > 0) this.turn(bones.Head, new Quaternion().setFromAxisAngle(across, raised));
   }

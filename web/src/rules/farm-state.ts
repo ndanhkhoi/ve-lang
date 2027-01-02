@@ -435,6 +435,19 @@ export class FarmState {
     return gained;
   }
 
+  /** Whether the hoe can take out what grows here, to make room for something else. */
+  canUproot(index: number): boolean { return !this.shut(index) && this.plots[index].crop !== null; }
+
+  /** Takes a plant out for good; the earth stays dug. Returns what it was. */
+  uproot(index: number): CropId | null {
+    const plot = this.plots[index];
+    if (!this.canUproot(index) || this.energy < 1) return null;
+    const { crop } = plot;
+    this.energy -= 1;
+    Object.assign(plot, EMPTY);
+    return crop;
+  }
+
   private gather(plot: Plot, gained: Partial<Record<CropId, number>>): void {
     const crop = plot.crop!;
     const amount = plot.fed === 'phan' ? 2 : 1;

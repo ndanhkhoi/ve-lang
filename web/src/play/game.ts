@@ -17,7 +17,7 @@ import { Crew } from '../people/crew';
 import { Seller } from '../people/seller';
 import { Villagers } from '../people/villagers';
 import { cleanName, FarmState, type Gender, type Person } from '../rules/farm-state';
-import type { GoodId } from '../rules/goods';
+import { type GoodId, itemName } from '../rules/goods';
 import { marketOpen, type PageId, PAGES } from '../rules/hamlet';
 import type { NeighbourId } from '../rules/neighbours';
 import { floatOpen, springOn, TIDE_NAME, tideAt, tideName } from '../rules/river';
@@ -39,7 +39,7 @@ import { Walker } from './walker';
 /** What the stage hands to the game: see stage.ts. */
 export type Cast = { leads: Record<Gender, Actor>; people: People; rainHats: Object3D[] };
 
-/** How long the first tap on dear land waits for the second, in milliseconds. */
+/** How long the first tap on dear land or a growing plant waits for the second, in milliseconds. */
 const SURE_FOR = 4000;
 
 /** The running game: takes what the player does, moves everything by one frame, and draws it. */
@@ -77,7 +77,7 @@ export class Game {
     const { people } = cast;
     const sound = new Sound(store.isOn(KEY.muted), store.get(KEY.music) !== '0');
     const hud = new Hud({
-      act: () => this.act(), choose: (id) => this.s.choose(id), menu: () => this.openMenu(), bag: () => this.openBag(),
+      act: () => this.act(), uproot: () => this.uproot(), choose: (id) => this.s.choose(id), menu: () => this.openMenu(), bag: () => this.openBag(),
       eat: (id) => this.eat(id), turn: () => sound.page(), claim: (page) => this.claim(page),
     });
     const input = new Input(renderer.domElement, {
@@ -303,6 +303,35 @@ export class Game {
     this.fieldWork.start(s.state, index, s.held);
   }
 
+  /** Takes out what grows on the plot ahead, for good; so it asks once more first. */
+  private uproot(): void {
+    const { s, target } = this;
+    if (!s.playing || this.working || s.hud.busy || target?.kind !== 'plot' || !s.state.canUproot(target.index)) return;
+    const { index } = target;
+    const name = itemName(s.state.plots[index].crop!).toLowerCase();
+    if (s.state.energy < 1) {
+      s.sound.no();
+      return s.hud.notice(blockedText('tired', s.held, null));
+    }
+    if (!this.twice(index)) return s.hud.notice(`Chạm lần nữa để cuốc bỏ ${name}`, 'hoe');
+    s.face(PLOTS[index]);
+    this.fieldWork.chore('till', PLOTS[index], () => {
+      s.state.uproot(index);
+      s.sound.till();
+      s.hud.notice(`Cuốc bỏ ${name} rồi, ô này trống`, 'hoe');
+      s.changed();
+      return { rice: false };
+    });
+  }
+
+  /** True on the second tap for the same plot within a few seconds. */
+  private twice(index: number): boolean {
+    const again = this.sure?.index === index && performance.now() < this.sure.until;
+    this.sure = again ? null : { index, until: performance.now() + SURE_FOR };
+    if (!again) this.s.sound.tap();
+    return again;
+  }
+
   /** The land a first tap has asked for, and how long that tap counts. */
   private sure: { index: number; until: number } | null = null;
 
@@ -315,12 +344,7 @@ export class Game {
       return s.hud.notice(`Còn thiếu ${price - s.state.money} đồng nữa`, 'tien');
     }
     // This much money takes two taps on the same piece of land, so a stray thumb costs nothing.
-    if (this.sure?.index !== index || performance.now() > this.sure.until) {
-      this.sure = { index, until: performance.now() + SURE_FOR };
-      s.sound.tap();
-      return s.hud.notice(`Chạm lần nữa để trả ${price} đồng`, 'tien');
-    }
-    this.sure = null;
+    if (!this.twice(index)) return s.hud.notice(`Chạm lần nữa để trả ${price} đồng`, 'tien');
     const before = PLOTS.map((_, i) => s.state.shut(i) !== null);
     const was = s.state.openLand(index)!;
     s.sound.harvest();

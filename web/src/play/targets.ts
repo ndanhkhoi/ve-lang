@@ -74,6 +74,7 @@ export function findTarget(s: Session, seller: Seller, villagers: Villagers, row
 
 /** Puts what can be done with it on the big button. */
 export function showTarget(s: Session, found: Target): void {
+  s.hud.offerUproot(found?.kind === 'plot' && s.held === 'hoe' && !s.stowed && s.state.canUproot(found.index));
   s.world.highlight(found?.kind === 'plot' ? found.index : null);
   if (!found) return s.hud.prompt(null);
   if (found.kind === 'market') s.hud.expect('cho-rau', 'ghe-lon');

@@ -92,6 +92,7 @@ kbd { font: inherit; }
 #act img.face { width: 54px; height: 54px; object-fit: cover; object-position: top; border-radius: 50%; background: #e9dfc2; }
 #act img { width: 46px; height: 46px; }
 #act kbd { color: var(--ink); text-shadow: none; position: absolute; right: 10px; top: 8px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--cream); box-shadow: 0 2px 0 #8a6330; font-size: 13px; }
+#uproot { position: absolute; right: 30px; bottom: 146px; }
 #act:active { transform: scale(.94); filter: brightness(.94); }
 #act:disabled { filter: grayscale(.7) brightness(.85); transform: none; cursor: default; }
 #act:disabled kbd { display: none; }
