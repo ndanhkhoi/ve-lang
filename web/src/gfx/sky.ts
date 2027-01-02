@@ -12,7 +12,7 @@ import { EaveDrips, RainSplash } from './rain-splash';
 /** What the weather does to the light of the hour. */
 type Mood = { sun: number; sky: number; around: number; fill: number; haze: string; grey: number; thick: number; wind: number; clouds: number };
 const MOODS: Record<WeatherId, Mood> = {
-  nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#b8dcf4', grey: 0, thick: 0.0115, wind: 0.75, clouds: 0.26 },
+  nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#b8dcf4', grey: 0, thick: 0.0082, wind: 0.75, clouds: 0.26 },
   gat: { sun: 1.1, sky: 1.06, around: 1.06, fill: 1.1, haze: '#f0e8cc', grey: 0.15, thick: 0.008, wind: 0.35, clouds: 0.1 },
   mua: { sun: 0.05, sky: 0.36, around: 0.84, fill: 1.60, haze: '#b9c6c8', grey: 0.97, thick: 0.016, wind: 1.3, clouds: 0 },
   dong: { sun: 0.14, sky: 0.4, around: 0.97, fill: 1.59, haze: '#909fa6', grey: 0.95, thick: 0.02, wind: 2.3, clouds: 0 },
@@ -27,7 +27,7 @@ const HOURS = [
   { at: 7.5, sun: '#ffdba8', power: 5.7, around: 0.7, fill: 0.62, haze: '#c4e2f2', sky: '#f4f6f4', glow: 1.14, stars: 0 },
   { at: 10, sun: '#fff0d8', power: 5.6, around: 0.72, fill: 0.6, haze: '#b8dcf4', sky: '#ffffff', glow: 1.06, stars: 0 },
   { at: 14, sun: '#fff0d8', power: 5.6, around: 0.72, fill: 0.6, haze: '#b8dcf4', sky: '#ffffff', glow: 1.06, stars: 0 },
-  { at: 16, sun: '#ffcb85', power: 5.7, around: 0.67, fill: 0.68, haze: '#f3dcae', sky: '#fbe6c6', glow: 1.3, stars: 0 },
+  { at: 16, sun: '#ffcb85', power: 5.7, around: 0.74, fill: 0.78, haze: '#f3dcae', sky: '#fbe6c6', glow: 1.3, stars: 0 },
   { at: 17.7, sun: '#ffab66', power: 5.0, around: 0.82, fill: 0.95, haze: '#f4c79c', sky: '#ecc4ae', glow: 1.38, stars: 0 },
   { at: 18.3, sun: '#ff9e74', power: 0.8, around: 0.62, fill: 1.2, haze: '#a8989c', sky: '#9a9ba6', glow: 1.35, stars: 0.15 },
   { at: 19.2, sun: '#8ccdf2', power: 3.2, around: 0.23, fill: 1.6, haze: '#284664', sky: '#213e62', glow: 1, stars: 1 },

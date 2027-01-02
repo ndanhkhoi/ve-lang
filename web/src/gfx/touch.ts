@@ -58,7 +58,7 @@ vec2 ringSlope(vec2 p) {
     vec2 away = p - rings[i].xy;
     float d = length(away);
     float crest = d - age * 0.85;
-    slope += away / (d + 0.01) * sin(crest * 20.0) * exp(-crest * crest * 9.0 - age * 1.7) * rings[i].w * 0.8 * (0.55 + 0.45 * sin(atan(away.y, away.x) * 3.0 + rings[i].z * 7.0 + d * 2.0));
+    slope += away / (d + 0.01) * sin(crest * 20.0) * exp(-crest * crest * 9.0 - age * 1.7) * rings[i].w * 1.0 * (0.55 + 0.45 * sin(atan(away.y, away.x) * 3.0 + rings[i].z * 7.0 + d * 2.0));
   }
   return slope;
 }

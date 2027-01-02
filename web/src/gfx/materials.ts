@@ -253,8 +253,8 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         float tilt = dot(level.xz, normalize(cameraPosition.xz - vFogPlace.xz));
         image *= clamp(1.0 - 3.4 * tilt * (1.0 - 0.8 * raining) * (1.0 - smoothstep(20.0, 55.0, vFogDepth)), 0.5, 1.75);
         // Brown water never gives the blue of the sky back whole.
-        image = mix(image, dot(image, vec3(0.3, 0.55, 0.15)) * vec3(1.0, 0.99, 0.95), 0.45 + 0.25 * smoothstep(-26.0, -34.0, vFogPlace.z));
-        reflectedLight.indirectSpecular = image * vec3(1.0, 0.975, 0.93) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post)) * (1.0 - 0.86 * duckweed);
+        image = mix(image, dot(image, vec3(0.3, 0.55, 0.15)) * vec3(1.0, 0.99, 0.95), 0.45 - 0.3 * smoothstep(-26.0, -34.0, vFogPlace.z));
+        reflectedLight.indirectSpecular = image * vec3(0.96, 1.0, 0.88) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post)) * (1.0 - 0.86 * duckweed);
         // Crests that catch the sun blink in scattered points.
         vec3 half_ = normalize(normalize(cameraPosition - vFogPlace) + sunWay);
         float blink = pow(saturate(dot(inverseTransformDirection(normalize(mix(nonPerturbedNormal, normal, 2.2)), viewMatrix), half_)), 420.0);
