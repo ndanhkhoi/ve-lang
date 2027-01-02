@@ -1,3 +1,4 @@
+import { parseFarm } from '../rules/save';
 import { Vector3 } from 'three';
 import { KEY, store } from '../core/storage';
 import type { Input } from '../core/input';
@@ -71,7 +72,7 @@ export class Session {
 export function loadGame(): FarmState | null {
   const text = store.get(KEY.save);
   if (text === null) return null;
-  const state = FarmState.parse(text);
+  const state = parseFarm(text);
   // Keep a save this version can't read: the next one would overwrite it.
   if (!state) store.set(`${KEY.save}.bad`, text);
   return state;

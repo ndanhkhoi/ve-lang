@@ -200,11 +200,11 @@ export function bankMap(x0: number, z0: number, wide: number, deep: number): { t
 /** Green-brown canal water: clear and warm over the shallows, with a thin moving line of foam at the bank and wind patches further out. */
 export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
-    color: '#646545', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
+    color: '#605f46', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body, banks: { value: banks.texture }, bankArea: { value: banks.area } }, Mirror.uniforms);
+    Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body, boat: touch.boat, banks: { value: banks.texture }, bankArea: { value: banks.area } }, Mirror.uniforms);
     share(shader);
     // Near the horizon the canal mirrors the trees on the far bank, which the sky picture knows nothing about.
     const mirror = /* glsl */ `#include <lights_fragment_end>
@@ -215,7 +215,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         vec2 spot = clamp(seen.xy / seen.w + level.xz * vec2(0.075, 0.11), 0.002, 0.998);
         float glance = pow(1.0 - saturate(dot(geometryViewDir, normal)), 3.0);
         // Silt under the surface keeps its own colour; the flatter the look, the more of the bank is in it.
-        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * (0.24 + 0.68 * glance) * (1.0 - 0.4 * shallow);
+        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * vec3(1.0, 0.97, 0.87) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow);
         // Crests that catch the sun blink in scattered points.
         vec3 half_ = normalize(normalize(cameraPosition - vFogPlace) + sunWay);
         float blink = pow(saturate(dot(inverseTransformDirection(normalize(mix(nonPerturbedNormal, normal, 2.2)), viewMatrix), half_)), 420.0);
@@ -223,7 +223,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         reflectedLight.indirectDiffuse *= 1.0 - 0.45 * glance;
       } else reflectedLight.indirectSpecular *= mix(vec3(0.25, 0.25, 0.14), vec3(0.96, 0.96, 0.94), smoothstep(0.1, 0.42, bounced.y));`;
     // Four readings at sizes and turns that never line up, bent by slow swells, hide the repeats; far away the ripples flatten out.
-    shader.fragmentShader = `uniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\nuniform float raining;\nuniform vec4 body, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}${DROPLETS}
+    shader.fragmentShader = `uniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\nuniform float raining;\nuniform vec4 body, boat, bankArea;\nuniform sampler2D banks;\nuniform vec4 rings[${touch.rings.value.length}];\n${shader.fragmentShader}`.replace('void main() {', `${WAVES}${DROPLETS}
       float fromBank(vec2 p) {
         vec2 at = (p - bankArea.xy) / bankArea.zw;
         if (min(min(at.x, at.y), min(1.0 - at.x, 1.0 - at.y)) < 0.0) return 1.2;
@@ -240,13 +240,14 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       }
       void main() {`).replace('#include <normal_fragment_maps>',
       ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz', 'rippleAt(vFogPlace.xz)') + /* glsl */ `
-      vec2 slope = ringSlope(vFogPlace.xz) * 1.2 + bodySlope(vFogPlace.xz);
+      vec2 slope = ringSlope(vFogPlace.xz) * 1.2 + bodySlope(vFogPlace.xz) + wake.xy;
       if (raining > 0.0 && vFogDepth < 24.0) slope += dropSlope(vFogPlace.xz) * 1.1 * (1.0 - vFogDepth / 24.0);
       // Gusts ruffle the canal in moving patches; between them it lies smooth and mirrors the bank.
       normal = normalize(mix(nonPerturbedNormal, normal, 0.45 + 0.9 * gustAt(vFogPlace.xz)));
       normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));`).replace('#include <lights_fragment_end>', mirror)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      float foam = foamAt(vFogPlace.xz);
+      vec3 wake = wakeAt(vFogPlace.xz);
+      float foam = max(foamAt(vFogPlace.xz), wake.z);
       float bank = fromBank(vFogPlace.xz);
       float shallow = 1.0 - smoothstep(0.05, 1.5, bank);
       // Silt warms the shallows and lets the bed shine through; the middle is deep and green.

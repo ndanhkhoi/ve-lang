@@ -150,7 +150,9 @@ export class Actor {
     this.carried = tool;
   }
   private carried: ToolId | null = null;
-  /** Wading, running, balancing or talking: the tool is put away until the hands are free again. */
+  /** How far the arm has been brought up to hold something over the shoulder. */
+  private lifted = 0;
+  /** Wading, balancing or talking: the tool is put away until the hands are free again. */
   handsFull = false;
 
   /** Keeps the tool in the palm while the arm swings. During a job the job decides where its own tool is. */
@@ -164,9 +166,12 @@ export class Actor {
     if (tool.parent !== this.root) this.root.add(tool);
     tool.visible = true;
     tool.scale.setScalar(1);
-    tool.rotation.set(-pitch, 0, 0);
+    const over = pitch > Math.PI / 2;
+    // Over the shoulder the blade hangs down behind the back.
+    tool.rotation.set(-pitch, over ? -0.24 : 0, over ? Math.PI : 0);
     this.palm ??= this.root.getObjectByName('mixamorigRightHand') ?? this.root.getObjectByName('mixamorig:RightHand')!;
     this.root.worldToLocal(this.palm.getWorldPosition(tool.position));
+    if (over) return;
     tool.position.y -= 0.07 + Math.sin(pitch) * behind;
     tool.position.z -= Math.cos(pitch) * behind;
   }
@@ -255,6 +260,9 @@ export class Actor {
       this.closed = this.closed.map((now, i) => now + ((want[i] ? 1 : 0.12) - now) * (1 - Math.exp(-10 * delta)));
       this.body.morphTargetInfluences = this.closed;
     }
+    const over = this.carried !== null && !this.job && !this.handsFull && CARRIED[this.carried].pitch > Math.PI / 2;
+    this.lifted += ((over ? 1 : 0) - this.lifted) * (1 - Math.exp(-9 * delta));
+    if (this.lifted > 0.02) this.poser.shoulder(this.lifted);
     if (this.job) this.poser.apply(this.job.kind, this.job.t, TOOLS[this.job.kind], BASKETS[this.job.kind] ?? null);
     this.bear();
   }

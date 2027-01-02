@@ -11,6 +11,8 @@ export const touch = {
   raining: { value: 0 },
   /** Somebody standing in the water: x, z, how deep, and how much they stir it. */
   body: { value: new Vector4(0, 0, 0, 0) },
+  /** The player's boat under way: x, z, the way its bow points, metres a second. */
+  boat: { value: new Vector4(0, 0, 0, 0) },
 };
 let next = 0;
 
@@ -63,6 +65,26 @@ vec2 bodySlope(vec2 p) {
   vec2 away = p - body.xy;
   float d = length(away);
   return away / (d + 0.01) * sin(d * 26.0 - worldTime * 7.0) * exp(-max(d - 0.16, 0.0) * 2.4) * body.z * body.w * 0.6 * (0.6 + 0.4 * sin(p.x * 5.1 + p.y * 3.7 + worldTime));
+}
+/** Kielwater: two arms of waves that run out from the bow, and low rollers between them. x, y are the slope, z the foam. */
+vec3 wakeAt(vec2 p) {
+  vec2 off = p - boat.xy;
+  if (boat.w < 0.05 || dot(off, off) > 190.0) return vec3(0.0);
+  vec2 ahead = vec2(sin(boat.z), cos(boat.z));
+  vec2 right = vec2(ahead.y, -ahead.x);
+  float back = 1.75 - dot(off, ahead);
+  if (back < 0.0) return vec3(0.0);
+  float side = dot(off, right);
+  float arm = abs(side) - 0.1 - back * 0.27;
+  float fade = exp(-back * 0.2) * smoothstep(0.0, 0.6, back) * min(boat.w, 2.6);
+  float crest = exp(-arm * arm * (26.0 / (1.0 + back * 0.35)));
+  vec2 slope = (right * sign(side) * 0.9 - ahead * 0.35) * sin(arm * 15.0 + 0.6) * crest * fade * 0.34;
+  float within = smoothstep(0.1, -0.4, arm);
+  slope += ahead * sin(back * 5.2) * within * fade * 0.07;
+  float flecks = 0.5 + 0.5 * sin(p.x * 23.0 + 2.0 * sin(p.y * 19.0)) * sin(p.y * 21.0);
+  // White along the hull and where the water closes behind it.
+  float churn = exp(-pow(side * 3.4, 2.0)) * smoothstep(3.1, 3.6, back) * exp(-(back - 3.4) * 0.9);
+  return vec3(slope, (crest * smoothstep(5.0, 0.6, back) * 0.5 + churn * 0.55) * fade * 0.5 * flecks);
 }
 float foamAt(vec2 p) {
   float d = length(p - body.xy);

@@ -1,17 +1,19 @@
-import { Seller } from '../people/seller';
+import type { Seller } from '../people/seller';
 import { CLEARING, forageOn, isTool, stillThere } from '../rules/farm-state';
 import { marketOpen } from '../rules/hamlet';
+import { nightsLeft } from '../rules/homestead';
 import { BOAT_PRICE, floatOpen, wildOn } from '../rules/river';
 import { actionPicture } from '../ui/hud';
-import { ACTION_LABEL, ANGLE, CO_SAU, CURE_LABEL, FORAGE_LABEL, goal, MARKET, SPOT_LABEL, SUPPER_TEXT, takeLabel, TRAP_LABEL, BOAT, FLOAT, WILD_LABEL } from '../ui/words';
-import { ANGLING, FORAGE_PLACES, onDock, PLOTS, type Point, type SpotId, SPOTS, STALLS, TRAPS } from '../world/layout';
+import { ACTION_LABEL, ANGLE, CO_SAU, CURE_LABEL, FORAGE_LABEL, goal, MARKET, SPOT_LABEL, SUPPER_TEXT, takeLabel, TRAP_LABEL, BOAT, FLOAT, WILD_LABEL, HOME } from '../ui/words';
+import { ANGLING, BUFFALO, COOKING, NEST, FORAGE_PLACES, onDock, PLOTS, type Point, type SpotId, SPOTS, STALLS, TRAPS } from '../world/layout';
 import { BERTH, FLOAT_BOATS, WILD_PLACES } from '../world/waterways';
 import { Rower } from './rower';
 import { Session } from './session';
 
 /** What the player could do right here, what the big button says about it, and where the arrows lead. */
 export type Target = { kind: 'angle'; index: number } | { kind: 'trap'; index: number } | { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | { kind: 'seller' } | { kind: 'market' }
-  | { kind: 'boat' } | { kind: 'ashore'; to: Point } | { kind: 'float' } | { kind: 'wild'; index: number } | null;
+  | { kind: 'boat' } | { kind: 'ashore'; to: Point } | { kind: 'float' } | { kind: 'wild'; index: number }
+  | { kind: 'nest' } | { kind: 'buffalo' } | { kind: 'kitchen' } | null;
 
 /** What can be done from the boat: trade, gather, or step ashore. */
 export function findFromBoat(s: Session, rower: Rower): Target {
@@ -39,6 +41,9 @@ export function findTarget(s: Session, seller: Seller, rower: Rower): Target {
   }
   const berth = gap(rower.boat);
   if (berth < 2) { best = Math.min(best, berth, 0.8); found = { kind: 'boat' }; }
+  if (gap(NEST) < Math.min(best, 1)) { best = gap(NEST); found = { kind: 'nest' }; }
+  if (gap(COOKING) < Math.min(best, 1)) { best = gap(COOKING); found = { kind: 'kitchen' }; }
+  if (gap(BUFFALO) < 2.1 && !found) found = { kind: 'buffalo' };
   if (seller.here && gap(seller.at) < Math.min(best, 1.5)) { best = gap(seller.at) - 0.3; found = { kind: 'seller' }; }
   for (const stall of STALLS) if (gap(stall) < 3.1 && !found) found = { kind: 'market' };
   const finds = forageOn(s.state.day);
@@ -68,6 +73,9 @@ export function showTarget(s: Session, found: Target): void {
   if (found.kind === 'spot' && found.id === 'ma' && s.state.canDine) return s.hud.prompt(SUPPER_TEXT.label, '../portraits/ma');
   if (found.kind === 'spot') return s.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : found.id === 'home' ? '' : `../portraits/${found.id}`);
   if (found.kind === 'boat') return s.state.boat ? s.hud.prompt(BOAT.board, 'xuong') : s.hud.prompt(BOAT.mend, 'xuong', s.state.money >= BOAT_PRICE);
+  if (found.kind === 'nest') { const { eggs, hensFed, day, henFood } = s.state; return s.hud.prompt(eggs ? HOME.eggs : HOME.feed, eggs || !henFood ? 'trung' : henFood, eggs > 0 || (hensFed !== day && !!henFood)); }
+  if (found.kind === 'buffalo') return s.hud.prompt(HOME.grass, 'sickle', s.state.buffaloFed !== s.state.day);
+  if (found.kind === 'kitchen') return s.hud.prompt(s.state.crocks.some((c) => c && !nightsLeft(c, s.state.day)) ? HOME.ready : HOME.cook, 'mam_ca_linh');
   if (found.kind === 'ashore') return s.hud.prompt(BOAT.ashore, '');
   if (found.kind === 'float') { s.hud.expect('cho-noi'); return s.hud.prompt(FLOAT.label, 'tien'); }
   if (found.kind === 'wild') { const id = wildOn(s.state.day)[found.index]!; return s.hud.prompt(WILD_LABEL[id], id); }
@@ -93,6 +101,8 @@ export function showTarget(s: Session, found: Target): void {
 export function placeOfGoal(s: Session): (Point & { high: number }) | null {
   const { at, plots } = goal(s.state);
   if (at === 'market') return { x: STALLS[0].x, z: STALLS[0].z - 2, high: 2.6 };
+  if (at === 'nest') return { ...NEST, high: 0.9 };
+  if (at === 'kitchen') return { ...COOKING, high: 1.9 };
   if (at === 'boat') return { x: BERTH.x, z: BERTH.z, high: 1.9 };
   if (at) return { ...SPOTS[at], high: 2.15 };
   if (!plots?.length) return null;

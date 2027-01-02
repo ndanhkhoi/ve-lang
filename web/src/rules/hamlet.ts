@@ -1,4 +1,5 @@
 import { CROP_IDS, CROPS, type GoodId, GOODS, isCrop, luck, type Person, priceOn, sellPrice, type Wanted } from './farm-state';
+import { RECIPE_IDS } from './homestead';
 import { FISH_IDS } from './river';
 
 /** Life in the hamlet beyond the garden: the morning market, neighbours' requests, friendship, the book of finds, and a nicer home. */
@@ -53,6 +54,11 @@ export const CLOSER: { at: number; gift: [GoodId, number] }[] = [
 export const TALK_POINTS = 2;
 export const REQUEST_POINTS = 12;
 export const closeness = (points: number): number => CLOSER.filter(({ at }) => points >= at).length;
+/** Old friends go on giving: one more present every so many points after the last step. */
+const OLD_FRIEND = 60;
+const KEEPSAKES: [GoodId, number][] = [['ca_phe', 2], ['phan', 5], ['banh_it', 3], ['kali', 3]];
+export const giftsGiven = (points: number): number => closeness(points) + Math.max(0, Math.floor((points - CLOSER.at(-1)!.at) / OLD_FRIEND));
+export const giftOf = (step: number): [GoodId, number] => (step <= CLOSER.length ? CLOSER[step - 1].gift : KEEPSAKES[(step - CLOSER.length - 1) % KEEPSAKES.length]);
 
 /** Sổ miệt vườn: everything the garden, the water and the banks can give, page by page, with a reward for a full page. */
 type Page = { name: string; reward: number; readonly ids: readonly Wanted[] };
@@ -62,6 +68,7 @@ export const PAGES = {
   nuoc: { name: 'Dưới nước', reward: 150, get ids() { return FISH_IDS; } } as Page,
   bo: { name: 'Quanh bờ', reward: 60, ids: ['dua_xiem', 'chuoi', 'dien_dien', 'oc'] } as Page,
   rung: { name: 'Rừng tràm', reward: 200, ids: ['guong_sen', 'mat_ong'] } as Page,
+  nha: { name: 'Nhà làm', reward: 250, get ids() { return ['trung', ...RECIPE_IDS] as Wanted[]; } } as Page,
   dong: { name: 'Ngoài đồng', reward: 120, ids: ['bong_sung', 'cua', 'nam_rom'] } as Page,
 };
 export type PageId = keyof typeof PAGES;

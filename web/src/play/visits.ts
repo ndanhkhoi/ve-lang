@@ -1,7 +1,7 @@
 import { Seller } from '../people/seller';
 import { type GoodId, isCrop, isWet, itemName, MOST_TICKETS, QUESTS } from '../rules/farm-state';
-import { DECOR, type Friend, REPAIR_ENERGY, REPAIRS } from '../rules/hamlet';
-import { BAC_BA, CLOSER_TEXT, CO_SAU, dishName, friendship, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, story, SUPPER_TEXT, tiIdle, BOAT, FLOAT } from '../ui/words';
+import { CLOSER, DECOR, type Friend, giftsGiven, REPAIR_ENERGY, REPAIRS } from '../rules/hamlet';
+import { BAC_BA, CLOSER_TEXT, CO_SAU, dishName, friendship, MA_GIVES, SPEAKER, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, story, SUPPER_TEXT, tiIdle, BOAT, FLOAT } from '../ui/words';
 import { type SpotId, SPOTS } from '../world/layout';
 import { Session } from './session';
 
@@ -75,6 +75,8 @@ export class Visits {
 
   /** Says that a friendship has grown, a moment after everything else has been said. */
   befriended(who: Friend, [thing, amount]: [GoodId, number]): void {
+    // Old friends have told all their stories; they simply go on giving.
+    if (giftsGiven(this.s.state.hearts[who]) > CLOSER.length) return void setTimeout(() => { this.s.sound.good(); this.s.hud.notice(`♥ ${SPEAKER[who]} cho quà: +${amount} ${itemName(thing).toLowerCase()}`, thing); }, 2600);
     // Each step brings a story of their own, told once the talk that led to it is over.
     const lines = story(this.s.state, who);
     const tell = (k: number): void => { if (lines[k]) this.s.hud.talk(who, lines[k], () => setTimeout(() => tell(k + 1), 60), friendship(this.s.state, who)); };

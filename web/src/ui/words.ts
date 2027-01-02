@@ -1,9 +1,9 @@
-import {
-  CLEARING, inSeason, seasonOn, SEASON_DAYS,
-  type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn, type Wanted } from '../rules/farm-state';
-import type { SpotId } from '../world/layout';
 import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOpen, rankOf, type RepairId, type Request, shipIsIn, weekday } from '../rules/hamlet';
+import { BUFFALO_CARE, EGGS, nightsLeft, type RecipeId } from '../rules/homestead';
 import { BOAT_PRICE, floatOpen, TICKET_PRICE, wildOn } from '../rules/river';
+import type { SpotId } from '../world/layout';
+import { CLEARING, inSeason, seasonOn, SEASON_DAYS,
+  type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn, type Wanted } from '../rules/farm-state';
 
 /** Everything the game says. Southern Vietnamese, the way people talk in the Mekong Delta. */
 
@@ -21,7 +21,7 @@ export const SPEAKER: Record<Person, string> = { ma: 'Má', ba: 'Ba', ti: 'Tí',
 export const CO_SAU = {
   call: 'Cô Sáu đang rao vé số ngoài lộ',
   label: `Mua vé số, ${TICKET_PRICE} đồng`,
-  sold: ['Cảm ơn con nghen. Chiều xổ, sáng mai dò coi có trúng hông.', 'Tờ này số đẹp lắm đó con. Chúc con hên.', 'Mua một tờ giúp cô là quý rồi.'],
+  sold: ['Cảm ơn con nghen. Bốn giờ rưỡi chiều xổ, nhớ dò coi có trúng hông.', 'Tờ này số đẹp lắm đó con. Chúc con hên.', 'Mua một tờ giúp cô là quý rồi.'],
   enough: 'Mua vậy được rồi con, để dành tiền mua giống nữa.',
   poor: 'Chưa có tiền thì thôi, bữa khác mua giúp cô cũng được.',
 };
@@ -149,6 +149,15 @@ export const FLOAT = {
   sold: (made: number) => `Bà Chín Khóm: Của con ${made} đồng nè. Nước còn xuôi, ghé hoài nghen!`,
   noodles: 'Tô hủ tiếu nóng hổi, húp giữa sông. Khỏe re!', full: 'Còn no lắm, để bữa khác',
 };
+/** Hens, buffalo and kitchen. */
+export const HOME = {
+  feed: 'Rải lúa cho gà', eggs: 'Lượm trứng', hensFed: 'Gà ăn no rồi, sáng mai ra ổ lượm trứng', hensFull: 'Bữa nay gà ăn rồi, sáng mai có trứng', noFood: 'Hết lúa, hết rau cho gà rồi',
+  grass: 'Cắt cỏ cho trâu', buffaloFed: `Trâu ăn ngon lành. +${BUFFALO_CARE.dung} phân chuồng`, buffaloFull: 'Trâu no rồi, để nó nằm nhai', tired: 'Mệt rồi, cắt cỏ hổng nổi',
+  cook: 'Vô bếp', ready: 'Giở khạp', title: 'Chái bếp', kitchen: 'Má: Đồ vườn để dành được lâu, đem bán lại có giá. Con muốn làm món gì?',
+  cooking: (id: RecipeId, nights: number) => `Má: ${itemName(id)} vô khạp rồi đó. ${nights === 1 ? 'Sáng mai' : `${COUNT[nights][0].toUpperCase()}${COUNT[nights].slice(1)} đêm nữa`} là được.`,
+  opened: 'Má: Thơm nức mũi! Khéo tay giống má hồi trẻ.', full: 'Hai khạp đang đầy',
+};
+export const DRAW = { won: (money: number) => (money >= 600 ? `Trời ơi, trúng độc đắc ${money} đồng!` : `Chiều xổ số: vé trúng ${money} đồng!`), lost: 'Chiều xổ số rồi, vé trật lất' };
 export const WILD_LABEL = { mat_ong: 'Lấy mật ong', guong_sen: 'Hái gương sen' } as const;
 export const MARKET = {
   label: 'Ghé chợ', closed: 'Chợ tan rồi',
@@ -177,8 +186,9 @@ export const GOOD_NOTE: Record<GoodId, string> = {
   phan: 'Bón một lần, gặt gấp đôi', dam: 'Bón một lần, lớn thêm một ngày liền', kali: 'Bón một lần, sâu rầy không bu',
   thuoc_sau: 'Trị sâu ăn lá', thuoc_ray: 'Trị rầy nâu', bay_chuot: 'Trị chuột đồng', oc: 'Bắt ngoài ruộng, đem bán cho bác Ba',
   dua_xiem: 'Uống mát, hồi 8 sức', chuoi: 'Ăn hồi 5 sức', dien_dien: 'Nấu canh chua, hoặc đem bán', bong_sung: 'Nở buổi sáng ngoài ruộng. Nấu lẩu mắm là hết biết', cua: 'Sau mưa bò lên bờ ruộng. Nấu riêu, bán được giá', nam_rom: 'Mọc bên cây rơm sau mưa. Kho tiêu ăn với cơm nóng', ca_ro: 'Chiên giòn chấm mắm me, hoặc đem bán', ca_loc: 'Nướng trui là hết sảy, bán được giá', ca_tre: 'Kho gừng, hoặc đem bán', ca_linh: 'Mùa nước nổi nhiều lắm, đem bán', tom: 'Của hiếm, bác Ba mua giá cao',
-  cau_cam: 'Cắm dưới mương, sáng mai thăm', luoi: 'Giăng ngang mương, sáng mai kéo. Nước rong thì đầy cá', ve_so: 'Chiều xổ, sáng mai biết',
+  cau_cam: 'Cắm dưới mương, sáng mai thăm', luoi: 'Giăng ngang mương, sáng mai kéo. Nước rong thì đầy cá', ve_so: 'Bốn giờ rưỡi chiều xổ',
   mat_ong: 'Ong rừng tràm làm, chợ nổi mua giá cao', guong_sen: 'Ngọt bùi, ăn hồi 6 sức hay đem bán chợ nổi',
+  trung: `Cho gà ăn, sáng mai được ${EGGS.each} trứng`, trung_muoi: 'Lòng đỏ cam au, ăn với cháo trắng', kho_ca_loc: 'Phơi một nắng, nướng lên thơm cả xóm', mam_ca_linh: 'Nấu lẩu mắm là hết sảy', banh_tet: 'Nhân chuối, ăn hồi 18 sức hay đem bán', mut_khom: 'Ngọt thanh, bán được giá lắm',
   banh_it: 'Ăn hồi 10 sức', ca_phe: 'Uống tỉnh người, hồi 16 sức',
 };
 export function itemNote(id: Wanted, seed = false): string {
@@ -190,7 +200,7 @@ export function itemNote(id: Wanted, seed = false): string {
 
 /** What to do next, worked out from the farm itself. */
 /** What to do next, and where: a person or place, or the plots it can be done on. */
-export type Goal = { text: string; at?: SpotId | 'market' | 'boat'; plots?: number[] };
+export type Goal = { text: string; at?: SpotId | 'market' | 'boat' | 'nest' | 'kitchen'; plots?: number[] };
 export const hint = (state: FarmState): string => goal(state).text;
 export function goal(state: FarmState): Goal {
   const { plots } = state;
@@ -211,6 +221,8 @@ export function goal(state: FarmState): Goal {
   const wanted = state.day > 2 && marketOpen(state.hour) ? hotGoods(state.day, state.earned).find((id) => state.sellable(id) > 1) : undefined;
   if (wanted) return { text: `Chợ sáng đang hút ${low(wanted)}, đem ra bán đi`, at: 'market' };
   if (state.hour >= 17 && plots.some((p) => p.crop !== null)) return { text: 'Chiều tối rồi, vô nhà ngủ cho cây lớn', at: 'home' };
+  if (state.crocks.some((c) => c && !nightsLeft(c, state.day))) return { text: 'Khạp trong bếp tới ngày rồi, giở ra coi', at: 'kitchen' };
+  if (state.eggs) return { text: 'Gà đẻ rồi, ra ổ lượm trứng', at: 'nest' };
   if (quest && state.day > 1 && plots.some((p) => p.crop !== null)) return { text: `${SPEAKER[quest.from]} đang cần ${low(quest.want)} (${Math.min(state.owned(quest.want), quest.amount)}/${quest.amount})`, at: quest.from };
   const bare = which((i) => plots[i].tilled && !plots[i].crop);
   if (!state.boat && state.money >= BOAT_PRICE * 1.3 && state.day > 4) return { text: 'Xuồng ông nội còn dưới bến, sửa lại đi con', at: 'boat' };
@@ -240,6 +252,7 @@ const DISHES: Partial<Record<Wanted, string>> = {
   ot: 'Cá kho ớt cay xè', ca_chua: 'Trứng chưng cà chua', dau_bap: 'Đậu bắp luộc chấm chao', bap: 'Canh bắp nấu tôm khô', khom: 'Khóm xào lòng', bi: 'Canh bí đỏ đậu phộng', ca: 'Cà tím nướng mỡ hành',
   oc: 'Ốc luộc lá ổi', dua_xiem: 'Thịt kho nước dừa', chuoi: 'Chuối chưng nước cốt dừa', dien_dien: 'Canh chua bông điên điển', bong_sung: 'Lẩu mắm bông súng', cua: 'Canh riêu cua đồng', nam_rom: 'Nấm rơm kho tiêu',
   ca_ro: 'Cá rô kho tộ', ca_loc: 'Cá lóc nướng trui', ca_tre: 'Cá trê chiên, mắm gừng', ca_linh: 'Cá linh kho lạt', tom: 'Tôm càng kho tàu',
+  trung: 'Trứng chiên củ hành', trung_muoi: 'Cháo trắng trứng muối', kho_ca_loc: 'Khô cá lóc trộn xoài', mam_ca_linh: 'Lẩu mắm cá linh', banh_tet: 'Bánh tét nhân chuối', mut_khom: 'Mứt khóm uống trà',
 };
 export const dishName = (id: Wanted): string => DISHES[id] ?? itemName(id);
 export const SUPPER_TEXT = {

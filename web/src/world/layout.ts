@@ -39,7 +39,7 @@ export const CANAL_WEST: Box = box(RIVER_EAST - 2, -15, -21.6, -15.6);
 /** Rừng tràm: a flooded forest north of the big river, all water between its trunks. */
 export const FOREST: Box = box(-90, -38, -74, -27);
 /** The mouth through which boats slip into it. */
-const FOREST_MOUTH: Box = box(-62, -52, -30, -20);
+export const FOREST_MOUTH: Box = box(-62, -52, -30, -20);
 const OPEN_WATER: Box[] = [CANAL_WEST, FOREST, FOREST_MOUTH];
 const FAR_BANKS: Box[] = [box(RIVER_EAST, -17, -200, 200), box(17, 200, -200, 200), box(-200, 200, -200, -23)];
 /** Little islands in the forest, where lotus and bees are. */
@@ -92,14 +92,18 @@ export const STALLS: Point[] = [{ x: -43.9, z: 21.4 }, { x: -48.9, z: 21.7 }, { 
 export const TARPS: (Point & { turn: number })[] = [{ x: -53.2, z: 21.5, turn: 0.05 }, { x: -62.2, z: 21.6, turn: -0.08 }];
 export const BASINS: Point = { x: -38, z: 20.7 };
 /** Delivery bicycles on their stands. */
-export const BICYCLES: (Point & { turn: number })[] = [{ x: -46.4, z: 19.6, turn: 0.35 }, { x: -20, z: 20.6, turn: 2.4 }];
+export const BICYCLES: (Point & { turn: number })[] = [{ x: -40.9, z: 20.9, turn: 1.2 }, { x: -20, z: 20.6, turn: 2.4 }];
 /** Who sells at the market: where they stand and which way they look. */
 export const SELLERS: (Point & { file: string; turn: number; y?: number })[] = [
-  { file: 'v-chi', x: STALLS[0].x + 0.1, z: STALLS[0].z + 0.1, turn: Math.PI, y: 0.02 }, { file: 'v-anh', x: -46.2, z: 16, turn: 0.2 },
+  { file: 'v-chi', x: STALLS[0].x + 0.1, z: STALLS[0].z + 0.1, turn: Math.PI, y: 0.02 }, { file: 'v-anh', x: -45.6, z: 15.4, turn: 0.2 },
 ];
 export const MARKET_BOATS: (Point & { turn: number; file: 'ghe-cho' | 'ghe-khom' | 'xuong-hu-tieu' })[] = [
   { x: -40.5, z: 12.9, turn: 1.62, file: 'ghe-cho' }, { x: -48.6, z: 13.1, turn: 0.06, file: 'ghe-khom' }, { x: -54.8, z: 13.6, turn: 1.2, file: 'xuong-hu-tieu' }, { x: -46, z: 7.2, turn: -1.4, file: 'ghe-cho' }, { x: -58.5, z: 9.4, turn: 0.4, file: 'ghe-khom' },
 ];
+/** Straw for the hens to lay in, and the two crocks by the kitchen. */
+export const NEST: Point = { x: -7.3, z: 10.9 };
+export const CROCK_PLACES: Point[] = [{ x: -0.3, z: 7.15 }, { x: 0.32, z: 7.15 }];
+export const COOKING: Point = { x: 0.02, z: 7.75 };
 export const HAYSTACK: Point = { x: -14.6, z: 22.6 };
 /** The neighbour's buffalo, tied in the grass beside the rice field. */
 export const BUFFALO = { x: 29.4, z: 13.2, turn: 2.5 };
@@ -109,7 +113,7 @@ export const POLES: Point[] = [-67.5, -54, -40.5, -27, -13.5, 3.2, 13.5, 27, 40.
 export const HEDGE: Point[] = Array.from({ length: 72 }, (_, i) => ({ x: -29 + i * 0.82, z: 20.05 })).concat(Array.from({ length: 22 }, (_, i) => ({ x: -9.2 + i * 0.86, z: 15.95 })))
   .filter((p) => [0, -22, 23.6, -4.6].every((gate) => Math.abs(p.x - gate) > 1.7));
 /** The clothes line by the landing and the luffa trellis by the bridge. */
-export const CLOTHES: Point = { x: -7.7, z: 6.5 };
+export const CLOTHES: Point = { x: -8.5, z: 13.2 };
 export const TRELLIS: Point = { x: -3.3, z: 4.7 };
 /** Trunks of the fruit garden between the houses. */
 export const ORCHARD: Point[] = [{ x: -8.5, z: 22.5 }, { x: -4, z: 24.5 }, { x: 1.2, z: 22.6 }, { x: 5.6, z: 24.6 }, { x: 10.2, z: 22.4 }, { x: 20, z: 12 }, { x: 25.5, z: 10.5 }, { x: 22, z: 6 }, { x: 27, z: 5 }];
@@ -145,7 +149,7 @@ export const JARS: Point[] = [{ x: 1.02, z: 7.35 }, { x: 1.02, z: 8.06 }, { x: 1
   { x: -17.5, z: 22.6 }, { x: -17.5, z: 23.5 }, { x: 27.5, z: 22.9 }, { x: 27.5, z: 23.8 }, { x: -20.4, z: 4.9 }, { x: -21.3, z: 5 }];
 const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
-  ...JARS.map((p) => ({ ...p, r: 0.4 })), ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
+  ...JARS.map((p) => ({ ...p, r: 0.4 })), ...CROCK_PLACES.map((p) => ({ ...p, r: 0.28 })), { ...NEST, r: 0.34 }, ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
   ...[-1.25, 1.25].map((d) => ({ x: CLOTHES.x, z: CLOTHES.z + d, r: 0.25 })), { ...CLOTHES, r: 0.45 }, ...[[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]].map(([dx, dz]) => ({ x: TRELLIS.x + dx, z: TRELLIS.z + dz, r: 0.22 })),
   ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.95 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.3 })), { ...BASINS, r: 0.8 }, ...BICYCLES.flatMap((p) => [-0.5, 0.4].map((d) => ({ x: p.x + d * Math.cos(p.turn), z: p.z - d * Math.sin(p.turn), r: 0.42 }))), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
   ...(['ma', 'ba', 'ti'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })), { x: -9.5, z: GOODS_BOAT.z, r: 0.9 },
@@ -160,7 +164,7 @@ export const TRAPS: Point[] = [{ x: 3.2, z: 2.2 }, { x: 5.6, z: -3.8 }, { x: -1.
 
 /** What stands on the ground heavily enough to darken it. */
 export const CONTACTS: (Point & { r: number })[] = [
-  ...PALMS.map((p) => ({ ...p, r: 0.6 })), ...JARS.map((p) => ({ ...p, r: 0.56 })), ...POLES.map((p) => ({ ...p, r: 0.4 })), ...ORCHARD.map((p) => ({ ...p, r: 0.75 })),
+  ...PALMS.map((p) => ({ ...p, r: 0.6 })), ...JARS.map((p) => ({ ...p, r: 0.56 })), ...CROCK_PLACES.map((p) => ({ ...p, r: 0.36 })), { ...NEST, r: 0.5 }, ...POLES.map((p) => ({ ...p, r: 0.4 })), ...ORCHARD.map((p) => ({ ...p, r: 0.75 })),
   ...ALTARS.map((p) => ({ ...p, r: 0.4 })), ...STALLS.map((p) => ({ ...p, r: 2 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.6 })), { ...BASINS, r: 1.1 }, ...BICYCLES.map((p) => ({ x: p.x, z: p.z, r: 0.7 })), { ...HAYSTACK, r: 2.3 }, { ...COOP, r: 1.5 }, { ...TEA, r: 0.62 }, { x: TEA.x + 0.68, z: TEA.z + 0.04, r: 0.3 }, { x: TEA.x - 0.66, z: TEA.z + 0.1, r: 0.3 },
   ...[2.1, 2.75, 3.45].map((x) => ({ x, z: 8.99, r: 0.62 })), { x: HOUSE.x0 + 0.75, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x0 + 1.35, z: PORCH.z1 + 0.4, r: 0.24 }, { x: HOUSE.x1 - 0.25, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x1 - 0.85, z: PORCH.z1 + 0.36, r: 0.24 },
   ...[1.65, 3.75, 5.85, 7.95].map((x) => ({ x, z: PORCH.z1 - 0.16, r: 0.26 })),

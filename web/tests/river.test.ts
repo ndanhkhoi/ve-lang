@@ -1,3 +1,4 @@
+import { parseFarm } from '../src/rules/save';
 import { expect, it } from 'vitest';
 import { FarmState, TRAP_SPOTS } from '../src/rules/farm-state';
 import { ANGLING, canStand, shore, TRAPS } from '../src/world/layout';
@@ -39,7 +40,7 @@ it('keeps traps in the water until morning, then gives the gear back', () => {
   expect(state.setTrap(0, 'luoi')).toBe(true);
   expect(state.liftTrap(0)).toBeNull();
   state.sleep();
-  const again = FarmState.parse(JSON.stringify(state))!;
+  const again = parseFarm(JSON.stringify(state))!;
   expect(again.traps).toEqual(state.traps);
   const caught = again.liftTrap(0)!;
   expect(caught.length).toBeGreaterThan(0);
@@ -55,12 +56,12 @@ it('opens saves from before there was fishing', () => {
   delete old.traps;
   delete old.gender;
   delete old.minute;
-  const state = FarmState.parse(JSON.stringify(old))!;
+  const state = parseFarm(JSON.stringify(old))!;
   expect(state.goods.luoi).toBe(0);
   expect(state.tools.can_cau).toBe(false);
   expect(state.gender).toBe('nu');
   old.traps = [{ kind: 'bom', day: 1 }, null, null, null];
-  expect(FarmState.parse(JSON.stringify(old))).toBeNull();
+  expect(parseFarm(JSON.stringify(old))).toBeNull();
 });
 
 it('pays the lottery rarely, and less than it takes in the long run', () => {

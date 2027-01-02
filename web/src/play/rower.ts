@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three';
 import { clock } from '../core/clock';
-import { ring } from '../gfx/touch';
+import { ring, touch } from '../gfx/touch';
 import { floatOpen } from '../rules/river';
 import { type Point, water } from '../world/layout';
 import { BERTH, canFloat, landingFrom } from '../world/waterways';
@@ -64,7 +64,11 @@ export class Rower {
       this.speed += (aim - this.speed) * (1 - Math.exp(-0.9 * delta));
       const before = this.stroke;
       this.stroke = (this.stroke + (delta / STROKE) * (s.input.running ? 1.35 : 1)) % 1;
-      if (this.stroke < before) s.sound.step('water');
+      if (this.stroke < before) {
+        s.sound.step('water');
+        // The blade leaves a whirl where it went in, on the right.
+        ring(boat.x - Math.cos(boat.turn) * 0.75, boat.z + Math.sin(boat.turn) * 0.75, 0.55);
+      }
     } else {
       this.speed *= Math.exp(-0.55 * delta);
       this.stroke = this.stroke > 0.02 && this.stroke < 0.98 ? Math.min(1, this.stroke + delta / STROKE) % 1 : 0;
@@ -89,7 +93,6 @@ export class Rower {
     boat.x += Math.sin(boat.turn + way) * far * Math.cos(way);
     boat.z += Math.cos(boat.turn + way) * far * Math.cos(way);
     if (way) this.speed *= Math.exp(-2.5 * Math.abs(way) * delta);
-    if (this.speed > 0.6 && Math.random() < delta * this.speed * 1.6) ring(boat.x - Math.sin(boat.turn) * 1.7 + Math.random() * 0.5 - 0.25, boat.z - Math.cos(boat.turn) * 1.7, 0.5 + this.speed * 0.15);
   }
 
   /** Puts the hull, and whoever sits in it, on the moving water. `hull` is the boat in the world. */
@@ -98,6 +101,7 @@ export class Rower {
     const t = clock.value;
     const roll = 0.025 * Math.sin(t * 1.25) + (this.aboard ? 0.035 * Math.sin(this.stroke * Math.PI * 2) * Math.min(1, this.speed) : 0);
     hull.position.set(boat.x, water.level - 0.2 + 0.014 * Math.sin(t * 1.5), boat.z);
+    touch.boat.value.set(boat.x, boat.z, boat.turn, this.aboard ? this.speed : 0);
     hull.rotation.set(roll, boat.turn - Math.PI / 2, 0.012 * Math.sin(t * 0.9) + 0.02 * Math.min(this.speed, 2));
     if (this.aboard) s.people.player.root.position.set(s.at.x, hull.position.y + 0.12, s.at.z);
   }

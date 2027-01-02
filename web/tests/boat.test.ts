@@ -1,3 +1,4 @@
+import { parseFarm } from '../src/rules/save';
 import { describe, expect, it } from 'vitest';
 import { FarmState } from '../src/rules/farm-state';
 import { BOAT_PRICE, floatOpen, floatPrice, NOODLES, WILD_SPOTS, wildOn } from '../src/rules/river';
@@ -28,7 +29,7 @@ describe('the boat', () => {
   it('is mended once, for money, and stays mended', () => {
     const farm = Object.assign(new FarmState('Út'), { money: BOAT_PRICE });
     expect([farm.mendBoat(), farm.money, farm.mendBoat()]).toEqual([true, 0, false]);
-    expect(FarmState.parse(JSON.stringify(farm))!.boat).toBe(true);
+    expect(parseFarm(JSON.stringify(farm))!.boat).toBe(true);
   });
 });
 

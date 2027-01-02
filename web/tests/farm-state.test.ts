@@ -1,3 +1,4 @@
+import { parseFarm } from '../src/rules/save';
 import { describe, expect, it } from 'vitest';
 import { cleanName, CROP_IDS, CROPS, FarmState, FORAGE_SPOTS, forageOn, GOODS, isWet, type CropId, type Held, MAX_ENERGY, PEST_IDS, PESTS, QUESTS, weatherOn } from '../src/rules/farm-state';
 
@@ -343,7 +344,7 @@ describe('saving', () => {
     state.work(3, 'lua');
     state.work(3, 'phan' as Held);
     state.forage(forageOn(1).findIndex(Boolean));
-    expect(FarmState.parse(JSON.stringify(state))).toEqual(state);
+    expect(parseFarm(JSON.stringify(state))).toEqual(state);
   });
 
   const broken = (change: object) => JSON.stringify({ ...farm().toJSON(), ...change });
@@ -362,7 +363,7 @@ describe('saving', () => {
     ['fertiliser on bare ground', plots({ tilled: true, fed: 'phan' })],
     ['a crop older than it can get', plots({ tilled: true, crop: 'lua', growth: 9 })],
   ])('refuses a broken save: %s', (_label, text) => {
-    expect(FarmState.parse(text)).toBeNull();
+    expect(parseFarm(text)).toBeNull();
   });
 });
 
@@ -379,7 +380,7 @@ it('wears the player out in the water, but never below nothing', () => {
 it('keeps the hour in the save and wakes up in the morning', () => {
   const state = new FarmState('Út');
   state.pass(125.5);
-  expect(FarmState.parse(JSON.stringify(state))!.hour).toBeCloseTo(8.33, 1);
+  expect(parseFarm(JSON.stringify(state))!.hour).toBeCloseTo(8.33, 1);
   state.pass(9999);
   expect(state.hour).toBe(22.5);
   state.sleep();

@@ -1,3 +1,4 @@
+import { parseFarm } from '../src/rules/save';
 import { describe, expect, it } from 'vitest';
 import { CLEARING, FarmState, inSeason, isWet, PLOT_COUNT, priceOn, QUESTS, seasonOn, sellPrice, weatherOn, WILD_FROM } from '../src/rules/farm-state';
 import { bigOrder, rankOf, RANKS, SUPPER } from '../src/rules/hamlet';
@@ -27,8 +28,8 @@ describe('the third bed', () => {
   });
   it('stays open for farms from before', () => {
     const { cleared: _, ...old } = JSON.parse(JSON.stringify(new FarmState('Út')));
-    expect(FarmState.parse(JSON.stringify(old))!.cleared).toBe(true);
-    expect(FarmState.parse(JSON.stringify(new FarmState('Út')))!.cleared).toBe(false);
+    expect(parseFarm(JSON.stringify(old))!.cleared).toBe(true);
+    expect(parseFarm(JSON.stringify(new FarmState('Út')))!.cleared).toBe(false);
   });
 });
 

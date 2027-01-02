@@ -7,10 +7,11 @@ export const MAX_NAME_LENGTH = 16;
 /** Forage places: around the farm, then out by the rice fields. */
 const HOME_SPOTS = 8;
 export const FORAGE_SPOTS = 12;
-import { BIG_POINTS, type BigOrder, bigOrder, CLOSER, closeness, DECOR, DECOR_IDS, type DecorId, type Friend, FRIENDS, marketPrice, PAGE_IDS, type PageId, PAGES, type Request, REPAIR_ENERGY, REPAIR_IDS, type RepairId, REPAIRS, REQUEST_POINTS, requestOn, shipIsIn, SUPPER, supperTime, TALK_POINTS } from './hamlet';
-import { catchOf, FISH_IDS, type FishId, lottery, TICKET_PRICE, TRAP_IDS, type TrapId, BOAT_PRICE, floatPrice, NOODLES, WILD_SPOTS, wildOn } from './river';
+import { BIG_POINTS, type BigOrder, bigOrder, closeness, DECOR, type DecorId, type Friend, FRIENDS, giftOf, giftsGiven, marketPrice, type PageId, PAGES, type Request, REPAIR_ENERGY, REPAIR_IDS, type RepairId, REPAIRS, REQUEST_POINTS, requestOn, shipIsIn, SUPPER, supperTime, TALK_POINTS } from './hamlet';
+import { BUFFALO_CARE, type Crock, CROCKS, DRAW_HOUR, EGGS, HEN_FOOD, nightsLeft, type RecipeId, RECIPES } from './homestead';
+import { catchOf, type FishId, lottery, TICKET_PRICE, type TrapId, BOAT_PRICE, floatPrice, NOODLES, wildOn } from './river';
 
-const SAVE_VERSION = 2;
+export const SAVE_VERSION = 2;
 
 /** `again`: days until the same plant can be picked once more. `opens`: money earned in all before bác Ba sells it. */
 export const CROPS = {
@@ -62,6 +63,12 @@ export const GOODS = {
   nam_rom: { name: 'Nấm rơm', buyPrice: 0, sellPrice: 14, energy: 0 },
   mat_ong: { name: 'Mật ong rừng tràm', buyPrice: 0, sellPrice: 42, energy: 0 },
   guong_sen: { name: 'Gương sen', buyPrice: 0, sellPrice: 17, energy: 6 },
+  trung: { name: 'Trứng gà', buyPrice: 0, sellPrice: 7, energy: 0 },
+  trung_muoi: { name: 'Trứng muối', buyPrice: 0, sellPrice: 58, energy: 0 },
+  kho_ca_loc: { name: 'Khô cá lóc', buyPrice: 0, sellPrice: 84, energy: 0 },
+  mam_ca_linh: { name: 'Mắm cá linh', buyPrice: 0, sellPrice: 45, energy: 0 },
+  banh_tet: { name: 'Bánh tét', buyPrice: 0, sellPrice: 92, energy: 18 },
+  mut_khom: { name: 'Mứt khóm', buyPrice: 0, sellPrice: 190, energy: 0 },
   banh_it: { name: 'Bánh ít', buyPrice: 9, sellPrice: 0, energy: 10 },
   ca_phe: { name: 'Cà phê sữa đá', buyPrice: 13, sellPrice: 0, energy: 16 },
   ca_ro: { name: 'Cá rô đồng', buyPrice: 0, sellPrice: 7, energy: 0 },
@@ -90,7 +97,7 @@ export const PESTS = {
 export type PestId = keyof typeof PESTS;
 export const PEST_IDS = Object.keys(PESTS) as PestId[];
 /** Nights a plant survives with a pest on it. */
-const PEST_NIGHTS = 5;
+export const PEST_NIGHTS = 5;
 const FIRST_PEST_DAY = 4;
 const MOST_NEW_PESTS = 3;
 const SUPPLIES = [...FEEDS, 'thuoc_sau', 'thuoc_ray', 'bay_chuot'] as const;
@@ -205,7 +212,7 @@ export const LILY_HOUR = 11;
 export const stillThere = (id: GoodId | null, hour: number): boolean => id !== null && (id !== 'bong_sung' || hour < LILY_HOUR);
 
 /** The day starts at a quarter past six and the clock stops at half past ten in the evening. */
-const [WAKE, LATEST] = [6 * 60 + 15, 22 * 60 + 30];
+export const [WAKE, LATEST] = [6 * 60 + 15, 22 * 60 + 30];
 /** Metres through water that cost one strength. */
 const WADE = 3.5;
 /** Nobody sells a neighbour more hope than this in a day. */
@@ -279,11 +286,11 @@ export class FarmState {
 
   /** Grows closer to somebody. Returns the present when that brings the friendship a step further. */
   private warm(to: Friend, points: number): [GoodId, number] | null {
-    const before = closeness(this.hearts[to]);
+    const before = giftsGiven(this.hearts[to]);
     this.hearts[to] += points;
-    const after = closeness(this.hearts[to]);
+    const after = giftsGiven(this.hearts[to]);
     if (after === before) return null;
-    const { gift } = CLOSER[after - 1];
+    const gift = giftOf(after);
     this.goods[gift[0]] += gift[1];
     return gift;
   }
@@ -317,7 +324,7 @@ export class FarmState {
     return order && order.week !== this.shipped ? order : null;
   }
   /** The order is fixed when word of it arrives, however much is sold afterwards. */
-  private heard = { week: -1, earned: 0 };
+  heard = { week: -1, earned: 0 };
   private get orderEarned(): number {
     const week = Math.floor((this.day - 1) / 7);
     if (this.heard.week !== week) this.heard = { week, earned: this.earned };
@@ -373,6 +380,65 @@ export class FarmState {
 
   /** How many big orders have been filled; anh Tư Lắm pays regular suppliers better. */
   deliveries = 0;
+
+  /** The last day the hens and the buffalo were looked after, and the eggs waiting in the nest. */
+  hensFed = 0;
+  buffaloFed = 0;
+  eggs = 0;
+  /** What the hens would be given now; null when there is nothing for them. */
+  get henFood(): Wanted | null { return HEN_FOOD.find((id) => this.sellable(id) > 0) ?? null; }
+  feedHens(): Wanted | null {
+    const food = this.henFood;
+    if (!food || this.hensFed === this.day) return null;
+    this.take(food, 1);
+    this.hensFed = this.day;
+    return food;
+  }
+  /** Empties the nest. Returns how many eggs there were. */
+  takeEggs(): number {
+    const { eggs } = this;
+    if (eggs) this.note('trung');
+    this.goods.trung += eggs;
+    this.eggs = 0;
+    return eggs;
+  }
+  /** Cuts an armful of grass for the neighbour's buffalo, for a basket of dung. */
+  tendBuffalo(): boolean {
+    if (this.buffaloFed === this.day || this.energy < BUFFALO_CARE.energy) return false;
+    this.energy -= BUFFALO_CARE.energy;
+    this.buffaloFed = this.day;
+    this.goods.phan += BUFFALO_CARE.dung;
+    return true;
+  }
+
+  crocks: Crock[] = Array(CROCKS).fill(null);
+  canCook(id: RecipeId): boolean { return this.crocks.includes(null) && RECIPES[id].needs.every(([want, amount]) => this.sellable(want) >= amount); }
+  /** Fills an empty crock. */
+  cook(id: RecipeId): boolean {
+    if (!this.canCook(id)) return false;
+    for (const [want, amount] of RECIPES[id].needs) this.take(want, amount);
+    this.crocks[this.crocks.indexOf(null)] = { recipe: id, day: this.day };
+    return true;
+  }
+  /** Opens a crock whose time has come. */
+  openCrock(index: number): RecipeId | null {
+    const crock = this.crocks[index];
+    if (!crock || nightsLeft(crock, this.day)) return null;
+    this.crocks[index] = null;
+    this.goods[crock.recipe] += 1;
+    this.note(crock.recipe);
+    return crock.recipe;
+  }
+
+  /** The numbers come out in the afternoon. Returns what the tickets won, or null when there is nothing to check yet. */
+  drawTickets(): number | null {
+    const tickets = this.goods.ve_so;
+    if (!tickets || this.hour < DRAW_HOUR) return null;
+    const won = lottery(this.day, tickets);
+    this.goods.ve_so = 0;
+    this.money += won;
+    return won;
+  }
 
   /** The next thing to mend at home; they go in order. */
   get nextRepair(): RepairId | null { return REPAIR_IDS.find((id) => !this.repairs.includes(id)) ?? null; }
@@ -494,6 +560,7 @@ export class FarmState {
         Object.assign(plot, EMPTY);
       }
     }
+    if (this.hensFed === this.day) this.eggs = Math.min(EGGS.most, this.eggs + EGGS.each);
     this.day += 1;
     this.minute = WAKE;
     this.energy = this.maxEnergy + (this.supper === this.day - 1 ? SUPPER.morning : 0);
@@ -587,10 +654,16 @@ export class FarmState {
     else this.goods[id] -= amount;
   }
 
-  /** How many can be sold: what somebody asked for is kept back. */
+  /** What is put aside for somebody: a wish of today, and the big boat's order once word of it is out. */
+  kept(id: Wanted): { request: number; order: number } {
+    const { request, order } = this;
+    const wish = Math.min(this.owned(id), request?.want === id ? request.amount : 0);
+    return { request: wish, order: Math.min(this.owned(id) - wish, order?.items.find(({ want }) => want === id)?.amount ?? 0) };
+  }
+  /** How many can be sold, cooked or given away. */
   sellable(id: Wanted): number {
-    const { request } = this;
-    return sellPrice(id) ? Math.max(this.owned(id) - (request?.want === id ? request.amount : 0), 0) : 0;
+    const { request, order } = this.kept(id);
+    return sellPrice(id) ? this.owned(id) - request - order : 0;
   }
 
   /** What one of these brings: bác Ba always pays the same, the market by the day. */
@@ -686,71 +759,7 @@ export class FarmState {
   get hour(): number { return this.minute / 60; }
 
   toJSON() {
-    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered } = this;
-    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered };
-  }
-
-  /** Returns null when the data is not a usable save. */
-  static parse(text: string): FarmState | null {
-    let data: any;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      return null;
-    }
-    const count = (value: unknown, max = Number.MAX_SAFE_INTEGER) =>
-      Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
-    const all = (ids: string[], from: any, ok: (value: unknown) => boolean) => ids.every((id) => ok(from?.[id]));
-    const name = typeof data?.playerName === 'string' ? cleanName(data.playerName) : '';
-    if (!name || data.version !== SAVE_VERSION) return null;
-    if (![data.day, data.money, data.earned, data.fedByMa].every((v) => count(v)) || !count(data.energy, MAX_ENERGY + DECOR_IDS.length + FRIENDS.length * CLOSER.length + REPAIR_IDS.length * REPAIR_ENERGY + SUPPER.morning) || !count(data.quest, QUESTS.length)) return null;
-    // Things that came into the game later are simply not owned yet.
-    for (const id of [...FISH_IDS, ...TRAP_IDS, 've_so', 'bong_sung', 'cua', 'nam_rom', 'mat_ong', 'guong_sen']) if (data.goods && data.goods[id] === undefined) data.goods[id] = 0;
-    if (data.tools && data.tools.can_cau === undefined) data.tools.can_cau = false;
-    if (!all(CROP_IDS, data.seeds, count) || !all(CROP_IDS, data.harvest, count) || !all(GOOD_IDS, data.goods, count)) return null;
-    if (!all(TOOL_IDS, data.tools, (v) => typeof v === 'boolean')) return null;
-    const trapOk = (trap: any) => trap === null || (TRAP_IDS.includes(trap?.kind) && count(trap.day, data.day));
-    if (data.traps !== undefined && !(Array.isArray(data.traps) && data.traps.length === TRAP_SPOTS && data.traps.every(trapOk))) return null;
-    if (!Array.isArray(data.foraged) || !data.foraged.every((v: unknown) => count(v, FORAGE_SPOTS - 1))) return null;
-    const plotOk = (plot: any) =>
-      typeof plot?.tilled === 'boolean' && typeof plot.watered === 'boolean' &&
-      (plot.fed === null || FEEDS.includes(plot.fed)) && (plot.pest === null || PEST_IDS.includes(plot.pest)) && count(plot.pestNights, PEST_NIGHTS - 1) &&
-      (plot.crop === null ? plot.growth === 0 && plot.fed === null && plot.pest === null : typeof plot.crop === 'string' && isCrop(plot.crop) && plot.tilled && count(plot.growth, CROPS[plot.crop as CropId].days));
-    if (!Array.isArray(data.plots) || data.plots.length !== PLOT_COUNT || !data.plots.every(plotOk)) return null;
-
-    const state = new FarmState(name);
-    for (const key of ['day', 'money', 'earned', 'energy', 'quest', 'fedByMa'] as const) state[key] = data[key];
-    for (const id of CROP_IDS) {
-      state.seeds[id] = data.seeds[id];
-      state.harvest[id] = data.harvest[id];
-    }
-    for (const id of GOOD_IDS) state.goods[id] = data.goods[id];
-    for (const id of TOOL_IDS) state.tools[id] = data.tools[id];
-    // Saves from before the clock start in the morning.
-    if (count(data.minute, LATEST) && data.minute >= WAKE) state.minute = data.minute;
-    state.foraged = [...data.foraged];
-    // The hamlet's side of a save is newer than the garden's: what is missing or odd starts afresh.
-    for (const id of FRIENDS) if (count(data.hearts?.[id])) state.hearts[id] = data.hearts[id];
-    if (count(data.helped, data.day)) state.helped = data.helped;
-    const known = <T extends string>(from: unknown, ids: readonly T[]): T[] => (Array.isArray(from) ? ids.filter((id) => from.includes(id)) : []);
-    state.greeted = known(data.greeted, FRIENDS);
-    state.seen = known<Wanted>(data.seen, [...CROP_IDS, ...GOOD_IDS]);
-    for (const id of [...CROP_IDS, ...GOOD_IDS]) if (!Array.isArray(data.seen) && state.owned(id) > 0 && PAGE_IDS.some((page) => PAGES[page].ids.includes(id))) state.seen.push(id);
-    state.pages = known(data.pages, PAGE_IDS);
-    state.decor = known(data.decor, DECOR_IDS);
-    state.repairs = known(data.repairs, REPAIR_IDS);
-    for (const key of ['supper', 'suppers'] as const) if (count(data[key], data.day)) state[key] = data[key];
-    if (Number.isInteger(data.shipped) && data.shipped >= -1 && data.shipped <= data.day) state.shipped = data.shipped;
-    if (count(data.heard?.week) && count(data.heard?.earned)) state.heard = { week: data.heard.week, earned: data.heard.earned };
-    // Farms from before there was anything to clear keep all their land.
-    state.cleared = data.cleared !== false;
-    if (count(data.deliveries, data.day)) state.deliveries = data.deliveries;
-    state.boat = data.boat === true;
-    if (Array.isArray(data.gathered)) state.gathered = data.gathered.filter((v: unknown) => count(v, WILD_SPOTS - 1));
-    state.energy = Math.min(state.energy, state.maxEnergy + SUPPER.morning);
-    if (data.gender === 'nam') state.gender = 'nam';
-    if (data.traps) state.traps = data.traps.map((trap: Trap) => trap && { kind: trap.kind, day: trap.day });
-    state.plots = data.plots.map(({ tilled, crop, growth, watered, fed, pest, pestNights }: Plot) => ({ tilled, crop, growth, watered, fed, pest, pestNights }));
-    return state;
+    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks } = this;
+    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered, hensFed, buffaloFed, eggs, crocks };
   }
 }

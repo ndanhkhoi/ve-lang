@@ -1,3 +1,4 @@
+import { parseFarm } from '../src/rules/save';
 import { describe, expect, it } from 'vitest';
 import { CROP_IDS, CROPS, FarmState, forageOn, isCrop, priceOn, QUESTS, sellPrice } from '../src/rules/farm-state';
 import { CLOSER, DECOR, DECOR_IDS, hotGoods, marketOpen, marketPrice, PAGES, REPAIR_IDS, requestOn } from '../src/rules/hamlet';
@@ -103,18 +104,18 @@ describe('book and yard', () => {
     Object.assign(farm, { decor: [...DECOR_IDS], seen: ['lua', 'ca_ro'], pages: ['bo'], helped: 20, greeted: ['ti'] });
     farm.hearts.ba = 41;
     farm.energy = farm.maxEnergy;
-    expect(FarmState.parse(JSON.stringify(farm))).toEqual(farm);
+    expect(parseFarm(JSON.stringify(farm))).toEqual(farm);
     const old = JSON.parse(JSON.stringify(new FarmState('Út')));
     for (const key of ['hearts', 'greeted', 'helped', 'seen', 'pages', 'decor']) delete old[key];
     old.harvest.ot = 2;
-    const loaded = FarmState.parse(JSON.stringify(old))!;
+    const loaded = parseFarm(JSON.stringify(old))!;
     expect(loaded.hearts.ma).toBe(0);
     expect(loaded.seen).toEqual(['ot']);
   });
   it('ignores nonsense in the newer part of a save', () => {
     const odd = JSON.parse(JSON.stringify(new FarmState('Út')));
     Object.assign(odd, { hearts: { ma: -4, ba: 'x' }, decor: ['castle', 'mai', 'mai'], seen: 7, helped: 99 });
-    const farm = FarmState.parse(JSON.stringify(odd))!;
+    const farm = parseFarm(JSON.stringify(odd))!;
     expect([farm.hearts.ma, farm.hearts.ba, farm.helped]).toEqual([0, 0, 0]);
     expect(farm.decor).toEqual(['mai']);
   });
@@ -142,7 +143,7 @@ describe('supper with ba má', () => {
       expect(farm.dine('ca')!.treat).toBe(i === 5);
       farm.sleep();
       expect(farm.energy).toBe(farm.maxEnergy + 5);
-      expect(FarmState.parse(JSON.stringify(farm))).toEqual(farm);
+      expect(parseFarm(JSON.stringify(farm))).toEqual(farm);
     }
     expect(farm.goods.ca_phe).toBe(1);
     farm.sleep();
@@ -185,7 +186,7 @@ it('mends the house in order, each time for a little more strength', () => {
   expect(REPAIR_IDS.map(() => farm.repair())).toEqual(REPAIR_IDS);
   expect(farm.repair()).toBeNull();
   expect(farm.maxEnergy).toBe(before + REPAIR_IDS.length * 3);
-  expect(FarmState.parse(JSON.stringify(farm))).toEqual(farm);
+  expect(parseFarm(JSON.stringify(farm))).toEqual(farm);
 });
 
 it('has lilies out in the fields in the morning only, crabs after rain, and all of them within three weeks', () => {

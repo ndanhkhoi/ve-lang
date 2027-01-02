@@ -18,12 +18,13 @@ import { cleanName, FarmState, type Gender, type GoodId, type Person, WILD_FROM 
 import { marketOpen, type PageId, PAGES } from '../rules/hamlet';
 import { springOn, TIDE_NAME, tideAt, tideName } from '../rules/river';
 import { Hud } from '../ui/hud';
-import { blockedText, CO_SAU, foodText, intro, MARKET } from '../ui/words';
+import { blockedText, CO_SAU, foodText, intro, MARKET, DRAW } from '../ui/words';
 import { CONTACTS, floorHeight, PLOTS, SELLERS, shore, smoothstep, SPOTS, underRoof, water, WATER_LEVEL } from '../world/layout';
 import { CameraRig } from './camera';
 import { FieldWork } from './field-work';
 import { Gathering } from './gathering';
 import { Guide } from './guide';
+import { Homestead } from './homestead';
 import { Rower } from './rower';
 import { loadGame, type People, Session } from './session';
 import { type Stage } from './stage';
@@ -44,6 +45,7 @@ export class Game {
   readonly quality: Quality;
   readonly mirror: Mirror;
   readonly rower: Rower;
+  private homestead: Homestead;
   private walker: Walker;
   private sky: Sky;
   private animals: Animals;
@@ -87,6 +89,7 @@ export class Game {
       if (job === 'trap') world.leaveTrap(index, this.s.state.day);
       this.s.changed();
     });
+    this.homestead = new Homestead(this.s, this.fieldWork);
     this.seller = new Seller(people['co-sau']);
     this.visits = new Visits(this.s, () => this.seller);
     this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1, light);
@@ -234,6 +237,9 @@ export class Game {
       case 'spot':
         if (target.id === 'home') this.rower.home();
         return this.visits.visit(target.id);
+      case 'nest': return this.homestead.nest();
+      case 'buffalo': return this.homestead.buffalo();
+      case 'kitchen': s.sound.tap(); return this.homestead.kitchen();
       case 'market':
         s.sound.tap();
         return marketOpen(s.state.hour) ? this.visits.market() : s.hud.notice(MARKET.closed);
@@ -307,7 +313,7 @@ export class Game {
     this.movePeople(delta);
     this.moveWorld(delta);
     this.listen(delta);
-    if (s.playing) this.rig.swing(delta);
+    if (s.playing) this.rig.swing(delta, s.input.move);
     this.aim(1 - Math.exp(-9 * delta));
     this.draw();
   }
@@ -317,7 +323,7 @@ export class Game {
     const { s, fieldWork, gathering: { angler } } = this;
     const { player } = s.people;
     this.keepOn(delta);
-    if (fieldWork.busy) fieldWork.update(delta, player, s.state, s.facing);
+    if (fieldWork.busy) fieldWork.update(delta, player, s.facing);
     else if (s.picking > 0) {
       s.picking = Math.max(0, s.picking - delta / 1.05);
       player.work(s.picking ? 'catch' : null, 1 - s.picking);
@@ -326,12 +332,14 @@ export class Game {
       // A day takes about eleven minutes.
       s.state.pass(delta * 1.5);
       const { day, hour } = s.state;
+      const won = s.state.drawTickets();
+      if (won !== null) { s.sound[won ? 'coin' : 'tap'](); s.hud.notice(won ? DRAW.won(won) : DRAW.lost, 've_so'); s.changed(); }
       const spring = springOn(day);
       s.hud.time(hour);
       s.hud.tide(TIDE_NAME[tideName(day, hour)], spring > 0.66 ? 'con rong' : spring < 0.34 ? 'con kém' : 'con vừa');
     }
-    if (this.rower.aboard) this.rower.update(delta, this.rig.orbit.yaw);
-    else this.walker.update(delta, this.rig.orbit.yaw, fieldWork.busy, angler);
+    if (this.rower.aboard) this.rower.update(delta, this.rig.heading);
+    else this.walker.update(delta, this.rig.heading, fieldWork.busy, angler);
     const lifted = angler.update(delta);
     if (lifted !== null) player.work('angle', lifted);
     if (this.working || s.picking || angler.busy) return;
@@ -372,7 +380,7 @@ export class Game {
     guide.update(delta, s.at, this.guiding && s.open && !this.fieldWork.busy ? placeOfGoal(s) : null);
     this.contacts.update();
     this.animals.update(delta, s.at, sky.dark > 0.6);
-    sky.update(delta, this.rig.camera.position, s.playing ? s.state.hour : 8.5);
+    sky.update(delta, this.rig.camera.position, s.playing ? s.state.hour : 8.5, s.at);
   }
 
   /** What can be heard from here. */

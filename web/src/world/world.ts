@@ -5,7 +5,7 @@ import {
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId, stillThere, WILD_FROM } from '../rules/farm-state';
 import {
-  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FOREST, FORAGE_PLACES, GOODS_BOAT, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, ISLETS, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL, CANAL_WEST, inside
+  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FOREST, FOREST_MOUTH, FORAGE_PLACES, GOODS_BOAT, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, ISLETS, CROCK_PLACES, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL, CANAL_WEST, inside
 } from './layout';
 import { clock } from '../core/clock';
 import type { Lawn } from '../gfx/detail';
@@ -15,7 +15,8 @@ import { Fields, onWall } from './fields';
 import type { DecorId } from '../rules/hamlet';
 import { buildHouse } from './house';
 import { nature } from '../gfx/look';
-import { TRUNKS, TIED } from './waterways';
+import { Nest } from './nest';
+import { TIED, TRUNKS } from './waterways';
 import { Passing } from './passing';
 import { cropPicture, type TreeId, treePicture } from '../gfx/pictures';
 import { Repairs } from './repairs';
@@ -74,6 +75,7 @@ export class World {
   constructor(private scene: Scene, manager: LoadingManager, private models: GLTFLoader, private light: boolean) {
     this.textures = new Textures(manager, light);
     this.repairs = new Repairs(scene, (file, into) => void this.model(file, into));
+    this.nest = new Nest(scene);
     this.river = new RiverLife(scene, (file, into, y) => this.model(file, into, y));
     this.dry = this.textures.surface('soil', 1.5, { color: '#e8c09a', vertexColors: true });
     this.wet = this.textures.surface('soil', 1.5, { color: '#9a7556', roughness: 0.62, vertexColors: true });
@@ -116,6 +118,7 @@ export class World {
     }
     this.repairs.show(state.repairs);
     this.river.refresh(state);
+    this.nest.show(state.eggs);
     for (const thing of this.wild) thing.visible = !state.cleared;
     state.plots.forEach((plot, i) => {
       this.soil[i].visible = plot.tilled;
@@ -429,6 +432,7 @@ export class World {
   }
 
   readonly river: RiverLife;
+  private nest: Nest;
   private repairs: Repairs;
   private decorated = new Set<DecorId>();
   private lantern: MeshStandardMaterial | null = null;
@@ -522,11 +526,21 @@ export class World {
     grove('areca', 8, [...line(24, (t) => horizon(t, 7), [1.1, 1.5]), ...line(20, (t) => south(t, 7), [0.9, 1.2])]);
     grove('nipa', 3.6, line(64, (t) => across(t, 1.2), [0.9, 1.4]));
     // Rừng tràm: slender paperbarks standing in the water.
-    grove('tram', 8.4, TRUNKS.map((p) => ({ ...p, y: groundHeight(p) + 0.35, scale: r(0.8, 1.25) })));
+    grove('tram', 8.4, TRUNKS.map((p) => ({ ...p, y: groundHeight(p) + 0.35, scale: r(0.62, 1.3) })));
+    // The forest goes on behind its edges, with thickets at its feet, so that no bare sky shows between the trunks.
+    const edge = (count: number, deep: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
+      const t = (i + r(0, 1)) / few(count);
+      const d = r(0, deep);
+      const p = t < 0.5 ? { x: FOREST.x0 - 8 + t * 2 * (FOREST.x1 - FOREST.x0 + 16), z: FOREST.z0 - 0.8 - d } : t < 0.78 ? { x: FOREST.x0 - 0.8 - d, z: FOREST.z0 + ((t - 0.5) / 0.28) * (FOREST.z1 - FOREST.z0) } : { x: FOREST.x1 + 0.8 + d, z: FOREST.z0 + ((t - 0.78) / 0.22) * (FOREST.z1 - FOREST.z0 - 6) };
+      return { ...p, scale: r(...scale) };
+    });
+    grove('tram', 8.4, edge(200, 15, [0.8, 1.35]));
+    grove('bank', 2.1, edge(190, 5, [0.9, 1.7]));
+    grove('nipa', 3.6, edge(110, 7, [0.6, 1.1]));
     grove('tram', 8.4, ISLETS.flatMap((i) => Array.from({ length: 5 }, (_, k) => ({ x: i.x + Math.cos(k * 1.3) * i.r * 0.5, z: i.z + Math.sin(k * 1.3) * i.r * 0.5, scale: r(0.9, 1.3) }))));
     grove('bank', 2.1, ISLETS.flatMap((i) => Array.from({ length: 9 }, (_, k) => ({ x: i.x + Math.cos(k * 0.7) * i.r * 0.95, z: i.z + Math.sin(k * 0.7) * i.r * 0.95, scale: r(0.5, 0.9) }))));
-    // Wide crowns would hang over the canal, and boats pass there.
-    const offCanal = (p: Point) => !inside(CANAL_WEST, p, -2.6);
+    // Wide crowns would hang over the canal and the way into the forest, and boats pass there.
+    const offCanal = (p: Point) => !inside(CANAL_WEST, p, -2.6) && !inside(FOREST_MOUTH, p, -2.4);
     const tree = fruitTree(12);
     const treeSpots: Spot[] = [...bank(150, 4, 22, [1.1, 2.1]), ...behind(44, 29, 42, [1.1, 1.9]), ...ORCHARD.map((p, i) => ({ ...p, scale: 0.78 + (i % 3) * 0.08 }))].filter(offCanal);
     this.scatter(tree.trunk, thinNear(this.textures.surface('palmbark', 1, { vertexColors: true, color: '#c9b9a0' })), treeSpots);
@@ -535,7 +549,7 @@ export class World {
     const hedge: Spot[] = HEDGE.map((p) => ({ ...p, scale: r(0.5, 0.62), turn: r(0, 6.3) }));
     this.scatter(shrub.leaves, cards, [
       ...bank(170, 1.5, 16, [0.9, 1.9]).filter(offCanal),
-      ...behind(60, 27.6, 36, [0.8, 1.6]), ...line(90, (t) => horizon(t, 5), [1.8, 3]), ...line(60, (t) => across(t, 6), [1.3, 2.4]), ...line(70, (t) => south(t, 6), [1, 1.9]),
+      ...behind(60, 27.6, 36, [0.8, 1.6]), ...line(90, (t) => horizon(t, 5), [1.8, 3]), ...line(60, (t) => across(t, 6), [1.3, 2.4]).filter(offCanal), ...line(70, (t) => south(t, 6), [1, 1.9]),
       ...hedge,
     ]);
     this.brush.push(...HEDGE);
@@ -549,6 +563,12 @@ export class World {
       if (shore(p) > 0.45 && shore(p) < 1.6 && !(Math.abs(p.x - BRIDGE.x) < 1) && !(p.x < -9 && p.z > 3.2 && p.z < 10.5)) {
         floating.push({ ...p, y: WATER_LEVEL - 0.1, scale: r(0.45, 0.95), turn: r(0, 6.3) });
       }
+    }
+    // In the forest they lie in the still water between the trunks.
+    for (let tries = 0; tries < 900 && tries < few(900); tries++) {
+      const center = random(Math.floor(tries / 14) + 900);
+      const p = { x: center(FOREST.x0, FOREST.x1) + r(-1.7, 1.7), z: center(FOREST.z0, FOREST.z1 + 4) + r(-1.4, 1.4) };
+      if (tries % 14 < 6 && shore(p) > 0.5) floating.push({ ...p, y: WATER_LEVEL - 0.1, scale: r(0.4, 0.8), turn: r(0, 6.3) });
     }
     this.models.load('models/luc-binh.glb', ({ scene }) => {
       this.floats.push(...this.instances(scene, floating));
@@ -745,7 +765,7 @@ export class World {
     if (!this.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: -9.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
     put('wooden_bucket_02', [{ x: 1.5, z: 7.3, scale: 1 }, { x: -9.9, z: 8.5, y: 0.1, scale: 1 }]);
     // Lu nước catch the rain from every roof, and each yard has its altar to heaven.
-    put('jar', JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })));
+    put('jar', [...JARS.map((p, i) => ({ ...p, scale: 1 - 0.08 * (i % 3), turn: i * 2.1 })), ...CROCK_PLACES.map((p, i) => ({ ...p, scale: 0.62, turn: i * 1.7 }))]);
     put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
     put('stall', STALLS.map((p, i) => ({ ...p, turn: (i - 1) * 0.06 })));
     put('tin-house', [{ x: NEIGHBOURS.tin.x, z: NEIGHBOURS.tin.z, y: 0, turn: Math.PI / 2 }]);

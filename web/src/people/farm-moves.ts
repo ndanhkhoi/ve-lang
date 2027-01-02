@@ -182,6 +182,19 @@ export class FarmPoser {
     }
   }
 
+  /** The right hand in front of the chest, holding what lies across the shoulder; `amount` from 0 to 1. */
+  shoulder(amount: number): void {
+    const { bones, root } = this;
+    root.updateWorldMatrix(true, true);
+    const facing = root.getWorldQuaternion(new Quaternion());
+    const arm = [bones.RightArm, bones.RightForeArm];
+    const before = arm.map((bone) => bone.quaternion.clone());
+    // The hand rides with the chest, so that it does not stay behind when the body rises.
+    const hold = this.where(bones.RightArm).add(V(-0.06, -0.24, 0.27).applyQuaternion(facing));
+    this.reach(bones.RightArm, bones.RightForeArm, bones.RightHand, hold, V(-0.6, -0.8, -0.2).applyQuaternion(facing));
+    arm.forEach((bone, i) => bone.quaternion.copy(before[i].slerp(bone.quaternion.clone(), amount)));
+  }
+
   /** One hand on a rail at `grip` (in the world), the other arm held out, knees soft and back a little bent. */
   balance(grip: Vector3, right: boolean, amount: number): void {
     const { bones, root } = this;

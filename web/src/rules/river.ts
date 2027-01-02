@@ -61,8 +61,8 @@ export function catchOf(kind: TrapId, day: number, spot: number): FishId[] {
   });
 }
 
-/** Cô Sáu walks the lane with her lottery tickets about one day in three. */
-export const ticketsSoldOn = (day: number): boolean => day > 2 && luck(day, 41) < 0.4;
+/** Cô Sáu walks the lane with her lottery tickets about one day in three, never in the rain. */
+export const ticketsSoldOn = (day: number): boolean => day > 2 && !isWet(weatherOn(day)) && luck(day, 41) < 0.5;
 export const TICKET_PRICE = 5;
 /** Money back from `tickets` tickets bought on `day`; nearly always nothing. */
 export function lottery(day: number, tickets: number): number {

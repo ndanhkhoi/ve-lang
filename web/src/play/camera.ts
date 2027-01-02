@@ -11,6 +11,13 @@ export class CameraRig {
   /** What the camera looks at: the player's chest. */
   readonly focus = new Vector3(START.x, 1.2, START.z);
   private eye = new Vector3();
+  /** How far the view has swung round by itself since the player set off. */
+  private swung = 0;
+  /** The way the stick pointed at that moment. */
+  private course = { x: 0, y: 0 };
+
+  /** What "forward" means for somebody walking: the view as it was when they set off, so that its own swinging never bends their way. */
+  get heading(): number { return this.orbit.yaw - this.swung; }
 
   look(dx: number, dy: number): void {
     this.orbit.yaw -= dx * 0.0055;
@@ -34,13 +41,20 @@ export class CameraRig {
     return wish;
   }
 
-  /** With a wall right behind, the view swings round by itself to the nearest side with room. */
-  swing(delta: number): void {
+  /** With a wall right behind, the view swings round by itself to the nearest side with room. `move` is the stick. */
+  swing(delta: number, move: { x: number; y: number }): void {
+    const moving = Math.hypot(move.x, move.y) > 0.1;
+    // Letting go, or steering another way, starts afresh from the view as it is now.
+    const same = move.x * this.course.x + move.y * this.course.y > 0.8 * Math.hypot(move.x, move.y) * Math.hypot(this.course.x, this.course.y);
+    if (!moving || !same) { this.swung = 0; this.course = { ...move }; }
     const { yaw, distance } = this.orbit;
     const enough = Math.min(distance, 3);
     if (this.free(yaw, distance) >= enough) return;
     const turn = [0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1.1, -1.1, 1.4, -1.4, 1.8, -1.8].find((a) => this.free(yaw + a, distance) >= enough);
-    if (turn) this.orbit.yaw += Math.sign(turn) * Math.min(Math.abs(turn), 2.2 * delta);
+    if (!turn) return;
+    const step = Math.sign(turn) * Math.min(Math.abs(turn), 2.2 * delta);
+    this.orbit.yaw += step;
+    if (moving) this.swung += step;
   }
 
   /** Puts the camera behind the player, closer when the house would be in the way. */

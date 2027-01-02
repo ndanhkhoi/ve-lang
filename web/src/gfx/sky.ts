@@ -5,13 +5,15 @@ import {
 import { isWet, type WeatherId } from '../rules/farm-state';
 import { nature, share } from './look';
 import { clock } from '../core/clock';
+import type { Point } from '../world/layout';
+import { RainSplash } from './rain-splash';
 
 /** What the weather does to the light of the hour. */
 type Mood = { sun: number; sky: number; around: number; fill: number; haze: string; grey: number; thick: number; wind: number; clouds: number };
 const MOODS: Record<WeatherId, Mood> = {
   nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#cfe6ee', grey: 0, thick: 0.0085, wind: 0.75, clouds: 0.26 },
   gat: { sun: 1.1, sky: 1.06, around: 1.06, fill: 1.1, haze: '#f0e8cc', grey: 0.15, thick: 0.008, wind: 0.35, clouds: 0.1 },
-  mua: { sun: 0.1, sky: 0.46, around: 0.72, fill: 0.95, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
+  mua: { sun: 0.08, sky: 0.4, around: 0.64, fill: 0.88, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
   dong: { sun: 0.14, sky: 0.4, around: 0.7, fill: 1.15, haze: '#8b9fab', grey: 0.75, thick: 0.02, wind: 2.3, clouds: 0 },
 };
 
@@ -55,6 +57,8 @@ export class Sky {
   get lamps(): number { return Math.max(this.dark, isWet(this.weather) ? 0.42 : 0); }
   /** Where the shadows come from. */
   readonly way = new Vector3();
+
+  private splash: RainSplash;
 
   constructor(private scene: Scene, private sun: DirectionalLight, private fill: HemisphereLight, picture: Texture, private onThunder: (delay: number) => void) {
     this.dome = new Mesh(new SphereGeometry(140, 40, 24), new ShaderMaterial({
@@ -109,14 +113,15 @@ export class Sky {
           vec3 head = mod(seed.xyz - fall * worldTime * (9.5 + 3.0 * seed.w) - corner, box) + corner;
           vec3 side = normalize(cross(fall, cameraPosition - head));
           float away = distance(cameraPosition, head);
-          vec3 p = head + fall * position.y * (0.34 + 0.3 * seed.w) + side * position.x * (0.005 + 0.001 * away);
+          vec3 p = head + fall * position.y * (0.24 + 0.26 * seed.w) + side * position.x * (0.0028 + 0.0008 * away);
           at = vec2(position.x, position.y);
-          thin = (0.55 + 0.4 * seed.w) * smoothstep(0.6, 2.0, away) * (1.0 - smoothstep(6.0, 8.5, away));
+          thin = (0.4 + 0.4 * seed.w) * smoothstep(0.6, 2.0, away) * (1.0 - smoothstep(6.0, 8.5, away));
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: 'uniform vec3 tint; varying vec2 at; varying float thin;\nvoid main() { gl_FragColor = vec4(mix(tint, vec3(1.0), 0.7), thin * (1.0 - at.y) * (1.0 - abs(at.x)));\n#include <colorspace_fragment>\n}',
     });
     share(streaks);
+    this.splash = new RainSplash(scene);
     this.rain = new Mesh(drop, streaks);
     this.rain.frustumCulled = false;
     this.rain.visible = false;
@@ -176,7 +181,8 @@ export class Sky {
     nature.clouds.value = mood.clouds;
   }
 
-  update(delta: number, camera: Vector3, hour: number): void {
+  update(delta: number, camera: Vector3, hour: number, player: Point): void {
+    this.splash.update(delta, player, this.weather === 'dong' ? 1 : isWet(this.weather) ? 0.7 : 0);
     if (Math.abs(hour - this.hour) > 0.01) { this.hour = hour; this.light(); }
     this.dome.position.copy(camera);
     this.middle.copy(camera);

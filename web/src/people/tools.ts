@@ -46,9 +46,9 @@ export const TOOLS: Record<Job, Object3D | null> = { till: hoe, dig: hoe, sow: n
 export const BASKETS: Partial<Record<Job, Object3D>> = { sow: basket, strew: basket, pick: basket };
 /** A trap to leave behind in the field. */
 export const anotherTrap = (): Object3D => trap.clone();
-/** How a tool is carried between jobs: which one, how far its front points up, and how far behind the hand it reaches. */
+/** How a tool is carried between jobs: which one, how far its front points up, and how far behind the hand it reaches. Beyond a quarter turn it lies over the shoulder. */
 export const CARRIED: Record<ToolId, { tool: Object3D; pitch: number; behind: number }> = {
-  hoe: { tool: hoe, pitch: 0.22, behind: 0.5 }, can: { tool: can, pitch: 0, behind: 0 }, sickle: { tool: sickle, pitch: -0.5, behind: 0 }, can_cau: { tool: rod, pitch: 0.75, behind: 0.1 },
+  hoe: { tool: hoe, pitch: 2.25, behind: 0 }, can: { tool: can, pitch: 0, behind: 0 }, sickle: { tool: sickle, pitch: -0.5, behind: 0 }, can_cau: { tool: rod, pitch: 0.75, behind: 0.1 },
 };
 /** Where water leaves the can, in the can's own space. */
 export const SPOUT = V(0, -0.1, 0.3);
