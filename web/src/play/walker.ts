@@ -4,7 +4,6 @@ import { isWet } from '../rules/weather';
 import { STOPPED, WADING } from '../ui/words';
 import { balancing, centred, floorHeight, LOG_BRIDGE, logHeight, onLane, wading, walk, water, WATER_LEVEL, whyNot } from '../world/layout';
 import { Angler } from './angler';
-import { findWay } from './guide';
 import { Session } from './session';
 
 /** Takes the player over the land: pace, steps, water, and why there is no way on. */
@@ -23,37 +22,11 @@ export class Walker {
 
   constructor(private s: Session) {}
 
-  /** The stick, as it would have to be held to follow the way picked on the map; null without one. */
-  private ownWay(yaw: number, delta: number): { x: number; y: number } | null {
-    const { route, at } = this.s;
-    if (!route) return null;
-    while (route.way.length && Math.hypot(route.way[0].x - at.x, route.way[0].z - at.z) < 0.3) route.way.shift();
-    // Something in the way that was not there before: look for another way, and give up when there is none.
-    if (this.stuck > 0.6) {
-      this.blocked += 1;
-      this.stuck = 0;
-      route.way = this.blocked > 3 ? [] : findWay(at, route.to, false).slice(1);
-    }
-    const next = route.way[0];
-    if (!next) { this.s.route = null; this.blocked = 0; if (Math.hypot(route.to.x - at.x, route.to.z - at.z) < 1) this.s.face(route.look); return null; }
-    const [dx, dz] = [next.x - at.x, next.z - at.z];
-    // The last step is no longer than what is left.
-    const size = route.way.length === 1 ? Math.min(1, Math.hypot(dx, dz) / (3.8 * delta)) : 1;
-    const far = Math.hypot(dx, dz) / size;
-    return { x: (Math.cos(yaw) * dx - Math.sin(yaw) * dz) / far, y: (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / far };
-  }
-  /** How often the way from the map has been looked for again. */
-  private blocked = 0;
-
   update(delta: number, yaw: number, working: boolean, angler: Angler): void {
     const { player } = this.s.people;
-    const free = !working && !this.s.picking && !this.s.busy && !this.s.hud.busy;
-    const byHand = Math.hypot(this.s.input.move.x, this.s.input.move.y) > 0.1;
-    // Whoever takes the stick is in charge again.
-    if (byHand || working) this.s.route = null;
-    const { x, y } = (free && this.ownWay(yaw, delta)) || this.s.input.move;
-    const running = this.s.input.running || this.s.route !== null;
+    const { move: { x, y }, running } = this.s.input;
     const size = Math.min(1, Math.hypot(x, y));
+    const free = !working && !this.s.picking && !this.s.busy && !this.s.hud.busy;
     // Walking off pulls the line in.
     if (angler.busy && free && size > 0.4) { angler.stop(); player.work(null); }
     if (free && size > 0) {

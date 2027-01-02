@@ -57,12 +57,6 @@ export class CameraRig {
     if (moving) this.swung += step;
   }
 
-  /** Comes round slowly behind somebody who runs towards `facing`. */
-  follow(facing: number, delta: number): void {
-    const gap = facing + Math.PI - this.orbit.yaw;
-    this.orbit.yaw += Math.atan2(Math.sin(gap), Math.cos(gap)) * (1 - Math.exp(-1.6 * delta));
-  }
-
   /** Puts the camera behind the player, closer when the house would be in the way. */
   aim(amount: number, { at, high, playing }: { at: Point; high: number; playing: boolean }): void {
     const { yaw, pitch, distance } = this.orbit;

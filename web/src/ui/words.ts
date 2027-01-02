@@ -345,6 +345,6 @@ export const HELP: { image: string; name: string; touch: string; keys: string }[
   { image: 'd-non-bo', name: 'Đi đứng, ngó quanh', touch: 'Kéo ngón trái để đi, kéo bên phải để xoay. Chụm hai ngón để gần, xa.', keys: 'W A S D để đi, giữ Shift để chạy. Kéo chuột để xoay, lăn chuột để gần, xa.' },
   { image: 'hoe', name: 'Làm vườn', touch: 'Chọn đồ ở hàng dưới, lại gần liếp, bấm nút lớn: cuốc, gieo, tưới, chờ chín rồi cắt. Bấm lại món đang cầm là cất.', keys: 'Chọn đồ bằng phím số, lại gần liếp, bấm E: cuốc, gieo, tưới, chờ chín rồi cắt. Bấm lại số đó là cất.' },
   { image: 'tien', name: 'Mua bán', touch: 'Ghe bác Ba đậu ngoài chợ, mua bán suốt ngày. Sạp chợ họp từ 6 tới 11 giờ sáng, có món được giá hơn.', keys: 'Ghe bác Ba đậu ngoài chợ, mua bán suốt ngày. Sạp chợ họp từ 6 tới 11 giờ sáng, có món được giá hơn.' },
-  { image: 'xuong', name: 'Còn gì chơi nữa', touch: 'Câu cá, làm bánh, chèo xuồng, lấy mật ong: bấm Bản đồ coi chỗ nào có gì, rồi bấm Chạy tới.', keys: 'Câu cá, làm bánh, chèo xuồng, lấy mật ong: bấm M coi bản đồ, chọn một nơi rồi bấm Chạy tới.' },
+  { image: 'xuong', name: 'Còn gì chơi nữa', touch: 'Câu cá ở bến nhà, làm bánh làm mắm ở chái bếp, sửa xuồng chèo qua rừng tràm lấy mật ong.', keys: 'Câu cá ở bến nhà, làm bánh làm mắm ở chái bếp, sửa xuồng chèo qua rừng tràm lấy mật ong.' },
   { image: 'suc', name: 'Giữ sức', touch: 'Hết sức thì ăn bánh trong giỏ, chiều ăn cơm với ba má, tối vô nhà ngủ.', keys: 'Hết sức thì ăn bánh trong giỏ (phím B), chiều ăn cơm với ba má, tối vô nhà ngủ.' },
 ];

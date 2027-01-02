@@ -28,8 +28,6 @@ export class Session {
   seed: CropId | null = null;
   /** The title is gone and the clock runs. */
   playing = false;
-  /** Where the player is running by themselves, after a tap on the map, and the way there. */
-  route: { to: Point; /** What to turn to on arrival. */ look: Point; way: Point[] } | null = null;
   /** A story picture covers the game. */
   busy = false;
   /** From 1 down to 0 while the player crouches to pick something up. */

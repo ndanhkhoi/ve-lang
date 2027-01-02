@@ -45,17 +45,7 @@ type Stall = 'sell' | 'order' | 'decor';
 const BACKDROPS = { 'ghe-hang': '8%', 'cho-rau': '70%', 'ghe-lon': '30%', 'cho-noi': '35%', bep: '60%' };
 type Backdrop = keyof typeof BACKDROPS;
 /** How a board is laid out: beside a painting, as the basket, as the menu, or plain. */
-/** A place on the map of the hamlet; see play/places.ts. */
-export type MapPlace = {
-  id: string; name: string; picture: string;
-  /** On the painted map (art/ui/ban-do.png), in percent from the left and the top. */
-  at: [number, number];
-  /** What can be done there, as somebody at home would say it. */
-  what(state: FarmState): string[];
-  /** Whether there is something to do there right now. */
-  now(state: FarmState): boolean;
-};
-type Look = Backdrop | 'bag' | 'menu' | '' | 'map';
+type Look = Backdrop | 'bag' | 'menu' | '';
 
 /** Something the player can turn on and off in the menu. */
 export type Switch = { name: string; on(): boolean; flip(): void };
@@ -78,14 +68,13 @@ export class Hud {
   /** The big button is held down. */
   pressed = false;
 
-  constructor(private on: { act(): void; uproot(): void; map(): void; choose(id: Held): void; menu(): void; bag(): void; eat(id: GoodId): void; claim(page: PageId): void; turn(): void }) {
+  constructor(private on: { act(): void; uproot(): void; choose(id: Held): void; menu(): void; bag(): void; eat(id: GoodId): void; claim(page: PageId): void; turn(): void }) {
     this.act.addEventListener('click', () => on.act());
     $('#uproot').addEventListener('click', () => on.uproot());
     this.act.addEventListener('pointerdown', () => { this.pressed = true; });
     for (const end of ['pointerup', 'pointercancel', 'blur']) addEventListener(end, () => { this.pressed = false; });
     $('#pause-open').addEventListener('click', () => on.menu());
     $('#bag-open').addEventListener('click', () => on.bag());
-    $('#map-open').addEventListener('click', () => on.map());
     $('#talk').addEventListener('click', () => this.advance());
     for (const id of ['#board-list', '#bar']) $(id).addEventListener('scroll', () => { this.fade(id); this.label(); }, { passive: true });
     for (const close of document.querySelectorAll('.close')) close.addEventListener('click', () => this.close());
@@ -351,26 +340,6 @@ export class Hud {
 
   private card(image: string, name: string, note: string | HTMLElement, side: Children, locked = false): HTMLElement {
     return h('div', { className: locked ? 'card locked' : 'card' }, h('div', { className: 'slot' }, picture(image)), h('div', { className: 'about' }, h('b', {}, name), h('small', {}, note)), ...side);
-  }
-
-  /** The map of the hamlet: a painted picture with a pin for every place, and what can be done at the one that is picked. */
-  map(state: FarmState, places: MapPlace[], here: [number, number], go: (id: string) => void, picked = places[0].id): void {
-    const place = places.find(({ id }) => id === picked)!;
-    const pins = places.map(({ id, name, picture: image, at: [x, y], now }) => {
-      const pin = h('button', { className: now(state) ? 'pin now' : 'pin', key: `pin-${id}`, onclick: () => this.map(state, places, here, go, id) }, picture(image));
-      pin.setAttribute('aria-label', now(state) ? `${name}, đang có việc` : name);
-      pin.setAttribute('aria-pressed', String(id === picked));
-      pin.style.left = `${x}%`;
-      pin.style.top = `${y}%`;
-      return pin;
-    });
-    const me = h('span', { className: 'me' });
-    me.style.left = `${here[0]}%`;
-    me.style.top = `${here[1]}%`;
-    this.board('Bản đồ xóm', state, [], [h('div', { className: 'chart' }, ...pins, me)], [
-      h('p', {}, h('b', {}, place.name), ...place.what(state).map((line) => h('span', {}, line))),
-      h('button', { className: 'wood green', key: 'go', disabled: state.afloat, onclick: () => go(picked) }, state.afloat ? 'Lên bờ đã' : 'Chạy tới'),
-    ], 'map');
   }
 
   shop(state: FarmState, line: string, on: ShopActions): void {

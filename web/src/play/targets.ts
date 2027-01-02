@@ -113,8 +113,6 @@ export function showTarget(s: Session, found: Target): void {
 
 /** The place the arrows lead to: the nearest of those where the next job can be done. */
 export function placeOfGoal(s: Session): (Point & { high: number }) | null {
-  // A place picked on the map comes before everything else.
-  if (s.route) return { ...s.route.to, high: 2.15 };
   const { at, plots } = goal(s.state);
   if (at === 'market') return { x: STALLS[0].x, z: STALLS[0].z - 2, high: 2.6 };
   if (at === 'nest') return { ...NEST, high: 0.9 };
