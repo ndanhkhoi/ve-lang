@@ -1,8 +1,8 @@
-import { MeshStandardMaterial } from 'three';
+import { DoubleSide, MeshStandardMaterial } from 'three';
 import type { Lawn } from '../gfx/detail';
 import { leaves, thinNear } from '../gfx/materials';
 import { type TreeId, treePicture } from '../gfx/pictures';
-import { bananaPlant, bush, coconutPalm, fruitTree, grassTuft, nipaPalm } from '../gfx/plants';
+import { bananaPlant, bush, coconutPalm, fruitTree, grassTuft, hyacinth, nipaPalm } from '../gfx/plants';
 import { random } from '../gfx/shapes';
 import { Builder, type Spot } from './builder';
 import { onWall } from './fields';
@@ -136,12 +136,8 @@ export function plantTrees(b: Builder): void {
     const p = { x: center(FOREST.x0, FOREST.x1) + r(-1.5, 1.5), z: center(FOREST.z0, FOREST.z1 + 4) + r(-1.2, 1.2) };
     if (shore(p) > 0.5) still.push({ ...p, y: WATER_LEVEL - 0.1, scale: r(0.6, 1.1), turn: r(0, 6.3) });
   }
-  b.models.load('models/luc-binh.glb', ({ scene }) => {
-    b.floats.push(...b.instances(scene, floating));
-    // In four squares, so that only those in view are drawn.
-    const middle = { x: (FOREST.x0 + FOREST.x1) / 2, z: (FOREST.z0 + FOREST.z1) / 2 };
-    for (const k of [0, 1, 2, 3]) b.floats.push(...b.instances(scene, still.filter((p) => (p.x > middle.x ? 1 : 0) + (p.z > middle.z ? 2 : 0) === k)));
-  });
+  const raft = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: DoubleSide });
+  for (const some of [floating, still]) b.floats.push(...b.scatter(hyacinth(b.light), raft, some.map((p) => ({ ...p, y: p.y! + 0.1, scale: p.scale! * 1.25 })), false));
 }
 
 export function sowGrass(b: Builder): Lawn[] {
@@ -154,7 +150,10 @@ export function sowGrass(b: Builder): Lawn[] {
     if (Math.abs(p.x) > HALF_WIDTH && p.z < (p.x > 0 ? 3 : 15)) continue;
     const gap = shore(p);
     if (gap > 0.12 || r() < nearPath(p) * 1.4) continue;
-    if (p.z < 2 && plotGap(p) < 0.84) continue;
+    // Up to the edge of a bed the grass is kept short, and hangs over it a little.
+    const plot = p.z < 2 ? plotGap(p) : 9;
+    if (plot < 0.73) continue;
+    if (plot < 0.9) { if (near.length < (b.light ? 6200 : 21000)) near.push({ ...p, scale: r(0.3, 0.55) }); continue; }
     if (WALLS.some((b) => p.x > b.x0 - 0.1 && p.x < b.x1 + 0.1 && p.z > b.z0 - 0.1 && p.z < b.z1 + 0.1)) continue;
     if (p.x > PORCH.x0 - 0.1 && p.x < PORCH.x1 + 0.1 && p.z > HOUSE.z0 && p.z < PORCH.z1 + 0.1) continue;
     if (gap > -0.45 && r() < (b.light ? 0.16 : 0.5)) tall.push({ ...p, scale: r(0.7, 1.3) });

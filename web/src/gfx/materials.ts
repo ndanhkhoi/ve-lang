@@ -161,8 +161,10 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
         // Rain darkens bare earth and stands in the low spots.
         vec2 at = vFogPlace.xz;
         float hollow = sin(at.x * 1.1 + 1.3 * sin(at.y * 0.9)) * sin(at.y * 1.3 + 1.1 * sin(at.x * 0.7)) + 0.16 * sin(at.x * 5.1 + at.y * 3.3) + (scan.g - 0.3) * 0.5;
-        float puddle = smoothstep(0.3, 1.0, wet) * yardPart * smoothstep(0.34, 0.46, hollow);
-        diffuseColor.rgb *= 1.0 - wet * (0.24 + 0.2 * yardPart) - 0.34 * puddle;`)
+        float puddle = smoothstep(0.3, 1.0, wet) * yardPart * smoothstep(0.3, 0.5, hollow);
+        // The earth round the standing water is soaked as well.
+        float soaked = smoothstep(0.3, 1.0, wet) * yardPart * smoothstep(0.02, 0.36, hollow);
+        diffuseColor.rgb *= 1.0 - wet * (0.24 + 0.2 * yardPart) - 0.16 * soaked - 0.2 * puddle;`)
       .replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps.replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
         `vec3 mapN = mix(mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(yardNormal, vNormalMapUv * 1.1).xyz, yardPart),
@@ -179,7 +181,7 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
             vec2 shake = raining > 0.0 && vFogDepth < 16.0 ? dropSlope(vFogPlace.xz) * 0.035 : vec2(0.0);
             image = texture2D(mirrorMap, clamp(seen.xy / seen.w + shake, 0.002, 0.998)).rgb;
           }
-          reflectedLight.indirectSpecular += image * puddle * (0.22 + 0.7 * pow(1.0 - saturate(dot(geometryViewDir, normal)), 2.5));
+          reflectedLight.indirectSpecular += image * vec3(1.0, 0.97, 0.9) * puddle * (0.22 + 0.7 * pow(1.0 - saturate(dot(geometryViewDir, normal)), 2.5));
         }`);
   };
   return material;

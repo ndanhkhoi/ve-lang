@@ -157,6 +157,38 @@ export function bush(seed: number): { leaves: BufferGeometry; flowers: BufferGeo
 }
 
 /** `plain`: three broad blades instead of seven fine ones, for a distance. */
+/** Lục bình: a raft of glossy round leaves on swollen stems, with spikes of lavender flowers, after the designer's picture. */
+export function hyacinth(light: boolean): BufferGeometry {
+  const r = random(97);
+  const shape = new Shape();
+  const leaves = light ? 15 : 28;
+  for (let i = 0; i < leaves; i++) {
+    const a = i * 2.4;
+    const out = 0.47 * Math.sqrt((i + 0.5) / leaves);
+    const root = V(Math.cos(a) * out, -0.02, Math.sin(a) * out);
+    const lean = 0.25 + out * 1.1;
+    const tip = root.clone().add(V(Math.cos(a) * lean * 0.14, r(0.1, 0.19), Math.sin(a) * lean * 0.14));
+    const fresh = mix(hex('#5f9a32'), hex('#3c7a2b'), r());
+    shape.tube([root, root.clone().lerp(tip, 0.45), tip], (t) => (t < 0.3 ? 0.02 : t < 0.8 ? 0.026 : 0.007), (t) => mix(hex('#86b04a'), fresh, t), light ? 4 : 5);
+    shape.blade({ at: tip, yaw: Math.PI / 2 - a + r(-0.5, 0.5), pitch: r(0.15, 0.95), length: r(0.13, 0.19), width: r(0.14, 0.19), droop: r(0.3, 0.9), segments: light ? 2 : 4, color: fresh, tip: mix(fresh, hex('#8fc455'), 0.45), fold: 0.16, profile: (t) => Math.sin(Math.PI * (0.12 + 0.86 * t)) ** 0.55 });
+  }
+  for (const [x, z] of [[-0.2, 0.08], [0.16, -0.12], [0.1, 0.24]]) {
+    const high = r(0.26, 0.34);
+    shape.tube([V(x, 0, z), V(x + 0.01, high, z)], () => 0.008, () => hex('#6f9a3c'), 4);
+    const florets = light ? 6 : 10;
+    for (let k = 0; k < florets; k++) {
+      const a = k * 2.4;
+      const up = k / florets;
+      const at = V(x + Math.cos(a) * 0.022, high - 0.1 + up * 0.15, z + Math.sin(a) * 0.022);
+      for (let p = 0; p < (light ? 4 : 6); p++) {
+        const spin = (p / (light ? 4 : 6)) * TAU;
+        shape.blade({ at, yaw: Math.PI / 2 - a + Math.cos(spin) * 0.75, pitch: 0.35 + Math.sin(spin) * 0.75, length: 0.062 * (1 - up * 0.3), width: 0.034, segments: 1, color: hex('#7a5cc0'), tip: mix(hex('#c5b2f0'), hex('#a98fe6'), r()), profile: (t) => (t < 0.5 ? 0.55 : 1) });
+      }
+    }
+  }
+  return shape.build();
+}
+
 export function grassTuft(seed: number, height: number, plain = false): BufferGeometry {
   const r = random(seed);
   const shape = new Shape();

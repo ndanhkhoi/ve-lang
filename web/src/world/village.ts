@@ -103,15 +103,8 @@ export class Village {
     this.lamps.push(lamp);
   }
 
-  /** The house by the lane comes from the designer's picture; it only lacks the boards of its side door. */
-  private buildTin(): void {
-    const { x, z } = NEIGHBOURS.tin;
-    const door = new Shape();
-    for (let i = 0; i < 8; i++) door.block(V(0.05, 2.35, 0.195), at(x + 2.66, 1.55, z - 0.3 - i * 0.2), hex('#4f9490').multiplyScalar(0.86 + 0.06 * (i % 3)));
-    for (const y of [0.75, 2.2]) door.block(V(0.04, 0.1, 1.5), at(x + 2.7, y, z - 1), hex('#3f7674'));
-    this.add(door.build(), this.plain);
-    this.lamp(x, 2.3, z - 3.7);
-  }
+  /** A lamp on the porch of the house by the lane. */
+  private buildTin(): void { this.lamp(NEIGHBOURS.tin.x, 2.3, NEIGHBOURS.tin.z - 3.7); }
 
   /** Lit panes for the two thatched houses, just inside their window bars. */
   private buildWindows(): void {

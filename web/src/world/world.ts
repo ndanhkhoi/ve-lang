@@ -58,8 +58,8 @@ export class World {
     this.nest = new Nest(scene);
     this.yard = new Boatyard(scene, this.b.craft, light);
     this.river = new RiverLife(scene, this.yard, (file, into, y) => this.b.model(file, into, y));
-    this.dry = this.b.textures.surface('soil', 1.5, { color: '#e8c09a', vertexColors: true });
-    this.wet = this.b.textures.surface('soil', 1.5, { color: '#9a7556', roughness: 0.62, vertexColors: true });
+    this.dry = this.b.textures.surface('soil', 1.5, { color: '#c9a88c', vertexColors: true });
+    this.wet = this.b.textures.surface('soil', 1.5, { color: '#a08470', roughness: 0.66, vertexColors: true });
     this.ripe = leaves(0.05, 0.8, { map: this.b.textures.load('../plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
     this.marker = this.buildMarker();
     this.buildLand();

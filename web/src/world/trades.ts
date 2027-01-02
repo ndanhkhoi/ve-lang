@@ -1,8 +1,9 @@
 import { type Group, Matrix4, type Scene, Vector3 } from 'three';
 import { random } from '../gfx/shapes';
 import { place, V } from './builder';
-import { bamboo, basket, BAMBOO, blank, cabbage, type Craft, gable, greenStripes, hammock, hex, parasol, type Parts, pineapple, pumpkin, type Random, ribs, ROPE, shade } from './craft';
+import { bamboo, BAMBOO, basket, blank, cabbage, type Craft, gable, greenStripes, hammock, hex, parasol, type Parts, pineapple, pumpkin, type Random, ribs, ROPE, shade } from './craft';
 import { CAFE, CAKES, groundHeight, type Point, SLIP, STALLS } from './layout';
+import { buildNeighbourHouses } from './neighbour-houses';
 
 /** Where people of the hamlet make their living, built by hand after the designer's pictures (art/design/quan-vong, dong-xuong, mam-banh, p-stall). */
 export function buildTrades(scene: Scene, craft: Craft): void {
@@ -10,6 +11,7 @@ export function buildTrades(scene: Scene, craft: Craft): void {
   put(craft.stand(coffeeHut(craft.light)), CAFE);
   put(craft.stand(slipway()), SLIP);
   put(craft.stand(cakeTable(craft.light)), CAKES);
+  buildNeighbourHouses(scene, craft);
   for (const mesh of craft.crowd(stall(craft.light), STALLS.map((p, i) => new Matrix4().makeRotationY((i - 1) * 0.06).setPosition(p.x, groundHeight(p), p.z)))) scene.add(mesh);
 }
 
@@ -25,10 +27,10 @@ function table({ timber }: Parts, x: number, y: number, z: number, wide: number,
 }
 
 /** A moulded plastic stool, the kind every street stall has. */
-function stool({ plain }: Parts, x: number, z: number, color: string): void {
+export function stool({ plain }: Parts, x: number, z: number, color: string, floor = 0): void {
   const tone = hex(color);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) plain.block(V(0.05, 0.27, 0.05), new Matrix4().makeRotationZ(a * 0.1).setPosition(x + a * 0.115, 0.135, z + b * 0.115), shade(tone, 0.82));
-  plain.block(V(0.27, 0.035, 0.27), place(x, 0.28, z), tone).block(V(0.25, 0.05, 0.25), place(x, 0.25, z), shade(tone, 0.72));
+  for (const a of [-1, 1]) for (const b of [-1, 1]) plain.block(V(0.05, 0.27, 0.05), new Matrix4().makeRotationZ(a * 0.1).setPosition(x + a * 0.115, floor + 0.135, z + b * 0.115), shade(tone, 0.82));
+  plain.block(V(0.27, 0.035, 0.27), place(x, floor + 0.28, z), tone).block(V(0.25, 0.05, 0.25), place(x, floor + 0.25, z), shade(tone, 0.72));
 }
 
 /** Quán cà phê võng: thatch on bamboo, three hammocks, a counter with jars, a cloth filter and an ice box. */
