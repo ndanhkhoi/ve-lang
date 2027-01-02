@@ -177,7 +177,7 @@ function cakeTable(light: boolean): Parts {
   plain.block(V(0.12, 0.09, 0.02), place(s.x - 0.02, 0.13, s.z - 0.172), hex('#2a1610')).block(V(0.08, 0.05, 0.022), place(s.x - 0.02, 0.12, s.z - 0.174), hex('#f08a2c'));
   plain.tube([0.34, 0.36, 0.56, 0.58].map((h) => s.clone().setY(h)), (t) => [0.17, 0.185, 0.185, 0.195][Math.round(t * 3)], () => hex('#b9c0c2'), 20);
   plain.tube([0.58, 0.62, 0.645, 0.646].map((h) => s.clone().setY(h)), (t) => [0.195, 0.14, 0.05, 0][Math.round(t * 3)], () => hex('#cdd3d4'), 20).fruit(s.clone().setY(0.665), V(0.022, 0.018, 0.022), () => hex('#3a3a3a'), undefined, 8, 6);
-  parasol(parts, V(-0.55, 0, 0.5), 2.25, 1.15, [hex('#a8463a'), hex('#d9c6a4')]);
+  parasol(parts, V(-0.55, 0, 0.5), 2.25, 1.15, [hex('#a8463a'), hex('#9c4035')]);
   return parts;
 }
 
@@ -188,7 +188,7 @@ const HEAPS: [Vector3, string, number, number, number][][] = [
   [[V(0.062, 0.06, 0.062), '#e8862a', 4, 0.118, 23], [V(0.05, 0.05, 0.085), '#e6b23a', 3, 0.11, 14], [V(0.07, 0.07, 0.09), '#c23563', 2, 0.14, 9]],
   [[V(0.04, 0.04, 0.12), '#e3bd3c', 4, 0.09, 17], [V(0.05, 0.045, 0.1), '#9a4654', 3, 0.108, 14], [V(0.05, 0.048, 0.05), '#a9c65c', 3, 0.1, 13]],
 ];
-const AWNINGS = [null, ['#3c6ea5', '#ece6d6'], ['#b8402f', '#ecd9a8']] as const;
+const AWNINGS = [null, ['#3f6f9c', '#4878a3'], ['#a06c40', '#aa7648']] as const;
 
 function stall(light: boolean, which: number): Parts {
   const parts = blank();

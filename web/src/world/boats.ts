@@ -243,7 +243,15 @@ function pole({ plain }: Parts, kind: BoatKind, light: boolean): void {
   const top = V(0.3, kind === 'blue' ? 2.2 : 3.35, 2.75);
   const joints = 11;
   plain.tube(Array.from({ length: joints * 2 + 1 }, (_, i) => foot.clone().lerp(top, i / (joints * 2))), (t) => (0.036 - 0.014 * t) * (Math.round(t * joints * 2) % 2 ? 1 : 1.16), (t) => shade(BAMBOO, Math.round(t * joints * 2) % 2 ? 1 : 0.74), 8);
-  const hang = (t: number, drop: number) => { const at = foot.clone().lerp(top, t).add(V(0.13, 0, 0.02)); plain.tube([foot.clone().lerp(top, t + 0.04), at.clone().add(V(0, 0.1, 0)), at.clone().add(V(0, -drop, 0))], () => 0.005, () => ROPE, 4); return at.add(V(0, -drop, 0)); };
+  // Each sample swings on its own string, now to one side of the pole, now to the other.
+  let turn = -1;
+  const hang = (t: number, drop: number) => {
+    turn = -turn;
+    const knot = foot.clone().lerp(top, t + 0.05);
+    const at = knot.clone().add(V(turn * 0.2, -0.16 - drop, 0.05));
+    plain.tube([knot, knot.clone().lerp(at, 0.5).add(V(turn * 0.05, 0.05, 0)), at], () => 0.006, () => ROPE, 4);
+    return at;
+  };
   const [across, down] = light ? [10, 7] : [16, 11];
   pineapple(plain, hang(0.93, 0.02).add(V(0, -0.12, 0)), 0.17, 0.05, 0, light ? 5 : 9);
   if (kind === 'blue') return;

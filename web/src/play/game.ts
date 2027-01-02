@@ -24,7 +24,7 @@ import type { NeighbourId } from '../rules/neighbours';
 import { floatOpen, springOn, TIDE_NAME, tideAt, tideName } from '../rules/river';
 import { Hud } from '../ui/hud';
 import { blockedText, CO_SAU, DRAW, foodText, intro, LAND, MARKET } from '../ui/words';
-import { CONTACTS, floorHeight, PLOTS, SELLERS, shore, smoothstep, SPOTS, underRoof, water, WATER_LEVEL } from '../world/layout';
+import { callTi, CONTACTS, floorHeight, PLOTS, SELLERS, shore, smoothstep, SPOTS, underRoof, water, WATER_LEVEL } from '../world/layout';
 import { CameraRig } from './camera';
 import { FieldWork } from './field-work';
 import { Gathering } from './gathering';
@@ -432,6 +432,10 @@ export class Game {
     s.world.deck(s.people['bac-ba'].root.position);
     this.rower.settle(s.world.river.hull);
     Actor.eye.copy(rig.camera.position);
+    // In the rain and after dark Tí is on the porch; he goes when nobody looks.
+    const late = touch.raining.value > 0 || s.state.hour > 18.4 || s.state.hour < 5.5;
+    const { root: ti } = s.people.ti;
+    if (!rig.sees(ti.position) && Math.hypot(s.at.x - 5.95, s.at.z - 9.72) > 1.2 && !s.hud.busy && callTi(late)) ti.position.set(SPOTS.ti.x, floorHeight(SPOTS.ti), SPOTS.ti.z);
     for (const [id, person] of Object.entries(s.people)) {
       if (id !== 'player') person.root.visible = rig.sees(person.root.position) && (id !== 'co-sau' || seller.here);
       if (!person.root.visible) continue;
@@ -439,7 +443,7 @@ export class Game {
       person.talking = s.hud.speaking === id;
       if (id !== 'co-sau') person.update(delta);
     }
-    for (const hat of this.cast.rainHats) hat.visible = touch.raining.value > 0;
+    this.cast.rainHats.forEach((hat, i) => { hat.visible = touch.raining.value > 0 && !underRoof(s.people[i ? 'bac-ba' : 'ti'].root.position); });
     this.villagers.update(delta, s.state.hour, s.at, (actor) => rig.sees(actor.root.position), s.hud.speaking);
     this.crew.update(delta, floatOpen(s.state.hour), (boat, into, place) => s.world.river.deck(boat, into, place), (p) => rig.sees(p), s.people.player.root);
     const trading = marketOpen(s.state.hour);

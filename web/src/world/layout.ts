@@ -158,7 +158,6 @@ const ROUND: (Point & { r: number })[] = [
   ...JARS.map((p) => ({ ...p, r: 0.46 })), ...CROCK_PLACES.map((p) => ({ ...p, r: 0.37 })), { ...NEST, r: 0.34 }, ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
   ...[-1.25, 1.25].map((d) => ({ x: CLOTHES.x, z: CLOTHES.z + d, r: 0.25 })), { ...CLOTHES, r: 0.45 }, ...[[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]].map(([dx, dz]) => ({ x: TRELLIS.x + dx, z: TRELLIS.z + dz, r: 0.22 })),
   ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 1.1 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.3 })), { ...BASINS, r: 0.8 }, ...BICYCLES.flatMap((p) => [-0.5, 0.4].map((d) => ({ x: p.x + d * Math.cos(p.turn), z: p.z - d * Math.sin(p.turn), r: 0.42 }))), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-2.3, 0, 2.3].flatMap((dx) => [-1.45, 1.45].map((dz) => ({ x: CAFE.x + dx, z: CAFE.z + dz, r: 0.2 }))), ...[0.75, 1.25, 1.75].map((dx) => ({ x: CAFE.x + dx, z: CAFE.z + 0.35, r: 0.5 })), { x: CAFE.x + 1.2, z: CAFE.z - 2, r: 0.5 }, ...[-1.3, -0.45, 0.45, 1.3].map((dx) => ({ x: SLIP.x + dx, z: SLIP.z, r: 0.62 })), ...[-0.5, 0, 0.5, 1.1].map((dx) => ({ x: CAKES.x + dx, z: CAKES.z, r: 0.45 })), ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
-  ...(['ma', 'ba', 'ti'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })),
 ];
 
 /** Good places to sit with a rod, and which way the water lies. */
@@ -268,7 +267,18 @@ export function floorHeight(p: Point): number {
   return groundHeight(p);
 }
 
+/** Where Tí plays, and where he goes when it rains or gets dark: the porch, beside the steps. */
+const TI_PLACES = { out: { x: -2.6, z: 7 }, in: { x: 5.95, z: 9.72 } };
+/** Sends Tí out or in; true if he has to move for it. */
+export function callTi(inside_: boolean): boolean {
+  const to = TI_PLACES[inside_ ? 'in' : 'out'];
+  if (SPOTS.ti.x === to.x) return false;
+  Object.assign(SPOTS.ti, to);
+  return true;
+}
+
 export function canStand(p: Point): boolean {
+  if ((['ma', 'ba', 'ti'] as const).some((id) => Math.hypot(SPOTS[id].x - p.x, SPOTS[id].z - p.z) < 0.4)) return false;
   if (ROUND.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r) || placed.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r)) return false;
   if (WALLS.some((b) => edge(b, p) < 0.3) || FURNITURE.some((b) => edge(b, p) < 0.22)) return false;
   if (onLog(p, 0.05)) return true;

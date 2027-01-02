@@ -3,9 +3,12 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clock } from '../core/clock';
 import { floorHeight, type Point, wading, walk } from '../world/layout';
 import { share } from '../gfx/look';
+import { touch } from '../gfx/touch';
 import { inMetres } from '../gfx/materials';
 
 const HOME: Point = { x: 3.3, z: 11.5 };
+/** And where he keeps dry, and sleeps. */
+const MAT: Point = { x: 3.95, z: 9.72 };
 /** The yard he keeps: he sees the player off at its edge and waits there. */
 const YARD = { x0: -8.5, x1: 9, z0: 4, z1: 17.4 };
 const inYard = (p: Point) => p.x > YARD.x0 && p.x < YARD.x1 && p.z > YARD.z0 && p.z < YARD.z1;
@@ -57,11 +60,12 @@ export class Dog {
     const { mesh, at } = this;
     if (!mesh) return;
     const away = Math.hypot(player.x - at.x, player.z - at.z);
-    const follows = !asleep && inYard(player) && away < 9;
+    const indoors = asleep || touch.raining.value > 0;
+    const follows = !indoors && inYard(player) && away < 9;
     // He greets whoever comes home after a while.
     if (follows && this.alone > 25) this.onBark();
     this.alone = follows ? 0 : this.alone + delta;
-    const goal = follows ? player : HOME;
+    const goal = follows ? player : indoors ? MAT : HOME;
     const [dx, dz] = [goal.x - at.x, goal.z - at.z];
     const far = Math.hypot(dx, dz);
     const near = follows ? 1.35 : 0.25;

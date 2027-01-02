@@ -1,7 +1,7 @@
 import {
-  BufferGeometry, CanvasTexture, Color, DoubleSide, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, type Scene, SRGBColorSpace, Vector2, Vector3,
+  AdditiveBlending, BufferGeometry, CanvasTexture, Color, DoubleSide, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, type Scene, Sprite, SpriteMaterial, SRGBColorSpace, Vector2, Vector3,
 } from 'three';
-import { FENCES, groundHeight, HOUSE, LANE, laneTop, LOG_BRIDGE, logHeight, NEIGHBOURS, POLES, PORCH, PORCH_FLOOR } from './layout';
+import { ALTARS, FENCES, groundHeight, HOUSE, LANE, laneTop, LOG_BRIDGE, logHeight, NEIGHBOURS, POLES, PORCH, PORCH_FLOOR } from './layout';
 import { share } from '../gfx/look';
 import { neighbourPanes } from './neighbour-houses';
 import type { Textures } from '../gfx/materials';
@@ -41,6 +41,7 @@ export class Village {
     this.buildFences();
     this.buildWindows();
     this.hangCurtains();
+    this.lightAltars();
   }
 
   /** Lamps and windows come on as it gets dark. */
@@ -49,6 +50,7 @@ export class Village {
     this.panes.emissiveIntensity = on * 1.6;
     this.curtains.emissiveIntensity = on * 1.15;
     this.evening.visible = on > 0;
+    for (const light of this.altarLights) { light.visible = on > 0; light.material.opacity = on; }
     for (const lamp of this.lamps) lamp.intensity = on * 24;
   }
 
@@ -137,6 +139,30 @@ export class Village {
     this.evening.frustumCulled = false;
     this.evening.visible = false;
     this.scene.add(this.evening);
+  }
+
+  /** A small red electric lamp burns all night on every altar to heaven. */
+  private altarLights: Sprite[] = [];
+  private lightAltars(): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const pen = canvas.getContext('2d')!;
+    const glow = pen.createRadialGradient(16, 16, 0, 16, 16, 16);
+    glow.addColorStop(0, '#ffd9b0');
+    glow.addColorStop(0.16, '#ff4a2a');
+    glow.addColorStop(0.4, 'rgb(190 30 16 / .35)');
+    glow.addColorStop(1, 'rgb(150 20 10 / 0)');
+    pen.fillStyle = glow;
+    pen.fillRect(0, 0, 32, 32);
+    const material = new SpriteMaterial({ map: new CanvasTexture(canvas), blending: AdditiveBlending, depthWrite: false, transparent: true });
+    for (const p of ALTARS) {
+      const light = new Sprite(material);
+      light.position.set(p.x, groundHeight(p) + 1.42, p.z + 0.1);
+      light.scale.setScalar(0.5);
+      light.visible = false;
+      this.scene.add(light);
+      this.altarLights.push(light);
+    }
   }
 
   private buildPoles(): void {
