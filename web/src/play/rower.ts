@@ -103,6 +103,6 @@ export class Rower {
     hull.position.set(boat.x, water.level - 0.2 + 0.014 * Math.sin(t * 1.5), boat.z);
     touch.boat.value.set(boat.x, boat.z, boat.turn, this.aboard ? this.speed : 0);
     hull.rotation.set(roll, boat.turn - Math.PI / 2, 0.012 * Math.sin(t * 0.9) + 0.02 * Math.min(this.speed, 2));
-    if (this.aboard) s.people.player.root.position.set(s.at.x, hull.position.y + 0.12, s.at.z);
+    if (this.aboard) s.people.player.root.position.set(s.at.x, hull.position.y + 0.18, s.at.z);
   }
 }

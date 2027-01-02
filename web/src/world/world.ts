@@ -422,7 +422,7 @@ export class World {
     const goods = moor(GOODS_BOAT.x, GOODS_BOAT.z, GOODS_BOAT.turn);
     this.model('ghe-bac-ba', goods, -0.42);
     const tied = TIED.map(({ x, z, turn }) => moor(x, z, turn - Math.PI / 2));
-    for (const boat of tied) this.model('xuong-cot', boat, -0.26);
+    for (const boat of tied) this.model('xuong-ba-la', boat, -0.26);
     this.boats = [goods, ...tied, ...MARKET_BOATS.map(({ x, z, turn, file }) => {
       const boat = moor(x, z, turn);
       this.model(file, boat, file === 'ghe-cho' ? -0.42 : -0.3);

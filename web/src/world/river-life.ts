@@ -21,7 +21,7 @@ export class RiverLife {
     this.hull.rotation.order = 'YXZ';
     this.hull.position.set(BERTH.x, water.level - 0.2, BERTH.z);
     this.hull.rotation.y = BERTH.turn - Math.PI / 2;
-    void model('xuong-cot', this.hull, 0).then(() => this.hull.traverse((node) => {
+    void model('xuong-ba-la', this.hull, 0).then(() => this.hull.traverse((node) => {
       // Its own colour, so that it can look old until it is mended.
       if (node instanceof Mesh) this.wood.push(node.material = (node.material as MeshStandardMaterial).clone());
       if (this.patched !== null) this.mend(this.patched);
