@@ -74,7 +74,13 @@ class Flock {
     });
   }
 
-  private fits(p: Point): boolean { return this.swims ? shore(p) > 0.75 : canStand(p) && shore(p) < -0.35; }
+  /** Whether the player's boat lies here. */
+  private aboard(p: Point): boolean {
+    const { x, y: z, z: turn } = touch.boat.value;
+    const [dx, dz] = [p.x - x, p.z - z];
+    return Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn)) < 2.5 && Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) < 1;
+  }
+  private fits(p: Point): boolean { return this.swims ? shore(p) > 0.75 && !this.aboard(p) : canStand(p) && shore(p) < -0.35; }
 
   private pick(around: Point, reach: number): Point | null {
     for (let i = 0; i < 24; i++) {
@@ -115,7 +121,7 @@ class Flock {
         m.yaw += gap * (1 - Math.exp(-(this.swims ? 1.6 : 6) * delta));
         m.speed += (top * Math.max(0, Math.cos(gap)) - m.speed) * (1 - Math.exp(-3 * delta));
         const next = { x: m.at.x + Math.sin(m.yaw) * m.speed * delta, z: m.at.z + Math.cos(m.yaw) * m.speed * delta };
-        if (this.fits(next)) m.at = next;
+        if (this.fits(next) || (this.swims && this.aboard(m.at))) m.at = next;
         else m.goal = null;
         if (Math.hypot(dx, dz) < 0.15) m.goal = null;
         if (!m.goal) m.rest = this.r(1, this.swims ? 7 : 5);

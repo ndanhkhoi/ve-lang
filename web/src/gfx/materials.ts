@@ -251,7 +251,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         if (silt > 0.0) image = mix(image, (image + texture2D(mirrorMap, clamp(spot + vec2(0.012, 0.007), 0.002, 0.998)).rgb + texture2D(mirrorMap, clamp(spot - vec2(0.011, 0.009), 0.002, 0.998)).rgb + texture2D(mirrorMap, clamp(spot + vec2(-0.006, 0.015), 0.002, 0.998)).rgb) * 0.25 * vec3(0.9, 0.82, 0.68), silt);
         // The side of a ripple that leans away shows the bright sky, the near side the silt below.
         float tilt = dot(level.xz, normalize(cameraPosition.xz - vFogPlace.xz));
-        image *= clamp(1.0 - 3.4 * tilt, 0.5, 1.75);
+        image *= clamp(1.0 - 3.4 * tilt * (1.0 - 0.8 * raining) * (1.0 - smoothstep(20.0, 55.0, vFogDepth)), 0.5, 1.75);
         // Brown water never gives the blue of the sky back whole.
         image = mix(image, dot(image, vec3(0.3, 0.55, 0.15)) * vec3(1.0, 1.02, 0.86), 0.45 + 0.25 * smoothstep(-26.0, -34.0, vFogPlace.z));
         reflectedLight.indirectSpecular = image * vec3(1.0, 0.97, 0.87) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post)) * (1.0 - 0.86 * duckweed);
@@ -292,7 +292,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         sum = mix(sum, vec3(0.5, 0.5, 1.0), smoothstep(5.0, 30.0, vFogDepth) * 0.9);
         // Close by the breeze draws short sharp ripples over the slow ones, most on the open river.
         float open_ = mix(0.35, 1.0, smoothstep(-28.0, -36.0, p.x) * smoothstep(-30.0, -24.0, p.y));
-        float fine = open_ * (1.0 - smoothstep(9.0, 46.0, vFogDepth));
+        float fine = open_ * (1.0 - smoothstep(9.0, 46.0, vFogDepth)) * (1.0 - 0.7 * raining);
         if (fine > 0.0) sum.xy += ((texture2D(normalMap, p * vec2(0.55, 1.1) + worldTime * vec2(0.021, 0.034)).xy + texture2D(normalMap, mat2(0.91, 0.42, -0.42, 0.91) * p * vec2(0.8, 1.5) - worldTime * vec2(0.027, 0.018)).xy) - 1.0) * 2.2 * fine;
         return sum;
       }

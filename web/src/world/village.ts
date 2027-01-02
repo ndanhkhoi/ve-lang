@@ -1,8 +1,9 @@
 import {
-  BufferGeometry, Color, DoubleSide, type Material, Matrix4, Mesh, MeshStandardMaterial, PointLight, type Scene, Vector2, Vector3,
+  BufferGeometry, CanvasTexture, Color, DoubleSide, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, type Scene, SRGBColorSpace, Vector2, Vector3,
 } from 'three';
 import { FENCES, groundHeight, HOUSE, LANE, laneTop, LOG_BRIDGE, logHeight, NEIGHBOURS, POLES, PORCH, PORCH_FLOOR } from './layout';
 import { share } from '../gfx/look';
+import { neighbourPanes } from './neighbour-houses';
 import type { Textures } from '../gfx/materials';
 import { random, Shape } from '../gfx/shapes';
 
@@ -14,6 +15,7 @@ const hex = (color: string) => new Color(color);
 export class Village {
   private lamps: PointLight[] = [];
   private panes = new MeshStandardMaterial({ color: '#241a10', emissive: '#ffb45a', emissiveIntensity: 0, roughness: 0.4 });
+  private curtains = new MeshStandardMaterial({ color: '#120d08', emissive: '#ffffff', emissiveIntensity: 0, emissiveMap: curtained(), roughness: 0.6 });
   private plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide });
   private wood: MeshStandardMaterial;
 
@@ -38,12 +40,15 @@ export class Village {
     this.buildPoles();
     this.buildFences();
     this.buildWindows();
+    this.hangCurtains();
   }
 
   /** Lamps and windows come on as it gets dark. */
   light(dark: number): void {
     const on = Math.min(1, Math.max(0, (dark - 0.15) * 2));
     this.panes.emissiveIntensity = on * 1.6;
+    this.curtains.emissiveIntensity = on * 1.15;
+    this.evening.visible = on > 0;
     for (const lamp of this.lamps) lamp.intensity = on * 24;
   }
 
@@ -123,6 +128,17 @@ export class Village {
     }
   }
 
+  /** The neighbours' windows light up behind their curtains. */
+  private evening = new InstancedMesh(new PlaneGeometry(1, 1), this.curtains, 8);
+  private hangCurtains(): void {
+    const panes = neighbourPanes();
+    this.evening.count = panes.length;
+    panes.forEach((pane, i) => this.evening.setMatrixAt(i, pane));
+    this.evening.frustumCulled = false;
+    this.evening.visible = false;
+    this.scene.add(this.evening);
+  }
+
   private buildPoles(): void {
     const shape = new Shape();
     const wire = new Shape();
@@ -176,6 +192,27 @@ export class Village {
 
 }
 
+/** A lit room behind half drawn curtains, with the shadow of a kettle on the sill. */
+function curtained(): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const pen = canvas.getContext('2d')!;
+  const glow = pen.createRadialGradient(34, 26, 2, 34, 26, 44);
+  glow.addColorStop(0, '#ffdf9c');
+  glow.addColorStop(0.45, '#e59a45');
+  glow.addColorStop(1, '#6e3a16');
+  pen.fillStyle = glow;
+  pen.fillRect(0, 0, 64, 64);
+  for (const [from, to] of [[0, 17], [47, 64]]) for (let x = from; x < to; x++) { pen.fillStyle = `rgb(120 42 30 / ${0.5 + 0.22 * Math.sin(x * 1.5)})`; pen.fillRect(x, 0, 1, 64); }
+  pen.fillStyle = 'rgb(38 18 8 / .85)';
+  pen.fillRect(0, 54, 64, 10);
+  pen.beginPath(); pen.ellipse(31, 48, 7, 6, 0, 0, 7); pen.fill();
+  pen.fillRect(29, 38, 4, 5);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
 /** Old poured concrete: the relief of the yard scan, stained by rain and moss, without its colour. */
 function concrete(textures: Textures): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, color: '#a09888', roughness: 0.95, normalMap: textures.load('yard_normal'), normalScale: new Vector2(0.45, 0.45), map: textures.load('yard_color', true) });
@@ -197,11 +234,8 @@ function concrete(textures: Textures): MeshStandardMaterial {
       // Rain turns it dark and lets puddles stand where it has sunk.
       float pool = wet * smoothstep(0.34, 0.22, stain);
       diffuseColor.rgb *= 1.0 - 0.42 * wet - 0.12 * pool;
-      // Old repairs and wet leaves have left blotches, and some corners have scaled off.
-      float blotch = smoothstep(0.1, 0.9, sin(vFogPlace.x * 1.9 + 2.2 * sin(vFogPlace.z * 2.7 + vFogPlace.x * 0.6)) * sin(vFogPlace.z * 3.1 + vFogPlace.x * 0.8) + 1.3 * (grain - 0.3));
-      diffuseColor.rgb *= 1.0 - 0.09 * blotch;
-      float scaled = smoothstep(0.02, 0.05, slab * 0.5 - 0.3 + 0.16 * sin(vFogPlace.x * 3.7 + 1.3 * sin(vFogPlace.z * 4.0)) * sin(vFogPlace.z * 5.3 + slab * 9.0) + 0.1 * (grain - 0.3));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.26, 0.2) * (0.5 + 1.5 * grain), 0.55 * scaled);
+      // Wet leaves and old repairs have left it unevenly grey.
+      diffuseColor.rgb *= 0.9 + 0.55 * (dot(texture2D(map, vMapUv * 0.37 + 0.31).rgb, vec3(0.5, 0.4, 0.1)) - 0.12);
       // A dull track down the middle where everybody walks.
       diffuseColor.rgb *= 0.9 + 0.14 * smoothstep(0.1, 0.5, abs(rim - 0.45));`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor, mix(0.5, 0.08, pool), wet);`);

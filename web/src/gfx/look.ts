@@ -112,7 +112,12 @@ export function setLook(renderer: WebGLRenderer, light: boolean): void {
     if ( wet > 0.02 && ( vFogPlace.y > 2.6 || ( ${open} ) ) ) {
       float rained = wet * saturate( inverseTransformDirection( normal, viewMatrix ).y * 0.75 + 0.35 );
       diffuseColor.rgb *= 1.0 - 0.3 * rained;
+      // Leaves and straw drink the rain; only closed surfaces shine with it.
+      #ifdef USE_ALPHATEST
+      roughnessFactor = mix( roughnessFactor, 0.72, rained );
+      #else
       roughnessFactor = mix( roughnessFactor, 0.3 + 0.2 * roughnessFactor, rained );
+      #endif
     }
     // Wood that stands or floats in the river has drunk its fill up to a little above the water line.
     #ifndef AFLOAT

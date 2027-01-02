@@ -5,15 +5,24 @@ import { bamboo, blank, type Craft, flowerPot, hammock, hex, type Parts, type Ra
 import { groundHeight, NEIGHBOURS } from './layout';
 import { stool } from './trades';
 
+/** Where each house has its windows, seen from its own middle: place, width, height. */
+type Pane = [Matrix4, number, number];
+const TIN_WINDOWS: Pane[] = [[place(-1.6, 1.6, -2.45), 0.78, 0.88], [place(1.9, 1.6, -2.45), 0.68, 0.88], ...[-1, 1].map((s): Pane => [place(s * 2.75, 1.62, 0.07, s * -Math.PI / 2), 0.82, 0.84])];
+const STILT_WINDOWS: Pane[] = [[place(-1.85, 2.33, -1.2), 0.76, 0.82], [place(1.65, 2.33, -1.2), 0.76, 0.82], ...[-1, 1].map((s): Pane => [place(s * 2.85, 2.33, 1.1, s * -Math.PI / 2), 0.78, 0.82])];
+const atTin = () => place(NEIGHBOURS.tin.x, groundHeight(NEIGHBOURS.tin), NEIGHBOURS.tin.z);
+const atRiver = () => place(NEIGHBOURS.river.x, 0, NEIGHBOURS.river.z, -Math.PI / 2);
+
+/** A sheet just in front of the dark behind every window bar, one metre square until it is stretched: for the lamplight in the evening. */
+export const neighbourPanes = (): Matrix4[] => [[atTin(), TIN_WINDOWS], [atRiver(), STILT_WINDOWS]].flatMap(([house, panes]) =>
+  (panes as Pane[]).map(([at, wide, tall]) => (house as Matrix4).clone().multiply(at).multiply(place(0, 0, 0.04, Math.PI)).scale(V(wide, tall, 1))));
+
 /** The two houses next door, after the designer's pictures (art/design/tin-house.png and stilt-house.png). Both face -z before they are turned. */
 export function buildNeighbourHouses(scene: Scene, craft: Craft): void {
-  const { tin, river } = NEIGHBOURS;
   const first = craft.stand(tinHouse(craft.light));
-  first.position.set(tin.x, groundHeight({ x: tin.x, z: tin.z }), tin.z);
+  first.applyMatrix4(atTin());
   // Nhà sàn: its porch and its steps look out over the water towards our garden.
   const second = craft.stand(stiltHouse(craft.light));
-  second.position.set(river.x, 0, river.z);
-  second.rotation.y = -Math.PI / 2;
+  second.applyMatrix4(atRiver());
   scene.add(first, second);
 }
 
@@ -121,9 +130,7 @@ function tinHouse(light: boolean): Parts {
   for (const a of [-1, 1]) for (const z of [front, back]) timber.block(V(0.12, eave - floor, 0.12), place(a * x, (eave + floor) / 2, z), shade(GREY, 0.75));
   ironGable(parts, { x, front, back, eave, ridge, color: TEAL }, r, light);
   door(parts, 0.45, floor, front, 0.86, hex('#7d5636'));
-  window_(parts, place(-1.6, 1.6, front), 0.78, 0.88, hex('#4f6a72'));
-  window_(parts, place(1.9, 1.6, front), 0.68, 0.88, hex('#4f6a72'));
-  for (const s of [-1, 1]) window_(parts, place(s * x, 1.62, front + 2.52, s * -Math.PI / 2), 0.82, 0.84, hex('#4f6a72'));
+  for (const [at, wide, tall] of TIN_WINDOWS) window_(parts, at, wide, tall, hex('#4f6a72'));
   // The porch: posts, a beam, and a lower sheet of iron.
   for (const a of [-3.25, -1.1, 1.1, 3.25]) timber.block(V(0.1, 2.05, 0.1), place(a, floor + 1.0, -4.35), shade(GREY, r(0.7, 0.9)));
   timber.block(V(6.9, 0.1, 0.08), place(0, 2.3, -4.35), shade(GREY, 0.75));
@@ -166,9 +173,7 @@ function stiltHouse(light: boolean): Parts {
   for (const a of [-1, 1]) for (const z of [front, back]) timber.block(V(0.13, eave - floor, 0.13), place(a * x, (eave + floor) / 2, z), shade(WORN, 0.65));
   ironGable(parts, { x, front, back, eave, ridge, color: WORN }, r, light);
   door(parts, -0.2, floor, front, 0.86, hex('#7d5636'));
-  window_(parts, place(-1.85, floor + 1.28, front), 0.76, 0.82, hex('#7a5a3c'));
-  window_(parts, place(1.65, floor + 1.28, front), 0.76, 0.82, hex('#7a5a3c'));
-  for (const s of [-1, 1]) window_(parts, place(s * x, floor + 1.28, front + 2.3, s * -Math.PI / 2), 0.78, 0.82, hex('#7a5a3c'));
+  for (const [at, wide, tall] of STILT_WINDOWS) window_(parts, at, wide, tall, hex('#7a5a3c'));
   // Porch roof, posts and rails; the middle is open for the steps.
   for (const a of [-x, -0.85, 0.5, x]) timber.block(V(0.1, 1.9, 0.1), place(a, floor + 0.95, porch + 0.1), shade(WORN, r(0.62, 0.8)));
   timber.block(V(x * 2 + 0.3, 0.1, 0.09), place(0, floor + 1.86, porch + 0.1), shade(WORN, 0.7));
