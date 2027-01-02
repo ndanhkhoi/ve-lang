@@ -249,6 +249,8 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         float silt = smoothstep(-30.0, -36.0, vFogPlace.x) * smoothstep(-28.0, -24.0, vFogPlace.z);
         vec3 image = texture2D(mirrorMap, spot).rgb;
         if (silt > 0.0) image = mix(image, (image + texture2D(mirrorMap, clamp(spot + vec2(0.012, 0.007), 0.002, 0.998)).rgb + texture2D(mirrorMap, clamp(spot - vec2(0.011, 0.009), 0.002, 0.998)).rgb + texture2D(mirrorMap, clamp(spot + vec2(-0.006, 0.015), 0.002, 0.998)).rgb) * 0.25 * vec3(0.9, 0.82, 0.68), silt);
+        // Brown water never gives the blue of the sky back whole.
+        image = mix(image, dot(image, vec3(0.3, 0.55, 0.15)) * vec3(1.06, 1.0, 0.82), 0.45);
         reflectedLight.indirectSpecular = image * vec3(1.0, 0.97, 0.87) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post)) * (1.0 - 0.86 * duckweed);
         // Crests that catch the sun blink in scattered points.
         vec3 half_ = normalize(normalize(cameraPosition - vFogPlace) + sunWay);
@@ -315,22 +317,23 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       // Fallen leaves steep in the flooded forest: its water is the colour of tea.
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.05, 0.018), 0.6 * smoothstep(-26.0, -34.0, vFogPlace.z));
       // Bèo tấm: a green skin of tiny leaves that gathers where the current is weak, between the trunks and along the banks.
-      float still = max(smoothstep(-26.0, -32.0, vFogPlace.z) * (0.34 + 0.5 * smoothstep(1.1, 0.1, fromStanding(vFogPlace.xz))), 0.5 * shallow);
+      float still = max(smoothstep(-26.0, -32.0, vFogPlace.z) * (0.3 + 0.24 * smoothstep(0.9, 0.0, fromStanding(vFogPlace.xz)) + 0.22 * sin(vFogPlace.x * 0.37 + 1.7 * sin(vFogPlace.z * 0.29))), 0.5 * shallow);
       vec2 raft = vFogPlace.xz * 0.75 + 0.5 * sin(vFogPlace.zx * 1.9 + 0.12 * worldTime);
       float weed = still - 0.5 + 0.26 * sin(raft.x * 1.7 + 1.9 * sin(raft.y * 1.3)) * sin(raft.y * 1.9) + 0.2 * sin(vFogPlace.x * 7.3 + 2.0 * sin(vFogPlace.z * 5.1)) * sin(vFogPlace.z * 8.1);
       // Close by every leaf is a little disc of its own; from further off they run together.
       vec2 grid = mat2(0.83, 0.56, -0.56, 0.83) * vFogPlace.xz * 30.0 + 1.1 * sin(vFogPlace.zx * 5.3) + 0.5 * sin(vFogPlace.zx * 13.0);
       vec2 cell = floor(grid);
       vec2 toss = fract(sin(vec2(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)))) * 43758.5453);
-      float disc = length(fract(grid) - 0.5 - 0.5 * (toss - 0.5)) - 0.2 - 0.3 * toss.x;
+      // Where the skin is thick they are large and touch; towards its edge only a few are left.
+      float disc = length(fract(grid) - 0.5 - 0.5 * (toss - 0.5)) - mix(0.5 * toss.x - 0.16, 0.34 + 0.3 * toss.x, smoothstep(0.0, 0.3, weed));
       float blend = smoothstep(3.5, 9.0, vFogDepth);
-      float leaf_ = mix(toss.y, 0.5, blend);
+      float leaf_ = mix(toss.y, 0.5 + 0.3 * sin(vFogPlace.x * 3.1 + 2.0 * sin(vFogPlace.z * 2.3)) * sin(vFogPlace.z * 3.7), 0.35 + 0.65 * blend);
       float duckweed = smoothstep(0.0, 0.2, weed) * mix(1.0 - smoothstep(-0.06, 0.06, disc), 0.8, max(blend, 0.75 * smoothstep(0.1, 0.45, weed)));
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.17, 0.26, 0.05), vec3(0.3, 0.4, 0.1), leaf_), duckweed * 0.9);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.1, 0.17, 0.035), vec3(0.25, 0.34, 0.085), leaf_), duckweed * 0.9);
       // Close to a trunk or a hull lies its shadow, with a broken thread of foam in it.
       float post = fromStanding(vFogPlace.xz);
-      foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(post - 0.07 - 0.03 * sin(worldTime * 1.1 + vFogPlace.x * 3.0))) * broken);
-      diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(0.5, 0.0, post);
+      foam = max(foam, 0.26 * smoothstep(-34.0, -26.0, vFogPlace.z) * smoothstep(0.05, 0.0, abs(post - 0.07 - 0.03 * sin(worldTime * 1.1 + vFogPlace.x * 3.0))) * broken);
+      diffuseColor.rgb *= 1.0 - mix(0.55 * smoothstep(0.5, 0.0, post), 0.6 * smoothstep(0.14, 0.0, post), duckweed);
       diffuseColor = vec4(mix(diffuseColor.rgb, vec3(0.72, 0.72, 0.6), foam * 0.8), min(1.0, diffuseColor.a + foam));`);
   };
   return material;

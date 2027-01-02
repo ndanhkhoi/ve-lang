@@ -23,6 +23,9 @@ export class Dog {
   /** Seconds since he last had company. */
   private alone = 30;
 
+  /** What stands on the ground, once it has loaded. */
+  get body(): { root: Mesh }[] { return this.mesh ? [{ root: this.mesh }] : []; }
+
   constructor(scene: Scene, models: GLTFLoader, private onBark: () => void) {
     models.load('models/dog.glb', ({ scene: model }) => {
       model.traverse((node) => {

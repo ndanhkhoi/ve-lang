@@ -61,7 +61,7 @@ export function furnish(b: Builder): Group[] {
   put('fern_02', edge(b.light ? 4 : 10), undefined, true);
   put('weed_plant_02', edge(b.light ? 8 : 26), (o) => o.children.slice(1).forEach((extra) => extra.removeFromParent()), true);
   put('shrub_03', [...edge(8), { x: 1.1, z: 5.2 }, { x: 8.5, z: 9.9 }], undefined, true);
-  put('calathea_orbifolia_01', [{ x: 1.25, z: 8.8, scale: 1.2 }, { x: 1.2, z: 9.7, scale: 1 }, { x: 8.35, z: 9.2, scale: 1.2 }], undefined, true);
+  put('calathea_orbifolia_01', [{ x: 8.35, z: 9.2, scale: 1.2 }], undefined, true);
   if (!b.light) put('wicker_basket_01', [{ x: 2.3, z: 8.75, y: floorHeight({ x: 2.3, z: 8.75 }), scale: 1 }, { x: -9.1, z: 8.4, y: 0.1, scale: 1 }, { x: -10.7, z: 9.5, y: 0.1, scale: 1 }]);
   put('wooden_bucket_02', [{ x: 1.5, z: 7.3, scale: 1 }, { x: -9.9, z: 8.5, y: 0.1, scale: 1 }]);
   // Lu nước catch the rain from every roof, and each yard has its altar to heaven.

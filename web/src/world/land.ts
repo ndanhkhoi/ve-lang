@@ -48,7 +48,7 @@ export class Land {
     const turned = { vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
     const earth = (color: Color, roughness?: number) => b.textures.surface('soil', 1.5, { color, ...(roughness && { roughness }), ...turned });
     const furrowed = patch(0.1);
-    this.crowds = ([[furrowed, cracked(earth(new Color(2, 1.84, 1.6)))], [furrowed, earth(new Color(0.66, 0.47, 0.36), 0.62)], [patch(0.012), b.textures.surface('soil', 1.5, { color: new Color(2.5, 2.75, 2.7), ...turned })]] as const).map(([shape, material]) => {
+    this.crowds = ([[furrowed, cracked(earth(new Color(2, 1.84, 1.6)))], [furrowed, earth(new Color(0.62, 0.6, 0.55), 0.78)], [patch(0.012), b.textures.surface('soil', 1.5, { color: new Color(2.5, 2.75, 2.7), ...turned })]] as const).map(([shape, material]) => {
       const crowd = new InstancedMesh(shape, material, PLOTS.length);
       crowd.receiveShadow = true;
       crowd.frustumCulled = false;
@@ -111,11 +111,23 @@ export class Land {
       pen.font = '700 44px "Be Vietnam Pro", sans-serif';
       pen.textAlign = 'center';
       pen.textBaseline = 'middle';
-      pen.fillStyle = '#f6ead0';
-      pen.fillText(text, 128, 46, 236);
+      pen.fillStyle = '#eadfc4';
+      // Painted by hand: no two letters stand quite alike, and the brush ran dry here and there.
+      const letters = [...text];
+      const widths = letters.map((letter) => pen.measureText(letter).width);
+      const tight = Math.min(1, 226 / widths.reduce((sum, w) => sum + w, 0));
+      let x = 128 - (widths.reduce((sum, w) => sum + w, 0) * tight) / 2;
+      letters.forEach((letter, i) => {
+        pen.setTransform(tight, 0.05 * Math.sin(i * 2.7), 0.06 * Math.sin(i * 1.9), 1 + 0.07 * Math.sin(i * 3.3), x + (widths[i] * tight) / 2, 47 + 2.5 * Math.sin(i * 4.1));
+        pen.fillText(letter, 0, 0);
+        x += widths[i] * tight;
+      });
+      pen.resetTransform();
+      pen.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 150; i++) { pen.globalAlpha = 0.25 + 0.5 * ((i * 0.37) % 1); pen.fillRect((i * 97.3) % 256, (i * 41.7) % 88, 3 + (i % 5) * 3, 1); }
       picture.needsUpdate = true;
     });
-    const words = new Mesh(new PlaneGeometry(0.82, 0.28), new MeshStandardMaterial({ map: picture, emissive: '#ffffff', emissiveMap: picture, emissiveIntensity: 0.3, transparent: true, roughness: 0.9 }));
+    const words = new Mesh(new PlaneGeometry(0.82, 0.28), new MeshStandardMaterial({ map: picture, emissive: '#ffffff', emissiveMap: picture, emissiveIntensity: 0.12, transparent: true, roughness: 0.9 }));
     words.position.set(0, 0.72, 0.016);
     board.add(words);
     board.position.set(at.x, groundHeight(at), at.z);

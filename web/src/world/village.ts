@@ -23,7 +23,13 @@ export class Village {
     // Lamplight behind the bars is strongest low down, where the lamp stands, and fades towards the frame.
     this.panes.onBeforeCompile = (shader) => {
       share(shader);
-      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= 0.2 + 1.1 * exp(-pow((vFogPlace.y - 1.5) * 2.0, 2.0)) * (0.75 + 0.25 * sin(vFogPlace.x * 2.6));');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        // A room, not a sheet of light: the lamp on its shelf, the wall behind it, and what stands in front.
+        vec2 pane = vec2(mod(vFogPlace.x - ${((HOUSE.x0 + HOUSE.x1) / 2).toFixed(2)}, 4.0) - 2.0, vFogPlace.y - ${(PORCH_FLOOR + 1.385).toFixed(2)});
+        float lamp = exp(-dot(pane - vec2(0.16, 0.06), pane - vec2(0.16, 0.06)) * 7.0);
+        float things = smoothstep(0.015, 0.0, pane.y + 0.24) + smoothstep(0.015, 0.0, length((pane - vec2(-0.24, -0.13)) * vec2(1.25, 1.0)) - 0.12) + smoothstep(0.01, 0.0, max(abs(pane.x + 0.24) - 0.035, abs(pane.y - 0.02) - 0.07));
+        float cloth = smoothstep(0.3, 0.42, abs(pane.x)) * (0.6 + 0.4 * sin(pane.x * 70.0));
+        totalEmissiveRadiance *= (0.2 + 1.35 * lamp) * (1.0 - 0.8 * min(things, 1.0)) * (1.0 - 0.45 * cloth);`);
     };
     this.buildLane();
     this.buildLogBridge();

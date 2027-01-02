@@ -179,7 +179,7 @@ export function bush(seed: number): { leaves: BufferGeometry; flowers: BufferGeo
   const shape = new Shape();
   const normals: Vector3[] = [];
   const lobes = Array.from({ length: 7 }, () => {
-    const at = V(r(-1.5, 1.5), r(0.1, 1.2), r(-1.1, 1.1));
+    const at = V(r(-1.2, 1.2), r(0.1, 1.1), r(-0.95, 0.95));
     const size = V(1, 0.8, 1).multiplyScalar(r(0.5, 0.95));
     foliage(shape, normals, at, size, 8, r);
     return { at, size };
@@ -212,7 +212,15 @@ export function hyacinth(light: boolean): BufferGeometry {
     const tip = root.clone().add(V(Math.cos(a) * lean * 0.14, r(0.1, 0.19), Math.sin(a) * lean * 0.14));
     const fresh = mix(hex('#5f9a32'), hex('#3c7a2b'), r());
     shape.tube([root, root.clone().lerp(tip, 0.45), tip], (t) => (t < 0.3 ? 0.02 : t < 0.8 ? 0.026 : 0.007), (t) => mix(hex('#86b04a'), fresh, t), light ? 4 : 5);
-    shape.blade({ at: tip, yaw: Math.PI / 2 - a + r(-0.5, 0.5), pitch: r(0.15, 0.95), length: r(0.13, 0.19), width: r(0.14, 0.19), droop: r(0.3, 0.9), segments: light ? 2 : 4, color: fresh, tip: mix(fresh, hex('#8fc455'), 0.45), fold: 0.16, profile: (t) => Math.sin(Math.PI * (0.12 + 0.86 * t)) ** 0.55 });
+    shape.blade({ at: tip, yaw: Math.PI / 2 - a + r(-0.5, 0.5), pitch: r(0.15, 0.95), length: r(0.13, 0.19), width: r(0.14, 0.19), droop: r(0.3, 0.9), segments: light ? 3 : 4, color: fresh, tip: mix(fresh, hex('#8fc455'), 0.45), fold: 0.16, profile: (t) => Math.sin(Math.PI * (0.12 + 0.86 * t)) ** 0.55 });
+  }
+  // The older leaves lie flat on the water and close the raft.
+  const flat = light ? 15 : 30;
+  for (let i = 0; i < flat; i++) {
+    const a = i * 2.4 + 0.9;
+    const out = 0.52 * Math.sqrt((i + 0.3) / flat);
+    const old = mix(hex('#2f5f22'), hex('#557f2c'), r());
+    shape.blade({ at: V(Math.cos(a) * out * 0.8, 0.012 + r(0, 0.03), Math.sin(a) * out * 0.8), yaw: Math.PI / 2 - a + r(-0.7, 0.7), pitch: r(0.02, 0.22), length: r(0.16, 0.22), width: r(0.16, 0.21), droop: 0.12, segments: 3, color: old, tip: mix(old, hex('#7da244'), 0.4), fold: 0.1, profile: (t) => Math.sin(Math.PI * (0.12 + 0.86 * t)) ** 0.5 });
   }
   for (const [x, z] of [[-0.2, 0.08], [0.16, -0.12], [0.1, 0.24]]) {
     const high = r(0.26, 0.34);

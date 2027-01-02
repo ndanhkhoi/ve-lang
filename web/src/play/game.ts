@@ -105,7 +105,7 @@ export class Game {
     this.visits = new Visits(this.s, () => this.seller, this.villagers);
     this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1, light);
     this.guide = new Guide(scene, stage.arrow);
-    this.contacts = new Contacts(scene, CONTACTS, () => [...Object.values(people), ...this.villagers.everybody, ...this.sellers]);
+    this.contacts = new Contacts(scene, CONTACTS, () => [...Object.values(people), ...this.villagers.everybody, ...this.sellers, ...this.animals.dog.body]);
     for (const id of ['ma', 'ba', 'ti', 'bac-ba'] as const) {
       const { root } = people[id];
       root.position.set(SPOTS[id].x, floorHeight(SPOTS[id]), SPOTS[id].z);

@@ -223,7 +223,7 @@ export class Animals {
     this.egrets = new Egrets(scene, models, [{ x: 6.6, z: -2.2 }, { x: -7.9, z: -9.5 }, { x: 7.4, z: -14 }, { x: 8, z: -9.5 }, { x: 25, z: 7.5 }, { x: -2, z: -15.2 }, { x: -12.5, z: 15.9 }], light ? 2 : 4);
   }
   private yard: Flock;
-  private dog: Dog;
+  readonly dog: Dog;
   private buffalo: Buffalo;
   private rooster: Flock;
 
