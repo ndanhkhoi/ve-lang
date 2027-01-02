@@ -389,6 +389,7 @@ export class Game {
     }
     s.world.deck(s.people['bac-ba'].root.position);
     this.rower.settle(s.world.river.hull);
+    Actor.eye.copy(rig.camera.position);
     for (const [id, person] of Object.entries(s.people)) {
       if (id !== 'player') person.root.visible = rig.sees(person.root.position) && (id !== 'co-sau' || seller.here);
       if (!person.root.visible) continue;
@@ -416,7 +417,7 @@ export class Game {
     guide.update(delta, s.at, this.guiding && s.open && !this.fieldWork.busy ? placeOfGoal(s) : null);
     this.contacts.update();
     this.animals.update(delta, s.at, sky.dark > 0.6);
-    sky.update(delta, this.rig.camera.position, s.playing ? s.state.hour : 8.5, s.at);
+    sky.update(delta, this.rig.camera.position, s.playing ? s.state.hour : 8.5, s.at, this.stage.renderer.getPixelRatio());
   }
 
   /** What can be heard from here. */
