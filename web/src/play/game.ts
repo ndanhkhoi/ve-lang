@@ -440,7 +440,7 @@ export class Game {
     }
     for (const hat of this.cast.rainHats) hat.visible = touch.raining.value > 0;
     this.villagers.update(delta, s.state.hour, s.at, (actor) => rig.sees(actor.root.position), s.hud.speaking);
-    this.crew.update(delta, floatOpen(s.state.hour), (boat, into) => s.world.river.deck(boat, into), (p) => rig.sees(p), s.people.player.root);
+    this.crew.update(delta, floatOpen(s.state.hour), (boat, into, place) => s.world.river.deck(boat, into, place), (p) => rig.sees(p), s.people.player.root);
     const trading = marketOpen(s.state.hour);
     for (const actor of this.sellers) {
       actor.root.visible = trading && rig.sees(actor.root.position);

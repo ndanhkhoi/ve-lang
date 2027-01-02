@@ -97,7 +97,7 @@ export const BASINS: Point = { x: -38, z: 20.7 };
 export const BICYCLES: (Point & { turn: number })[] = [{ x: -40.9, z: 20.9, turn: 1.2 }, { x: -20, z: 20.6, turn: 2.4 }];
 /** Who sells at the market: where they stand and which way they look. */
 export const SELLERS: (Point & { file: string; turn: number; y?: number })[] = [
-  { file: 'v-chi', x: STALLS[0].x + 0.1, z: STALLS[0].z + 0.1, turn: Math.PI, y: 0.02 }, { file: 'v-anh', x: -45.6, z: 15.4, turn: 0.2 },
+  { file: 'v-chi', x: STALLS[0].x + 0.1, z: STALLS[0].z + 0.1, turn: Math.PI, y: 0.02 }, { file: 'v-anh', x: -45.6, z: 16.5, turn: 0.2 },
 ];
 export const MARKET_BOATS: (Point & { turn: number; file: 'ghe-cho' | 'ghe-khom' | 'xuong-hu-tieu' })[] = [
   { x: -40.5, z: 12.9, turn: 1.62, file: 'ghe-cho' }, { x: -48.6, z: 13.1, turn: 1.63, file: 'ghe-khom' }, { x: -54.8, z: 13.6, turn: 1.2, file: 'xuong-hu-tieu' }, { x: -46, z: 7.2, turn: -1.4, file: 'ghe-cho' }, { x: -58.5, z: 9.4, turn: 1.97, file: 'ghe-khom' },

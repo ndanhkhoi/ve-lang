@@ -81,10 +81,10 @@ export class RiverLife {
   }
 
   /** The deck of one of the trading boats, which rocks with the water. */
-  deck(index: number, into: Vector3): Vector3 {
+  deck(index: number, into: Vector3, place: Vector3 = DECK_PLACE): Vector3 {
     const boat = this.traders[index];
     boat.updateMatrixWorld();
-    return boat.localToWorld(into.copy(DECK_PLACE));
+    return boat.localToWorld(into.copy(place));
   }
 
   refresh(state: FarmState): void {

@@ -20,8 +20,8 @@ const MOODS: Record<WeatherId, Mood> = {
 
 /** The light through the day, by the hour. Between two rows everything blends. */
 const HOURS = [
-  { at: 0, sun: '#a9ccff', power: 2.5, around: 0.17, fill: 1.0, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
-  { at: 4.8, sun: '#a9ccff', power: 2.4, around: 0.18, fill: 1.05, haze: '#2f5070', sky: '#27466c', glow: 1, stars: 1 },
+  { at: 0, sun: '#a9ccff', power: 3.3, around: 0.22, fill: 1.6, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
+  { at: 4.8, sun: '#a9ccff', power: 3.2, around: 0.23, fill: 1.6, haze: '#2f5070', sky: '#27466c', glow: 1, stars: 1 },
   { at: 5.5, sun: '#ffae84', power: 0.8, around: 0.85, fill: 1.3, haze: '#c2a8b4', sky: '#8a8fb8', glow: 1.35, stars: 0.1 },
   { at: 6.2, sun: '#ffbe80', power: 5.2, around: 0.86, fill: 1.0, haze: '#f5d8b8', sky: '#e6d3cc', glow: 1.3, stars: 0 },
   { at: 7.5, sun: '#ffdba8', power: 5.7, around: 0.78, fill: 0.72, haze: '#c4e2f2', sky: '#fbf7ee', glow: 1.14, stars: 0 },
@@ -30,8 +30,8 @@ const HOURS = [
   { at: 16, sun: '#ffcb85', power: 5.7, around: 0.74, fill: 0.78, haze: '#f3dcae', sky: '#fbe6c6', glow: 1.3, stars: 0 },
   { at: 17.7, sun: '#ffab66', power: 5.0, around: 0.82, fill: 0.95, haze: '#f4c79c', sky: '#ecc4ae', glow: 1.38, stars: 0 },
   { at: 18.3, sun: '#ff9e74', power: 0.8, around: 0.62, fill: 1.2, haze: '#a88fa6', sky: '#a38fa8', glow: 1.35, stars: 0.15 },
-  { at: 19.2, sun: '#a9ccff', power: 2.4, around: 0.18, fill: 1.05, haze: '#284664', sky: '#213e62', glow: 1, stars: 1 },
-  { at: 24, sun: '#a9ccff', power: 2.5, around: 0.17, fill: 1.0, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
+  { at: 19.2, sun: '#a9ccff', power: 3.2, around: 0.23, fill: 1.6, haze: '#284664', sky: '#213e62', glow: 1, stars: 1 },
+  { at: 24, sun: '#a9ccff', power: 3.3, around: 0.22, fill: 1.6, haze: '#24425e', sky: '#1d3a5c', glow: 1, stars: 1 },
 ].map((row) => ({ ...row, sun: new Color(row.sun), haze: new Color(row.haze), sky: new Color(row.sky) }));
 
 const DAY = { above: new Color('#e9f0ff'), below: new Color('#c9a982') };
