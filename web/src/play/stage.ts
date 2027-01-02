@@ -18,7 +18,7 @@ export type Stage = {
 
 /** Throws when the device has no 3D graphics. `ease`: how often it has run out of graphics memory before. */
 export function openRenderer(light: boolean, ease: number): WebGLRenderer {
-  const renderer = new WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#view')!, antialias: ease === 0, powerPreference: 'high-performance' });
+  const renderer = new WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#view')!, antialias: true, powerPreference: 'high-performance' });
   setLook(renderer, light);
   renderer.toneMappingExposure = 0.94;
   renderer.shadowMap.enabled = ease < 2;

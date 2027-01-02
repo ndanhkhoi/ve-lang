@@ -73,11 +73,13 @@ export class Visits {
     const gift = state.chatted.includes(id) ? state.present(id) : null;
     const closer = gift ? gift.closer : state.chat(id);
     actor.once(gift ? 'thankful' : closer ? 'waving' : 'head_nod_yes', 1.8);
-    if (gift) { s.sound.good(); s.hud.notice(`Biếu ${NEIGHBOURHOOD[id].name} 1 ${itemName(gift.want).toLowerCase()}`, gift.want); }
+    if (gift) s.sound.good();
     s.changed();
     const turn = (this.turns[id] = (this.turns[id] ?? -1) + 1);
     const say = (line: string, then?: () => void) => s.hud.talk(id, line, then, neighbourHearts(state, id));
     say(gift ? neighbourThanks(state, id) : neighbourLine(state, id, turn), () => {
+      // Said once the talk no longer covers it.
+      if (gift) s.hud.notice(`Đã biếu ${NEIGHBOURHOOD[id].name} 1 ${itemName(gift.want).toLowerCase()}`, gift.want);
       if (!closer) return;
       const { lines, help } = neighbourStep(state, id);
       const tell = (k: number): void => {

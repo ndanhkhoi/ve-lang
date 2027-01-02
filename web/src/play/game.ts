@@ -39,6 +39,9 @@ import { Walker } from './walker';
 /** What the stage hands to the game: see stage.ts. */
 export type Cast = { leads: Record<Gender, Actor>; people: People; rainHats: Object3D[] };
 
+/** How long the first tap on dear land waits for the second, in milliseconds. */
+const SURE_FOR = 4000;
+
 /** The running game: takes what the player does, moves everything by one frame, and draws it. */
 export class Game {
   readonly s: Session;
@@ -300,12 +303,26 @@ export class Game {
     this.fieldWork.start(s.state, index, s.held);
   }
 
+  /** The land a first tap has asked for, and how long that tap counts. */
+  private sure: { index: number; until: number } | null = null;
+
   /** Wild, poor or somebody else's: once paid for, the weeds come down all at once. */
   private openLand(index: number): void {
     const { s } = this;
+    const price = s.state.priceOf(s.state.shut(index)!);
+    if (s.state.money < price) {
+      s.sound.no();
+      return s.hud.notice(`Còn thiếu ${price - s.state.money} đồng nữa`, 'tien');
+    }
+    // This much money takes two taps on the same piece of land, so a stray thumb costs nothing.
+    if (this.sure?.index !== index || performance.now() > this.sure.until) {
+      this.sure = { index, until: performance.now() + SURE_FOR };
+      s.sound.tap();
+      return s.hud.notice(`Chạm lần nữa để trả ${price} đồng`, 'tien');
+    }
+    this.sure = null;
     const before = PLOTS.map((_, i) => s.state.shut(i) !== null);
-    const was = s.state.openLand(index);
-    if (!was) return s.sound.no();
+    const was = s.state.openLand(index)!;
     s.sound.harvest();
     s.sound.coin();
     PLOTS.forEach((p, i) => { if (before[i] && !s.state.shut(i)) s.bits.throw('leaf', 12, new Vector3(p.x, floorHeight(p) + 0.5, p.z), new Vector3(0, 1.6, 0), 1.2, floorHeight(p)); });

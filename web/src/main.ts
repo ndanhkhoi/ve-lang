@@ -45,12 +45,23 @@ const used = (light: boolean) => (path: string): boolean => {
 /** What has a light copy for phones. */
 const HEAVY = /^(models|characters|textures|plants)\//;
 
+/** When the page last came back to the front, and how long after that a loss is still the system's doing, in milliseconds. */
+let shownAt = -Infinity;
+const JUST_BACK = 5000;
+document.addEventListener('visibilitychange', () => { if (!document.hidden) shownAt = performance.now(); });
+
+/** How far the picture has to be turned down. Forgotten after a day: the phone may only have had too much else open. */
+function easeNow(): number {
+  const [ease, when] = (store.get(KEY.ease) ?? '').split(' ').map(Number);
+  return ease && Date.now() - when < 86_400_000 ? Math.min(2, ease) : 0;
+}
+
 /** The device has run out of graphics memory: come back by itself with a lighter picture. The farm was saved after the last change. */
 function recover(game: Game, ease: number): void {
   // A page in the background loses its graphics without being at fault.
   if (document.hidden) return void document.addEventListener('visibilitychange', () => location.reload(), { once: true });
   if (ease === 2) return game.failed('Máy này hết bộ nhớ đồ họa. Vườn đã lưu rồi, bạn đóng bớt ứng dụng khác rồi mở lại game nghen.');
-  store.set(KEY.ease, String(ease + 1));
+  if (performance.now() - shownAt > JUST_BACK) store.set(KEY.ease, `${ease + 1} ${Date.now()}`);
   location.reload();
 }
 
@@ -82,7 +93,7 @@ async function boot(): Promise<void> {
   if (import.meta.env.PROD) keepUpdated(() => game?.working ?? false);
   document.querySelector('#version')!.textContent = `Phiên bản: ${__APP_VERSION__}`;
 
-  const ease = Math.min(2, Number(store.get(KEY.ease)) || 0);
+  const ease = easeNow();
   const light = matchMedia('(pointer: coarse)').matches || ease > 0 || store.isOn(KEY.plain);
   let renderer;
   try {

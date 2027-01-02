@@ -3,6 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { thinNear } from '../gfx/materials';
 import type { Gender } from '../rules/farm-state';
 import { Actor } from './actor';
+import { pressHair } from './hat-hair';
 import { ticketTray } from './seller';
 
 /** The people of the story and how each of them stands when nothing is going on. */
@@ -10,7 +11,8 @@ const ROLES = {
   'player-nu': 'standing_idle', 'player-nam': 'standing_idle', ma: 'breathing_idle', ba: 'neutral_idle', ti: 'happy_idle', 'bac-ba': 'bored_idle', 'co-sau': 'standing_idle',
 } as const;
 export const CAST = Object.keys(ROLES);
-const HEIGHTS = { 'player-nu': 1.6, 'player-nam': 1.7, ti: 1.32, 'bac-ba': 1.66 } as const;
+/** How tall they are, for a hat to sit right; bác Ba's sits higher and further back, over thick hair. */
+const HEIGHTS = { 'player-nu': 1.6, 'player-nam': 1.7, ti: 1.32, 'bac-ba': 1.715 } as const;
 
 export type Troupe = { leads: Record<Gender, Actor>; people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba' | 'co-sau', Actor>; clips: Map<string, AnimationClip>; rainHats: Object3D[] };
 
@@ -30,14 +32,14 @@ export async function callCast(models: GLTFLoader, manager: LoadingManager): Pro
   });
   const wear = (name: keyof typeof HEIGHTS) => {
     const worn = hat.scene.clone();
-    worn.position.set(0, HEIGHTS[name] - 0.135, 0.02);
+    worn.position.set(0, HEIGHTS[name] - 0.135, name === 'bac-ba' ? -0.025 : 0.02);
     worn.rotation.x = -0.1;
     all[name].carry(worn, 'Head');
     return worn;
   };
   for (const name of ['player-nu', 'player-nam'] as const) {
     all[name].learnGrip();
-    wear(name);
+    pressHair(all[name].root, wear(name));
   }
   // Those who stand about outside put one on when it rains.
   const rainHats = (['ti', 'bac-ba'] as const).map(wear);

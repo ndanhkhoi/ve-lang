@@ -103,7 +103,7 @@ export function showTarget(s: Session, found: Target): void {
   if (found.kind === 'find') return s.hud.prompt(FORAGE_LABEL[forageOn(s.state.day)[found.index]!]!, forageOn(s.state.day)[found.index]!);
   const { pest } = s.state.plots[found.index];
   const shut = s.state.shut(found.index);
-  if (shut) { const price = s.state.priceOf(shut); return s.hud.prompt(`${LAND[shut.kind].label}, ${price} đồng`, LAND[shut.kind].picture, s.state.money >= price); }
+  if (shut) { const price = s.state.priceOf(shut); return s.hud.prompt(`${LAND[shut.kind].label}, ${price}\u00a0đồng`, LAND[shut.kind].picture, s.state.money >= price); }
   const take = s.state.toTake(found.index, s.held, s.seed);
   if (take) return s.hud.prompt(takeLabel(take), isTool(take) ? take : `giong-${take}`);
   const action = s.state.nextAction(found.index, s.held);
