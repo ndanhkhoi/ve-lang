@@ -176,6 +176,14 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   room.quad([V(x0 + 0.1, top - 0.02, back), V(x0 + 0.1, top - 0.02, z1), V(x1 - 0.1, top - 0.02, z1), V(x1 - 0.1, top - 0.02, back)], [[0, 0], [1, 0], [1, 1], [0, 1]], dim('#2c2018'));
   room.quad([V(x0 + 0.1, floor + 0.01, z1), V(x0 + 0.1, floor + 0.01, back), V(x1 - 0.1, floor + 0.01, back), V(x1 - 0.1, floor + 0.01, z1)], [[0, 0], [1, 0], [1, 1], [0, 1]], dim('#7a4632'));
   for (const x of [x0 + 0.1, x1 - 0.1]) room.block(V(0.02, top - floor, 1.75), at(x, (top + floor) / 2, back + 0.87), dim('#4b3626'));
+  // What shows through the open door: a wall of boards, tiles on the floor, a cupboard with brass knobs and two pictures behind glass.
+  const inside = random(63);
+  for (let x = door[0] - 0.9; x < door[1] + 0.9; x += 0.165) room.block(V(0.152, top - floor - 0.05, 0.02), at(x, (top + floor) / 2, back + 0.02), dim('#66503c').multiplyScalar(inside(0.68, 1)));
+  for (let x = door[0] - 0.8; x < door[1] + 0.8; x += 0.3) for (let z = back + 0.18; z < z1; z += 0.3) room.block(V(0.285, 0.01, 0.285), at(x, floor + 0.014, z), dim('#a2593c').multiplyScalar(inside(0.78, 1.12)));
+  const shelf = door[1] - 0.1;
+  room.block(V(0.72, 1.55, 0.36), at(shelf, floor + 0.78, back + 0.24), dim('#5a331c')).block(V(0.8, 0.06, 0.42), at(shelf, floor + 1.58, back + 0.24), dim('#744726'));
+  for (const s of [-1, 1]) room.block(V(0.31, 1.32, 0.02), at(shelf + s * 0.17, floor + 0.8, back + 0.43), dim('#7a4a28')).block(V(0.22, 0.5, 0.012), at(shelf + s * 0.17, floor + 1.1, back + 0.444), dim('#8f9a8c')).block(V(0.025, 0.06, 0.02), at(shelf + s * 0.04, floor + 0.78, back + 0.45), dim('#d8b04a'));
+  for (const [x, sky, earth] of [[door[0] + 0.12, '#8fb6c4', '#6f8f4a'], [door[0] + 0.62, '#d8b98a', '#4f7a5a']] as const) room.block(V(0.42, 0.32, 0.02), at(x, floor + 1.86, back + 0.05), dim('#a8843c')).block(V(0.36, 0.14, 0.02), at(x, floor + 1.92, back + 0.058), dim(sky)).block(V(0.36, 0.12, 0.02), at(x, floor + 1.79, back + 0.058), dim(earth));
   const altar = back + 0.3;
   // Two small lamps that are never put out.
   for (const x of [-0.42, 0.42]) fires.fruit(V(middle + x * 0.9, floor + 1.27, altar + 0.12), V(0.012, 0.026, 0.012), () => new Color(7, 3.6, 1), undefined, 8, 6);
@@ -276,7 +284,7 @@ export function buildHouse(scene: Scene, textures: Textures, small: boolean): { 
   // A nón lá hangs on a nail by its chin strap, and so its brim tips away from the post; hoops show through the leaf.
   for (const x of [bays[0], bays[3]]) {
     const [brim, top] = [V(x, 1.66, pz1 + 0.1), V(x + 0.01, 1.6, pz1 + 0.28)];
-    goods.tube(Array.from({ length: 13 }, (_, i) => brim.clone().lerp(top, i / 12)), (t) => 0.21 * (1 - t) + 0.004, (t) => hex(Math.round(t * 12) % 2 ? '#c9b787' : '#a8935f'), 20);
+    goods.tube(Array.from({ length: 13 }, (_, i) => brim.clone().lerp(top, i / 12)), (t) => 0.21 * (1 - t) + 0.004, (t) => hex(Math.round(t * 12) % 2 ? '#e0c68a' : '#cdb078'), 20);
     for (const s of [-1, 1]) goods.tube([V(x + s * 0.17, 1.72, pz1 + 0.1), V(x + s * 0.06, 1.88, pz1 + 0.1), V(x, 1.95, pz1 + 0.09)], () => 0.006, () => hex('#7a3f5a'), 5);
   }
   goods.block(V(0.26, 0.17, 0.008), at(door[1] + 0.2, floor + 1.58, z1 + 0.035), hex('#a8231d'));

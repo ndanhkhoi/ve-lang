@@ -47,8 +47,10 @@ export function findTarget(s: Session, seller: Seller, villagers: Villagers, row
   if (gap(NEST) < Math.min(best, 1)) { best = gap(NEST); found = { kind: 'nest' }; }
   if (gap(COOKING) < Math.min(best, 1)) { best = gap(COOKING); found = { kind: 'kitchen' }; }
   if (gap(BUFFALO) < 2.1 && !found) found = { kind: 'buffalo' };
-  if (seller.here && gap(seller.at) < Math.min(best, 1.5)) { best = gap(seller.at) - 0.3; found = { kind: 'seller' }; }
-  const neighbour = villagers.near(ahead, Math.min(best, 1.5));
+  // Somebody who happens to walk past does not take the shop's place on the button.
+  const passing = Math.min(best, found?.kind === 'spot' && found.id === 'bac-ba' ? 0.6 : 1.5);
+  if (seller.here && gap(seller.at) < passing) { best = gap(seller.at) - 0.3; found = { kind: 'seller' }; }
+  const neighbour = villagers.near(ahead, Math.min(best, passing));
   if (neighbour) { best = neighbour.gap - 0.3; found = { kind: 'neighbour', id: neighbour.id }; }
   for (const stall of STALLS) if (gap(stall) < 3.1 && !found) found = { kind: 'market' };
   const finds = forageOn(s.state.day);

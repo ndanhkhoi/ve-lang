@@ -87,6 +87,9 @@ export function plantTrees(b: Builder): void {
   const south = (t: number, deep: number): Point => ({ x: -96 + t * 66, z: 28.5 + r(0, deep) });
   grove('coconut', 8.2, [...line(70, (t) => horizon(t, 9), [1.1, 1.7]), ...line(40, (t) => across(t, 10), [1, 1.5]), ...line(34, (t) => south(t, 9), [0.9, 1.4])]);
   grove('banana', 3.9, [...line(60, (t) => horizon(t, 4), [1.3, 2.1]), ...line(40, (t) => across(t, 5), [1, 1.6]), ...line(44, (t) => south(t, 5), [0.9, 1.4])]);
+  // And far behind the river bank another row, hardly more than a shade in the haze.
+  grove('coconut', 8.2, Array.from({ length: few(36) }, (_, i) => ({ x: -128 - r(0, 10), z: -50 + (i / few(36)) * 92 + r(-2, 2), y: 0, scale: r(1.4, 1.9) })));
+  grove('coconut', 8.2, Array.from({ length: few(40) }, (_, i) => ({ x: -100 + (i / few(40)) * 130, z: 62 + r(0, 12), y: 0, scale: r(1.2, 1.7) })));
   // The lane runs on into the trees behind the last fence.
   const west = (count: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-92, -76), z: r(14, 30), scale: r(...scale) })).filter((p) => Math.abs(p.z - 17.7) > 1.6);
   grove('banana', 3.9, west(16, [0.9, 1.4]));

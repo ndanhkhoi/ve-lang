@@ -114,11 +114,16 @@ export function gable({ roof, fringe, ...rest }: Parts, middle: Vector3, wide: n
     const [high, low] = [k / courses, Math.min(1, (k + 1.25) / courses)];
     const lift = 0.05 + (courses - k) * 0.004;
     roof.sheet([x0, (x0 + x1) / 2, x1].map((x) => [at(high, x, lift + 0.035), at(low, x, lift + 0.02)]), (i, j) => [[x0, (x0 + x1) / 2, x1][i], k * 0.37 + j * 0.45], (_, j) => shade(hex('#ffffff'), r(0.86, 1.06) * (j ? 0.88 : 1)));
-    for (let x = x0; x < x1 - 0.05; x += 0.4) {
-      const e = Math.min(x + 0.46, x1 + 0.05); const drop = r(0.12, 0.2);
-      const [a, b] = [at(low - 0.04, x, lift + 0.035), at(low - 0.04, e, lift + 0.035)];
-      const hang = V(0, -drop * 0.72, s * drop * 0.75);
-      fringe.quad([a, b, b.clone().add(hang), a.clone().add(hang)], [[0, 1], [1, 1], [1, 0.3], [0, 0.3]], shade(STRAW, r(0.8, 1.12)));
+    // Bundles of leaf laid like scales over it, each a little crooked and of its own age, hanging free at the lower end.
+    const count = Math.ceil(wide / 0.34);
+    for (let i = 0; i < count; i++) {
+      const half = r(0.24, 0.34);
+      const x = Math.min(Math.max(x0 + ((i + 0.5 + r(-0.3, 0.3)) / count) * wide, x0 + half - 0.06), x1 - half + 0.06);
+      const [top, foot] = [Math.max(0, high - r(0.02, 0.08)), low + r(-0.01, 0.05)];
+      const over = lift + r(0.045, 0.075);
+      const tone = r(0.95, 1.75);
+      const [a, b] = [at(foot, x - half, over - (k === courses - 1 ? 0.07 : 0)), at(foot, x + half, over + r(-0.02, 0.02) - (k === courses - 1 ? 0.07 : 0))];
+      fringe.quad([a, b, at(top, x + half, over), at(top, x - half, over)], [[0, 0], [1, 0], [1, 1], [0, 1]], STRAW.clone().multiply(new Color(tone, tone * r(0.94, 1), tone * r(0.84, 1))));
     }
   }
   const ridge = V(0, middle.y + rise + 0.1, middle.z);

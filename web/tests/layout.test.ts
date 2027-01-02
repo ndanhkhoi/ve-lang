@@ -63,3 +63,23 @@ it('joins the whole hamlet into one loop over the log bridge and the lane', () =
 it('keeps everybody outside every house', () => {
   for (const { x, z } of Object.values(NEIGHBOURS)) expect(canStand({ x, z })).toBe(false);
 });
+
+it('leaves no hole between the things in the yard that somebody could step into and not out of', () => {
+  const fine = 0.1;
+  const key = (i: number, j: number) => `${i},${j}`;
+  const open = (i: number, j: number) => canStand({ x: i * fine, z: j * fine });
+  const inYard = (i: number, j: number) => i >= -95 && i <= 90 && j >= 40 && j <= 168;
+  const reached = new Set([key(0, 135)]);
+  const edge: [number, number][] = [[0, 135]];
+  for (let next = edge.pop(); next; next = edge.pop()) {
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const [i, j] = [next[0] + di, next[1] + dj];
+      if (!inYard(i, j) || reached.has(key(i, j)) || !open(i, j)) continue;
+      reached.add(key(i, j));
+      edge.push([i, j]);
+    }
+  }
+  const shut: string[] = [];
+  for (let i = -95; i <= 90; i++) for (let j = 40; j <= 168; j++) if (open(i, j) && !reached.has(key(i, j))) shut.push(`${(i * fine).toFixed(1)} ${(j * fine).toFixed(1)}`);
+  expect(shut).toEqual([]);
+});

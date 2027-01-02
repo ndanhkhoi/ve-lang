@@ -197,6 +197,11 @@ function concrete(textures: Textures): MeshStandardMaterial {
       // Rain turns it dark and lets puddles stand where it has sunk.
       float pool = wet * smoothstep(0.34, 0.22, stain);
       diffuseColor.rgb *= 1.0 - 0.42 * wet - 0.12 * pool;
+      // Old repairs and wet leaves have left blotches, and some corners have scaled off.
+      float blotch = smoothstep(0.1, 0.9, sin(vFogPlace.x * 1.9 + 2.2 * sin(vFogPlace.z * 2.7 + vFogPlace.x * 0.6)) * sin(vFogPlace.z * 3.1 + vFogPlace.x * 0.8) + 1.3 * (grain - 0.3));
+      diffuseColor.rgb *= 1.0 - 0.09 * blotch;
+      float scaled = smoothstep(0.02, 0.05, slab * 0.5 - 0.3 + 0.16 * sin(vFogPlace.x * 3.7 + 1.3 * sin(vFogPlace.z * 4.0)) * sin(vFogPlace.z * 5.3 + slab * 9.0) + 0.1 * (grain - 0.3));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.26, 0.2) * (0.5 + 1.5 * grain), 0.55 * scaled);
       // A dull track down the middle where everybody walks.
       diffuseColor.rgb *= 0.9 + 0.14 * smoothstep(0.1, 0.5, abs(rim - 0.45));`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor, mix(0.5, 0.08, pool), wet);`);
