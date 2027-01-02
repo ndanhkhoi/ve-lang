@@ -144,12 +144,14 @@ const HABITS: Record<Habit, (t: number) => { Right?: Reach; Left?: Reach; /** Ho
   clasp: (t) => { const y = -0.35 + 0.01 * Math.sin(t * 1.1); return { Right: { at: [-0.14, y, 0.2], elbow: [0.8, -0.5, -0.3] }, Left: { at: [-0.13, y - 0.02, 0.22], elbow: [0.8, -0.5, -0.3] } }; },
 };
 
+/** The neck of somebody who stands straight is a little behind the hips, in radians. */
+const UPRIGHT = 0.05;
 /** How far something upright leans backwards, in radians. */
 const lean = (up: Vector3) => Math.atan2(-up.z, up.y);
 
 export class FarmPoser {
   private bones = {} as Record<Bone, Object3D>;
-  /** How this person's back leans as drawn, before any movement plays. */
+  /** How this person's back leans when they stand well: as drawn, but never further back than `UPRIGHT`. */
   private drawn = 0;
   /** Straight ahead for the face, in the head's own space. */
   private ahead = V(0, 0, 1);
@@ -161,7 +163,7 @@ export class FarmPoser {
       // The pose the skin was fitted in, whatever the bones are doing by now.
       const fitted = (bone: Bone) => node.skeleton.boneInverses[node.skeleton.bones.indexOf(this.bones[bone] as ThreeBone)].clone().invert();
       const at = (bone: Bone) => new Vector3().setFromMatrixPosition(fitted(bone));
-      this.drawn = lean(at('Neck').sub(at('Hips')));
+      this.drawn = Math.min(lean(at('Neck').sub(at('Hips'))), UPRIGHT);
       this.ahead = V(0, 0, 1).applyQuaternion(new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(fitted('Head'))).invert());
     });
   }
@@ -239,6 +241,11 @@ export class FarmPoser {
       const foot = bones[`${name}Foot`];
       return { name, x: name === 'Left' ? 1 : -1, foot, at: this.where(foot), sole: foot.getWorldQuaternion(new Quaternion()) };
     });
+    // The movements leave one foot well in front of the other, which bends both knees: brought nearly level.
+    const gap = legs[0].at.clone().sub(legs[1].at).dot(ahead);
+    // And some push the hips out in front: the feet go under them.
+    const behind = this.where(bones.Hips).sub(legs[0].at.clone().lerp(legs[1].at, 0.5)).dot(ahead) - 0.02 * size;
+    legs.forEach(({ x, at }) => at.addScaledVector(ahead, (Math.max(behind, 0) * 0.8 - x * gap * 0.3) * amount));
     bones.Hips.position.copy(bones.Hips.parent!.worldToLocal(this.where(bones.Hips).add(direction(side * 0.034, 0, 0).multiplyScalar(size))));
     bones.Hips.updateWorldMatrix(false, true);
     for (const [name, roll, yaw] of [['Hips', 0.06, -0.06], ['Spine', -0.04, 0.03], ['Spine1', -0.035, 0.03], ['Spine2', -0.02, 0.03], ['Neck', 0.01, 0], ['Head', 0.015, 0.04]] as const) {
@@ -250,7 +257,7 @@ export class FarmPoser {
       const long = (hip.distanceTo(knee) + knee.distanceTo(this.where(foot))) * (0.997 - 0.012 * (amount - side * x));
       return at.y + Math.sqrt(Math.max(long * long - (hip.x - at.x) ** 2 - (hip.z - at.z) ** 2, 0)) - hip.y;
     }));
-    bones.Hips.position.copy(bones.Hips.parent!.worldToLocal(this.where(bones.Hips).add(V(0, Math.min(Math.max(rise, -0.03), 0.06) * amount, 0))));
+    bones.Hips.position.copy(bones.Hips.parent!.worldToLocal(this.where(bones.Hips).add(V(0, Math.min(Math.max(rise, -0.03), 0.11) * amount, 0))));
     bones.Hips.updateWorldMatrix(false, true);
     for (const { name, x, foot, at, sole } of legs) {
       const free = (amount - side * x) / 2;

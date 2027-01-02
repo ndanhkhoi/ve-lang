@@ -30,6 +30,8 @@ export class Villagers {
 
   actor(id: NeighbourId): Actor | null { return this.all.get(id)?.actor ?? null; }
 
+  get everybody(): Actor[] { return [...this.all.values()].map(({ actor }) => actor); }
+
   /** The nearest one within `reach` who is out of doors. */
   near(p: Point, reach: number): { id: NeighbourId; gap: number } | null {
     let best: { id: NeighbourId; gap: number } | null = null;

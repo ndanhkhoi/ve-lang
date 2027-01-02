@@ -38,7 +38,7 @@ export class Village {
   light(dark: number): void {
     const on = Math.min(1, Math.max(0, (dark - 0.15) * 2));
     this.panes.emissiveIntensity = on * 1.6;
-    for (const lamp of this.lamps) lamp.intensity = on * 17;
+    for (const lamp of this.lamps) lamp.intensity = on * 24;
   }
 
   private add(geometry: BufferGeometry, material: Material, cast = true): Mesh {
@@ -90,14 +90,14 @@ export class Village {
       part.updateMatrix();
       copy.applyMatrix4(turn.clone().multiply(part.matrix));
     }
-    this.lamp(x, 2, z - 1.9);
-    this.lamp((HOUSE.x0 + HOUSE.x1) / 2, 2.05, PORCH.z1 - 0.7);
+    this.lamp(x, 2.2, z - 3.1);
+    this.lamp((HOUSE.x0 + HOUSE.x1) / 2, 2.2, PORCH.z1 + 0.5);
   }
 
   /** Every lamp costs every surface a little, so a phone only gets the one on our own porch. */
   private lamp(x: number, y: number, z: number): void {
     if (this.small && Math.abs(x) > 10) return;
-    const lamp = new PointLight('#ffb765', 0, 13, 1.5);
+    const lamp = new PointLight('#ffb765', 0, 17, 1.1);
     lamp.position.set(x, y, z);
     this.scene.add(lamp);
     this.lamps.push(lamp);
@@ -124,7 +124,10 @@ export class Village {
     const heads = POLES.map((p) => {
       const y = groundHeight(p);
       // Cột bê tông ly tâm: a round post that tapers, darker where the rain splashes it, with two hoops.
-      shape.tube([0, 0.25, 0.7, 2, 4.5, 6.8].map((h) => V(p.x, y - 0.2 + h, p.z)), (t) => 0.15 - 0.06 * t, (t) => grey.clone().multiplyScalar(0.66 + 0.36 * Math.min(1, t * 5)), 14);
+      shape.tube([0, 0.25, 0.7, 2, 4.5, 6.8].map((h) => V(p.x, y - 0.2 + h, p.z)), (t) => 0.15 - 0.06 * t, (t) => grey.clone().lerp(hex('#5f6b3f'), 0.6 * Math.max(0, 1 - t * 9)).multiplyScalar(0.62 + 0.3 * Math.min(1, t * 5) + 0.1 * Math.sin(t * 41 + p.x)), 14);
+      // Its number, and the sign that keeps children from climbing it.
+      for (const s of [-1, 1]) shape.block(V(0.13, 0.17, 0.012), at(p.x, y + 1.72, p.z + s * 0.137), hex('#d9b02e')).block(V(0.05, 0.1, 0.014), at(p.x, y + 1.72, p.z + s * 0.139), hex('#9c2a20'));
+      shape.tube([V(p.x, y + 2.3, p.z), V(p.x, y + 2.35, p.z)], () => 0.142, () => hex('#5d5f5e'), 12);
       for (const h of [5.5, 6.25]) shape.tube([V(p.x, y + h, p.z), V(p.x, y + h + 0.05, p.z)], () => 0.112, () => hex('#4d4f50'), 12);
       shape.block(V(0.08, 0.1, 1.1), at(p.x, y + 6.4, p.z), hex('#6d6a63'));
       return V(p.x, y + 6.5, p.z);

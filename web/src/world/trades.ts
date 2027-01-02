@@ -223,7 +223,22 @@ function stall(light: boolean, which: number): Parts {
   for (const x of which ? [-1.1, 1.05] : [-0.8, -0.55, 0.6, 0.85]) for (let i = 0; i < 6; i++) plain.fruit(V(x + (i % 2 ? 0.022 : -0.022), high - 0.12 - i * 0.055, -deep), V(0.03, 0.028, 0.03), () => hex('#e9dfcf'), undefined, 7, 5);
   // Shelf and sacks behind the seller.
   timber.block(V(2.4, 0.03, 0.32), place(0, 0.82, deep - 0.16), shade(PLANK, 0.85));
-  for (let i = 0; i < 4; i++) { const x = -0.9 + i * 0.6; plain.tube([0, 0.2, 0.7, 1].map((t) => V(x, 0.835 + 0.3 * t, deep - 0.16)), (t) => [0.11, 0.135, 0.125, 0.07][Math.round(t * 3)], (t) => shade(hex(i % 2 ? '#c9ae82' : '#b9c0ac'), 0.8 + 0.25 * t), 11); }
+  for (let i = 0; i < 4; i++) {
+    const [x, z, size] = [-0.92 + i * 0.6 + r(-0.07, 0.07), deep - 0.16, r(0.8, 1.15)];
+    const stock = (i * 2 + which) % 3;
+    if (stock === 0) {
+      // A glazed jar of mắm, its mouth tied up in red cloth.
+      plain.tube([0, 0.1, 0.45, 0.8, 1].map((t) => V(x, 0.835 + 0.25 * size * t, z)), (t) => [0.07, 0.1, 0.125, 0.085, 0.06][Math.round(t * 4)] * size, (t) => shade(hex('#6e3a1c'), 0.7 + 0.55 * t), 12);
+      plain.fruit(V(x, 0.835 + 0.25 * size, z), V(0.075, 0.03, 0.075).multiplyScalar(size), () => hex('#a8322a'), undefined, 10, 5);
+    } else if (stock === 1) {
+      // A slumped sack with a tied neck.
+      plain.fruit(V(x, 0.94, z), V(0.16, 0.13, 0.13).multiplyScalar(size), (_, v) => shade(hex('#cbb485'), 0.72 + 0.4 * v), undefined, 11, 7);
+      plain.tube([V(x, 1.02, z), V(x + 0.01, 1.06, z), V(x + 0.03, 1.12, z)], (t) => 0.035 + 0.03 * t * t, () => hex('#b79f70'), 8);
+    } else {
+      basket(plain, V(x, 0.835, z), 0.15 * size, 0.13);
+      for (let k = 0; k < 6; k++) plain.fruit(V(x + Math.cos(k * 1.05) * 0.08, 0.965 + (k % 2) * 0.03, z + Math.sin(k * 1.05) * 0.08), V(0.045, 0.04, 0.045), () => hex(which ? '#d8a23a' : '#8a9a3c'), undefined, 8, 5);
+    }
+  }
   plain.tube([V(1.1, 1.72, -deep), V(1.1, 1.52, -deep)], () => 0.004, () => BAMBOO, 4);
   return parts;
 }
