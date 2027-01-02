@@ -7,6 +7,7 @@ import { CROCKS } from '../rules/homestead';
 import { Builder, type Spot, UP, V } from './builder';
 import { nearPath, plotGap } from './greenery';
 import { ALTARS, BASINS, BICYCLES, COOP, CROCK_PLACES, DRYING, DRYING_HIGH, floorHeight, groundHeight, HAMMOCK, HAYSTACK, HOUSE, JARS, KITCHEN, NEIGHBOURS, PORCH, PORCH_FLOOR, shore, TARPS, TEA, TRELLIS } from './layout';
+import { luffaTrellis } from './trellis';
 
 /** Everything that stands about in yards, on the lane and at the market. Returns the crocks that appear once they are bought. */
 export function furnish(b: Builder): Group[] {
@@ -85,7 +86,9 @@ export function furnish(b: Builder): Group[] {
   put('thau-ca', [{ ...BASINS, turn: 0.1 }]);
   for (const kind of ['garlic', 'corn'] as const) put(kind, DRYING.filter((d) => d.kind === kind).map((d) => ({ ...d, y: DRYING_HIGH, scale: 0.85 })));
   put('coop', [{ ...COOP, turn: 0 }]);
-  put('gian-muop', [{ ...TRELLIS, turn: 0 }]);
+  const trellis = b.craft.stand(luffaTrellis(b.craft.light));
+  trellis.position.set(TRELLIS.x, groundHeight(TRELLIS), TRELLIS.z);
+  b.scene.add(trellis);
   put('haystack', [{ ...HAYSTACK, turn: 0.6 }]);
   put('shrine', [{ x: (HOUSE.x0 + HOUSE.x1) / 2, z: HOUSE.z1 - 1.4, y: PORCH_FLOOR, turn: 0 }]);
   put('stove-bench', [{ x: KITCHEN.x0 + 1.15, z: KITCHEN.z0 + 0.5, turn: Math.PI, scale: 0.84 }]);
