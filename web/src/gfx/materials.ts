@@ -325,11 +325,11 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       vec2 raft = vFogPlace.xz * 0.75 + 0.5 * sin(vFogPlace.zx * 1.9 + 0.12 * worldTime);
       float weed = still - 0.5 + 0.26 * sin(raft.x * 1.7 + 1.9 * sin(raft.y * 1.3)) * sin(raft.y * 1.9) + 0.2 * sin(vFogPlace.x * 7.3 + 2.0 * sin(vFogPlace.z * 5.1)) * sin(vFogPlace.z * 8.1);
       // Close by every leaf is a little disc of its own; from further off they run together.
-      vec2 grid = vFogPlace.xz * 30.0 + 0.4 * sin(vFogPlace.zx * 11.0);
+      vec2 grid = mat2(0.83, 0.56, -0.56, 0.83) * vFogPlace.xz * 30.0 + 1.1 * sin(vFogPlace.zx * 5.3) + 0.5 * sin(vFogPlace.zx * 13.0);
       vec2 cell = floor(grid);
       vec2 toss = fract(sin(vec2(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)))) * 43758.5453);
-      float disc = length(fract(grid) - 0.5 - 0.3 * (toss - 0.5)) - 0.3 - 0.16 * toss.x;
-      float blend = smoothstep(2.5, 7.0, vFogDepth);
+      float disc = length(fract(grid) - 0.5 - 0.5 * (toss - 0.5)) - 0.2 - 0.3 * toss.x;
+      float blend = smoothstep(1.8, 4.5, vFogDepth);
       float leaf_ = mix(toss.y, 0.5, blend);
       float duckweed = smoothstep(0.0, 0.2, weed) * mix(1.0 - smoothstep(-0.06, 0.06, disc), 0.8, max(blend, 0.75 * smoothstep(0.1, 0.45, weed)));
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.17, 0.26, 0.05), vec3(0.3, 0.4, 0.1), leaf_), duckweed * 0.9);
