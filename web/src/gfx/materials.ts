@@ -352,8 +352,8 @@ export function weathered(material: MeshStandardMaterial, grain: Texture): void 
         vec3 fine = texture2D(grainMap, on * 1.9).rgb;
         vec3 wide = texture2D(grainMap, on * 0.43 + 0.37).rgb;
         flecks = (dot(fine, vec3(0.5, 0.4, 0.1)) * 0.65 + dot(wide, vec3(0.5, 0.4, 0.1)) * 0.35 - 0.104) * 2.8 * (1.0 - smoothstep(6.0, 13.0, vFogDepth));
-        diffuseColor.rgb *= 1.0 + 1.8 * flecks;
-      }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - flecks * 1.3, 0.05, 1.0);');
+        diffuseColor.rgb *= 1.0 + 0.7 * flecks;
+      }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - flecks * 0.6, 0.05, 1.0);');
   };
   material.customProgramCacheKey = () => `weathered ${before.toString().length}`;
 }

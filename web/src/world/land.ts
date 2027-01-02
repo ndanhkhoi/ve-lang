@@ -20,9 +20,9 @@ export class Land {
 
   constructor(private b: Builder) {
     const turned = { vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
-    const earth = (color: string, roughness?: number) => b.textures.surface('soil', 1.5, { color, ...(roughness && { roughness }), ...turned });
+    const earth = (color: Color, roughness?: number) => b.textures.surface('soil', 1.5, { color, ...(roughness && { roughness }), ...turned });
     const furrowed = patch(0.1);
-    this.crowds = ([[furrowed, earth('#d8b99c')], [furrowed, earth('#b0917a', 0.8)], [patch(0.012), b.textures.surface('soil', 1.5, { color: new Color(2.5, 2.75, 2.7), ...turned })]] as const).map(([shape, material]) => {
+    this.crowds = ([[furrowed, earth(new Color(1.35, 1.1, 0.86))], [furrowed, earth(new Color(0.95, 0.76, 0.6), 0.8)], [patch(0.012), b.textures.surface('soil', 1.5, { color: new Color(2.5, 2.75, 2.7), ...turned })]] as const).map(([shape, material]) => {
       const crowd = new InstancedMesh(shape, material, PLOTS.length);
       crowd.receiveShadow = true;
       crowd.frustumCulled = false;

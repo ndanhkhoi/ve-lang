@@ -12,7 +12,7 @@ import { RainSplash } from './rain-splash';
 /** What the weather does to the light of the hour. */
 type Mood = { sun: number; sky: number; around: number; fill: number; haze: string; grey: number; thick: number; wind: number; clouds: number };
 const MOODS: Record<WeatherId, Mood> = {
-  nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#cfe6ee', grey: 0, thick: 0.0085, wind: 0.75, clouds: 0.26 },
+  nang: { sun: 1, sky: 1, around: 1, fill: 1, haze: '#b8dcf4', grey: 0, thick: 0.0085, wind: 0.75, clouds: 0.26 },
   gat: { sun: 1.1, sky: 1.06, around: 1.06, fill: 1.1, haze: '#f0e8cc', grey: 0.15, thick: 0.008, wind: 0.35, clouds: 0.1 },
   mua: { sun: 0.05, sky: 0.36, around: 0.84, fill: 1.60, haze: '#b4c8cf', grey: 0.78, thick: 0.016, wind: 1.3, clouds: 0 },
   dong: { sun: 0.14, sky: 0.4, around: 0.97, fill: 1.59, haze: '#8b9fab', grey: 0.75, thick: 0.02, wind: 2.3, clouds: 0 },
@@ -24,9 +24,9 @@ const HOURS = [
   { at: 4.8, sun: '#a9ccff', power: 2.4, around: 0.18, fill: 1.05, haze: '#2f5070', sky: '#27466c', glow: 1, stars: 1 },
   { at: 5.5, sun: '#ffae84', power: 0.8, around: 0.85, fill: 1.3, haze: '#c2a8b4', sky: '#8a8fb8', glow: 1.35, stars: 0.1 },
   { at: 6.2, sun: '#ffbe80', power: 5.2, around: 0.86, fill: 1.0, haze: '#f5d8b8', sky: '#e6d3cc', glow: 1.3, stars: 0 },
-  { at: 7.5, sun: '#ffdba8', power: 5.7, around: 0.78, fill: 0.72, haze: '#d3e9ee', sky: '#fbf7ee', glow: 1.14, stars: 0 },
-  { at: 10, sun: '#fff0d8', power: 5.6, around: 0.8, fill: 0.7, haze: '#cfe6f0', sky: '#ffffff', glow: 1.06, stars: 0 },
-  { at: 14, sun: '#fff0d8', power: 5.6, around: 0.8, fill: 0.7, haze: '#cfe6f0', sky: '#ffffff', glow: 1.06, stars: 0 },
+  { at: 7.5, sun: '#ffdba8', power: 5.7, around: 0.78, fill: 0.72, haze: '#c4e2f2', sky: '#fbf7ee', glow: 1.14, stars: 0 },
+  { at: 10, sun: '#fff0d8', power: 5.6, around: 0.8, fill: 0.7, haze: '#b8dcf4', sky: '#ffffff', glow: 1.06, stars: 0 },
+  { at: 14, sun: '#fff0d8', power: 5.6, around: 0.8, fill: 0.7, haze: '#b8dcf4', sky: '#ffffff', glow: 1.06, stars: 0 },
   { at: 16, sun: '#ffcb85', power: 5.7, around: 0.74, fill: 0.78, haze: '#f3dcae', sky: '#fbe6c6', glow: 1.3, stars: 0 },
   { at: 17.7, sun: '#ffab66', power: 5.0, around: 0.82, fill: 0.95, haze: '#f4c79c', sky: '#ecc4ae', glow: 1.38, stars: 0 },
   { at: 18.3, sun: '#ff9e74', power: 0.8, around: 0.62, fill: 1.2, haze: '#a88fa6', sky: '#a38fa8', glow: 1.35, stars: 0.15 },
@@ -75,8 +75,13 @@ export class Sky {
           vec3 c = texture2D(picture, vec2(atan(d.z, d.x) * 0.15915494 + 0.5 + worldTime * 0.00022, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb;
           float light = dot(c, vec3(0.3, 0.6, 0.1));
           c = mix(c, vec3(light) * vec3(0.95, 1.0, 1.04), grey) * 1.35 * tint;
-          float s = max(dot(d, sunWay), 0.0);
           float clear = 1.0 - grey;
+          // By day the gaps between the clouds are a deep clean blue, and the clouds white.
+          float day = clear * (1.0 - stars) * smoothstep(0.12, 0.45, sunWay.y);
+          float cloud = smoothstep(0.84, 1.02, c.r / max(c.b, 0.001));
+          vec3 blue = mix(vec3(0.34, 0.7, 1.2), vec3(0.06, 0.3, 0.95), smoothstep(0.0, 0.5, d.y));
+          c = mix(c, mix(blue, max(c, vec3(light * 1.5)) * vec3(1.0, 1.02, 1.05), cloud), 0.82 * day);
+          float s = max(dot(d, sunWay), 0.0);
           c += sunColor * (pow(s, 1500.0) * 9.0 + pow(s, 40.0) * 0.22 + pow(s, 6.0) * 0.1) * clear * (1.0 - stars);
           if (stars > 0.01) {
             vec3 cell = floor(d * 90.0);
@@ -86,7 +91,7 @@ export class Sky {
             float m = dot(d, moonWay);
             c += vec3(1.0, 0.97, 0.86) * (smoothstep(0.99962, 0.99972, m) * 1.3 + pow(max(m, 0.0), 260.0) * 0.16) * stars * clear;
           }
-          c = mix(c, haze * mix(vec3(1.0), glow, pow(s, 3.0)), exp(-max(d.y - 0.02, 0.0) * 6.5) * 0.92);
+          c = mix(c, haze * mix(vec3(1.0), glow, pow(s, 3.0)), exp(-max(d.y - 0.02, 0.0) * mix(6.5, 17.0, day)) * 0.92);
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
