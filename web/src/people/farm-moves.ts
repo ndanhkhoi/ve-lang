@@ -211,6 +211,53 @@ export class FarmPoser {
     if (raised > 0) this.turn(bones.Head, new Quaternion().setFromAxisAngle(across, raised));
   }
 
+  /**
+   * How somebody at ease stands: most of the weight on one leg, that hip a little higher and the shoulders tilted the other way,
+   * the free knee soft and its foot set out, the arms hanging bent. Every now and then the weight goes over to the other leg.
+   * `t` runs in seconds, `amount` from 0 to 1; `arms` is false for hands that have something else to do.
+   */
+  stance(t: number, amount: number, arms: boolean): void {
+    const { bones, root } = this;
+    root.updateWorldMatrix(true, true);
+    const facing = root.getWorldQuaternion(new Quaternion());
+    const direction = (x: number, y: number, z: number) => V(x, y, z).applyQuaternion(facing);
+    const size = this.where(bones.RightArm).distanceTo(this.where(bones.RightHand)) / 0.5;
+    const [up, ahead] = [direction(0, 1, 0), direction(0, 0, 1)];
+    /** 1 with all the weight on the left leg, -1 on the right one. */
+    const side = Math.tanh(3.2 * Math.sin(t * 0.27)) * amount;
+    const legs = (['Left', 'Right'] as const).map((name) => {
+      const foot = bones[`${name}Foot`];
+      return { name, x: name === 'Left' ? 1 : -1, foot, at: this.where(foot), sole: foot.getWorldQuaternion(new Quaternion()) };
+    });
+    bones.Hips.position.copy(bones.Hips.parent!.worldToLocal(this.where(bones.Hips).add(direction(side * 0.034, 0, 0).multiplyScalar(size))));
+    bones.Hips.updateWorldMatrix(false, true);
+    for (const [name, roll, yaw] of [['Hips', 0.06, -0.06], ['Spine', -0.04, 0.03], ['Spine1', -0.035, 0.03], ['Spine2', -0.02, 0.03], ['Neck', 0.01, 0], ['Head', 0.015, 0.04]] as const) {
+      this.turn(bones[name], new Quaternion().setFromAxisAngle(ahead, roll * side).multiply(new Quaternion().setFromAxisAngle(up, yaw * side)));
+    }
+    // The leg that carries the weight is straight: the hips ride as high as it lets them.
+    const rise = Math.min(...legs.map(({ name, x, foot, at }) => {
+      const [hip, knee] = [this.where(bones[`${name}UpLeg`]), this.where(bones[`${name}Leg`])];
+      const long = (hip.distanceTo(knee) + knee.distanceTo(this.where(foot))) * (0.997 - 0.012 * (amount - side * x));
+      return at.y + Math.sqrt(Math.max(long * long - (hip.x - at.x) ** 2 - (hip.z - at.z) ** 2, 0)) - hip.y;
+    }));
+    bones.Hips.position.copy(bones.Hips.parent!.worldToLocal(this.where(bones.Hips).add(V(0, Math.min(Math.max(rise, -0.03), 0.06) * amount, 0))));
+    bones.Hips.updateWorldMatrix(false, true);
+    for (const { name, x, foot, at, sole } of legs) {
+      const free = (amount - side * x) / 2;
+      // Lifted a little on the way from one place to the other.
+      const step = 4 * free * (1 - Math.min(free, 1)) * 0.018;
+      this.reach(bones[`${name}UpLeg`], bones[`${name}Leg`], foot, at.add(direction(x * (0.022 * free - 0.03) * amount, step, 0.06 * free - 0.012).multiplyScalar(size)), direction(x * (0.12 + 0.2 * free), 0, 1));
+      const now = foot.getWorldQuaternion(new Quaternion());
+      this.turn(foot, new Quaternion().setFromAxisAngle(up, x * (0.14 * free - 0.1) * amount).multiply(sole).multiply(now.invert()));
+      if (!arms) continue;
+      const arm = [bones[`${name}Arm`], bones[`${name}ForeArm`]];
+      const before = arm.map((bone) => bone.quaternion.clone());
+      const hang = this.where(arm[0]).add(direction(x * (0.075 + 0.03 * free), -0.462 + 0.012 * free, 0.05 + 0.055 * free).multiplyScalar(size));
+      this.reach(arm[0], arm[1], bones[`${name}Hand`], hang, direction(x * 0.55, 0, -1));
+      arm.forEach((bone, i) => bone.quaternion.copy(before[i].slerp(bone.quaternion.clone(), amount * 0.85)));
+    }
+  }
+
   /** Turns neck and head towards a place, as far as a neck goes; `amount` from 0 to 1. */
   glance(to: Vector3, amount: number): void {
     const { bones, root } = this;

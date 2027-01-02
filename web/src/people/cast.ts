@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { thinNear } from '../gfx/materials';
 import type { Gender } from '../rules/farm-state';
 import { Actor } from './actor';
-import { pressHair } from './hat-hair';
+import { pressHair, tieHat } from './hat-hair';
 import { ticketTray } from './seller';
 
 /** The people of the story and how each of them stands when nothing is going on. */
@@ -32,14 +32,17 @@ export async function callCast(models: GLTFLoader, manager: LoadingManager): Pro
   });
   const wear = (name: keyof typeof HEIGHTS) => {
     const worn = hat.scene.clone();
-    worn.position.set(0, HEIGHTS[name] - 0.135, name === 'bac-ba' ? -0.025 : 0.02);
-    worn.rotation.x = -0.1;
+    worn.position.set(0, HEIGHTS[name] - 0.115, name === 'bac-ba' ? -0.035 : 0);
+    // Tipped back a little, so the face stays in the light.
+    worn.rotation.x = -0.2;
     all[name].carry(worn, 'Head');
     return worn;
   };
   for (const name of ['player-nu', 'player-nam'] as const) {
     all[name].learnGrip();
-    pressHair(all[name].root, wear(name));
+    const worn = wear(name);
+    pressHair(all[name].root, worn);
+    tieHat(all[name].root, worn, name === 'player-nu' ? '#7d4a8c' : '#5b4630');
   }
   // Those who stand about outside put one on when it rains.
   const rainHats = (['ti', 'bac-ba'] as const).map(wear);

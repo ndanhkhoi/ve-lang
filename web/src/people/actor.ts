@@ -168,6 +168,8 @@ export class Actor {
   /** What the hands do when there is nothing else to do. */
   habit: Habit | null = null;
   private settledIn = 0;
+  /** How far this person has sunk into standing at ease. */
+  private eased = 0;
   private fan: Object3D | null = null;
   /** Quạt mo cau: cut from the sheath of an areca leaf, flat in the right hand. */
   private waveFan(): void {
@@ -267,7 +269,8 @@ export class Actor {
   update(delta: number): void {
     // From afar nobody sees that somebody moves only every other frame.
     this.owed += delta;
-    if (this.root.position.distanceToSquared(Actor.eye) > FAR * FAR && (this.skipped = !this.skipped)) return;
+    const near = this.root.position.distanceToSquared(Actor.eye) < FAR * FAR;
+    if (!near && (this.skipped = !this.skipped)) return;
     delta = this.owed;
     this.owed = 0;
     this.mixer.update(delta);
@@ -285,20 +288,23 @@ export class Actor {
     if (this.hold > 0.02) this.poser.balance(this.gripped.at, this.gripped.right, this.hold);
     this.still = this.gait.getClip().name.endsWith('idle') ? this.still + delta : 0;
     const idle = this.habit && !this.job && !this.move && !this.rail && this.still > 0.3 && !(this.talking && this.habit === 'tend');
+    const atEase = this.still > 0.25 && this.seat === null && !this.job && !this.move && !this.rail;
+    this.eased += ((atEase ? 1 : 0) - this.eased) * (1 - Math.exp(-(atEase ? 3.5 : 12) * delta));
+    if (this.eased > 0.02 && near) this.poser.stance(clock.value + this.root.id * 7, this.eased, this.carried === null || this.handsFull);
     this.settledIn += ((idle ? 1 : 0) - this.settledIn) * (1 - Math.exp(-4 * delta));
     if (this.habit && this.settledIn > 0.02) this.poser.habit(this.habit, clock.value + this.root.id, this.settledIn);
     if (this.habit === 'fan') this.waveFan();
     if (this.watching) {
       const eyes = this.watching.position.clone();
-      const near = eyes.distanceTo(this.root.position);
+      const gap = eyes.distanceTo(this.root.position);
       // Somebody who has been away for a while gets a wave.
-      if (near < 4.6 && this.alone > 20 && !this.talking && !this.move) this.once('waving', 2.1);
-      this.alone = near < 6 ? 0 : this.alone + delta;
+      if (gap < 4.6 && this.alone > 20 && !this.talking && !this.move) this.once('waving', 2.1);
+      this.alone = gap < 6 ? 0 : this.alone + delta;
       if (this.restless && this.seat === null && (this.settled -= delta) < 0) {
         this.settled = 7 + Math.random() * 8;
         this.walk(REST[Math.floor(Math.random() * REST.length)]);
       }
-      this.interest += ((near < 5.5 ? 0.85 : 0) - this.interest) * (1 - Math.exp(-3.5 * delta));
+      this.interest += ((gap < 5.5 ? 0.85 : 0) - this.interest) * (1 - Math.exp(-3.5 * delta));
       if (this.interest > 0.02) this.poser.glance(eyes.setY(eyes.y + 1.45), this.interest);
     }
     if (this.body) {
