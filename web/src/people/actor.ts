@@ -3,8 +3,10 @@ import { clock } from '../core/clock';
 import { share } from '../gfx/look';
 import { clearView } from '../gfx/materials';
 import { Shape } from '../gfx/shapes';
+import { touch } from '../gfx/touch';
 import type { Job } from '../play/jobs';
 import type { ToolId } from '../rules/goods';
+import { underRoof } from '../world/layout';
 import { FarmPoser, type Habit } from './farm-moves';
 import { teachGrip } from './grip';
 import { BASKETS, CARRIED, reachOf, TOOLS } from './tools';
@@ -37,6 +39,9 @@ export class Actor {
   /** How high this person is wet (in the world), and how wet, from 1 down to 0. */
   private soaked = { value: new Vector2(0, 0) };
   private wetTo = 0;
+  /** How high the neck is (in the world), and how much rain the clothes below it have taken up, from 0 to 1. */
+  private rained = { value: new Vector2(0, 0) };
+  private neck: Object3D | null = null;
   /** Who this person looks at when they come near. */
   watching: Object3D | null = null;
   private interest = 0;
@@ -96,10 +101,13 @@ export class Actor {
               }`);
           }
           shader.uniforms.soaked = this.soaked;
+          shader.uniforms.rained = this.rained;
           clearView(shader);
           // Cloth and hair that were under water are darker and shine, up to an uneven line.
-          shader.fragmentShader = `uniform vec2 soaked;\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          shader.fragmentShader = `uniform vec2 soaked, rained;\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float soak = soaked.y * (1.0 - smoothstep(-0.05, 0.05, vFogPlace.y - soaked.x + 0.03 * sin(vFogPlace.x * 31.0 + vFogPlace.z * 27.0)));
+            // Rain wets shoulders and sleeves more than what hangs below them, and hardly a face under a hat.
+            soak = max(soak, rained.y * (1.0 - 0.75 * smoothstep(-0.02, 0.06, vFogPlace.y - rained.x)) * (0.72 + 0.14 * sin(vFogPlace.x * 23.0 + vFogPlace.y * 17.0)));
             diffuseColor.rgb *= 1.0 - 0.42 * soak;
             roughnessFactor = mix(roughnessFactor, 0.34, soak * 0.8);`)
             // A soft rim of sky light lifts people off grass and soil.
@@ -244,6 +252,16 @@ export class Actor {
     part.attach(thing);
   }
 
+  /** Out in the rain clothes are wet through in a quarter of a minute; under a roof they take a minute to dry. */
+  private getRained(delta: number): void {
+    const wet = this.rained.value;
+    const out = touch.raining.value > 0 && !underRoof(this.root.position);
+    wet.y = Math.min(Math.max(wet.y + (out ? delta / 15 : -delta / 60), 0), 1);
+    if (!wet.y) return;
+    this.neck ??= this.root.getObjectByName('mixamorigNeck') ?? this.root;
+    wet.x = this.neck.getWorldPosition(new Vector3()).y + 0.04;
+  }
+
   /** True while drops still fall from wet clothes. */
   get dripping(): boolean { return this.soaked.value.y > 0.75; }
 
@@ -275,6 +293,7 @@ export class Actor {
     this.owed = 0;
     this.mixer.update(delta);
     this.rise(delta);
+    this.getRained(delta);
     this.nextBlink -= delta;
     // Lids fall fast and rise a little slower. Now and then they blink twice.
     if (this.nextBlink < -0.24) this.nextBlink = Math.random() < 0.15 ? 0.12 : 2 + Math.random() * 3.5;

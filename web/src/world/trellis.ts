@@ -74,8 +74,8 @@ export function luffaTrellis(light: boolean): Parts {
   for (let k = 0; k < 16; k++) {
     const along = r(-1, 1);
     const side = k % 2 ? 1 : -1;
-    if (k % 4 < 2) flower(plain, V(along * HALF_X, HIGH + 0.17, side * (HALF_Z + 0.27)), side > 0 ? 0 : Math.PI);
-    else flower(plain, V(side * (HALF_X + 0.25), HIGH + 0.15, along * HALF_Z), side * Math.PI / 2);
+    if (k % 4 < 2) flower(plain, V(along * HALF_X, HIGH + 0.21, side * (HALF_Z + 0.17)), side > 0 ? 0 : Math.PI);
+    else flower(plain, V(side * (HALF_X + 0.17), HIGH + 0.21, along * HALF_Z), side * Math.PI / 2);
   }
   for (let k = 0; k < 9; k++) luffa(plain, V(-0.82 + (k / 8) * 1.64 + r(-0.05, 0.05), HIGH + 0.02, r(-0.5, 0.5)), r(0.26, 0.46), r);
   return parts;
