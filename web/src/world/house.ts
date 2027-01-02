@@ -15,14 +15,14 @@ const POST = hex('#6b5140');
 const BAMBOO = hex('#a68f5e');
 
 /** Boards painted long ago: the paint keeps its own colour, and the wood shows where it has worn off. */
-function painted(textures: Textures): MeshStandardMaterial {
+export function painted(textures: Textures, foot = 0.62): MeshStandardMaterial {
   const material = textures.surface('planks', 1.5, { vertexColors: true, roughness: 0.9 });
   material.onBeforeCompile = (shader) => {
     share(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
       vec3 timber = texture2D(map, vMapUv).rgb;
       float grain = dot(timber, vec3(0.4, 0.4, 0.2)) * 16.5;
-      float wear = texture2D(map, vMapUv * vec2(0.53, 0.21) + 0.37).r * 13.0 + 0.62 * (1.0 - smoothstep(0.35, 1.05, vFogPlace.y));
+      float wear = texture2D(map, vMapUv * vec2(0.53, 0.21) + 0.37).r * 13.0 + ${foot.toFixed(2)} * (1.0 - smoothstep(0.35, 1.05, vFogPlace.y));
       float bare = 0.9 * smoothstep(1.12, 1.55, wear * (1.5 - 0.5 * grain));`)
       .replace('#include <color_fragment>', /* glsl */ `
       diffuseColor.rgb = mix(vColor.rgb * (0.45 + 0.55 * grain), timber * vec3(3.1, 3.3, 3.5), bare);`);

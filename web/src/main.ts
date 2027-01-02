@@ -90,7 +90,10 @@ async function boot(): Promise<void> {
     // Sounds and the people at the market follow once the village is up.
     void fetchArt((path) => path.startsWith('sound/'));
     for (const seller of SELLERS) {
-      if (carries(`characters/${seller.file}.glb`)) void models.loadAsync(`characters/${seller.file}.glb`).then(({ scene }) => playing.addSeller(new Actor(scene, clips, 'neutral_idle'), seller));
+      if (carries(`characters/${seller.file}.glb`)) void models.loadAsync(`characters/${seller.file}.glb`).then(({ scene }) => {
+        playing.crew.enlist(seller.file, scene, clips);
+        playing.addSeller(new Actor(scene, clips, 'neutral_idle'), seller);
+      });
     }
     for (const id of NEIGHBOUR_IDS) {
       if (carries(`characters/${id}.glb`)) void models.loadAsync(`characters/${id}.glb`).then(({ scene }) => playing.villagers.add(id, new Actor(scene, clips, 'neutral_idle')));

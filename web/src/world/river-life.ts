@@ -4,16 +4,21 @@ import { Shape } from '../gfx/shapes';
 import { FarmState } from '../rules/farm-state';
 import { floatOpen, wildOn } from '../rules/river';
 import { groundHeight, water } from './layout';
+import { type BoatKind, type Boatyard, DECK_PLACE, type Fleet } from './boats';
 import { Signs } from './signs';
 import { BERTH, FLOAT_BOATS, WILD_PLACES } from './waterways';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
+
+/** Which of the trading boats are built by hand, and as what. */
+const BUILT: Partial<Record<string, BoatKind>> = { 'ghe-bac-ba': 'thatched', 'ghe-cho': 'thatched', 'ghe-khom': 'blue' };
 
 /** What lies and grows out on the river: the player's boat, the floating market, and what the forest has to give. */
 export class RiverLife {
   /** The player's own boat; `Rower` moves it. */
   readonly hull = new Group();
   private traders: Group[] = [];
+  private fleets: Fleet[];
   private signs: Signs;
   /** What is at each place now. */
   private left: ('mat_ong' | 'guong_sen' | null)[] = [];
@@ -21,7 +26,7 @@ export class RiverLife {
   private patched: boolean | null = null;
   private wood: MeshStandardMaterial[] = [];
 
-  constructor(scene: Scene, model: (file: string, into: Object3D, y?: number) => Promise<unknown>) {
+  constructor(scene: Scene, yard: Boatyard, model: (file: string, into: Object3D, y?: number) => Promise<unknown>) {
     this.hull.rotation.order = 'YXZ';
     this.hull.position.set(BERTH.x, water.level - 0.2, BERTH.z);
     this.hull.rotation.y = BERTH.turn - Math.PI / 2;
@@ -31,16 +36,19 @@ export class RiverLife {
       if (this.patched !== null) this.mend(this.patched);
     }));
     scene.add(this.hull);
+    const berths: Record<BoatKind, Group[]> = { thatched: [], blue: [] };
     for (const { x, z, turn, file } of FLOAT_BOATS) {
       const boat = new Group();
       boat.position.set(x, water.level - 0.1, z);
       boat.rotation.order = 'YXZ';
-      // The long boats were modelled along z, the small ones along x.
-      boat.rotation.y = turn - (['ghe-cho', 'ghe-bac-ba'].includes(file) ? 0 : Math.PI / 2);
-      void model(file, boat, file === 'ghe-cho' || file === 'ghe-bac-ba' ? -0.42 : -0.3);
+      const built = BUILT[file];
+      // The small boats come from the designer's pictures and lie along x, the big ones along z.
+      boat.rotation.y = turn - (built ? 0 : Math.PI / 2);
+      if (built) berths[built].push(boat); else void model(file, boat, -0.3);
       scene.add(boat);
       this.traders.push(boat);
     }
+    this.fleets = [yard.fleet('thatched', berths.thatched), yard.fleet('blue', berths.blue)];
     const comb = new Shape().fruit(V(0, 1.75, 0), V(0.2, 0.3, 0.13), (_, v) => new Color('#e0a030').lerp(new Color('#7a4a14'), v), undefined, 14, 10)
       .tube([V(-0.34, 2.08, 0), V(0.34, 2.02, 0)], () => 0.035, () => new Color('#b9a98c'), 7).build();
     const amber = new MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: DoubleSide });
@@ -59,6 +67,13 @@ export class RiverLife {
       return { mat_ong: honey, guong_sen: lotus };
     });
     this.signs = new Signs(scene, WILD_PLACES.map(({ x, z }) => V(x, groundHeight({ x, z }) + 2, z)));
+  }
+
+  /** The deck of one of the trading boats, which rocks with the water. */
+  deck(index: number, into: Vector3): Vector3 {
+    const boat = this.traders[index];
+    boat.updateMatrixWorld();
+    return boat.localToWorld(into.copy(DECK_PLACE));
   }
 
   refresh(state: FarmState): void {
@@ -81,6 +96,7 @@ export class RiverLife {
       boat.position.y = water.level - 0.1 + 0.02 * Math.sin(clock.value * 1.05 + i * 1.7);
       boat.rotation.z = 0.022 * Math.sin(clock.value * 1.2 + i * 2.3);
     });
+    for (const fleet of this.fleets) fleet.follow();
     this.signs.update(this.left);
     for (const { guong_sen } of this.finds) guong_sen.position.y = water.level + 0.01;
   }

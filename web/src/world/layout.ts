@@ -98,12 +98,16 @@ export const SELLERS: (Point & { file: string; turn: number; y?: number })[] = [
   { file: 'v-chi', x: STALLS[0].x + 0.1, z: STALLS[0].z + 0.1, turn: Math.PI, y: 0.02 }, { file: 'v-anh', x: -45.6, z: 15.4, turn: 0.2 },
 ];
 export const MARKET_BOATS: (Point & { turn: number; file: 'ghe-cho' | 'ghe-khom' | 'xuong-hu-tieu' })[] = [
-  { x: -40.5, z: 12.9, turn: 1.62, file: 'ghe-cho' }, { x: -48.6, z: 13.1, turn: 0.06, file: 'ghe-khom' }, { x: -54.8, z: 13.6, turn: 1.2, file: 'xuong-hu-tieu' }, { x: -46, z: 7.2, turn: -1.4, file: 'ghe-cho' }, { x: -58.5, z: 9.4, turn: 0.4, file: 'ghe-khom' },
+  { x: -40.5, z: 12.9, turn: 1.62, file: 'ghe-cho' }, { x: -48.6, z: 13.1, turn: 1.63, file: 'ghe-khom' }, { x: -54.8, z: 13.6, turn: 1.2, file: 'xuong-hu-tieu' }, { x: -46, z: 7.2, turn: -1.4, file: 'ghe-cho' }, { x: -58.5, z: 9.4, turn: 1.97, file: 'ghe-khom' },
 ];
 /** Straw for the hens to lay in, and the two crocks by the kitchen. */
 export const NEST: Point = { x: -7.3, z: 10.9 };
 export const CROCK_PLACES: Point[] = [{ x: -0.3, z: 7.15 }, { x: 0.32, z: 7.15 }, { x: -1.56, z: 7.3 }, { x: -1.56, z: 6.66 }];
 export const COOKING: Point = { x: 0.02, z: 7.75 };
+/** Dì Tư's coffee hut, the boat ông Năm is building, and bà Bảy's cake table. */
+export const CAFE: Point = { x: -31.6, z: 23 };
+export const SLIP: Point = { x: -30.9, z: 15.75 };
+export const CAKES: Point = { x: -51.1, z: 19.5 };
 export const HAYSTACK: Point = { x: -14.6, z: 22.6 };
 /** The neighbour's buffalo, tied in the grass beside the rice field. */
 export const BUFFALO = { x: 29.4, z: 13.2, turn: 2.5 };
@@ -151,7 +155,7 @@ const ROUND: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.35 })),
   ...JARS.map((p) => ({ ...p, r: 0.4 })), ...CROCK_PLACES.map((p) => ({ ...p, r: 0.28 })), { ...NEST, r: 0.34 }, ...POLES.map((p) => ({ ...p, r: 0.28 })), ...ORCHARD.map((p) => ({ ...p, r: 0.42 })),
   ...[-1.25, 1.25].map((d) => ({ x: CLOTHES.x, z: CLOTHES.z + d, r: 0.25 })), { ...CLOTHES, r: 0.45 }, ...[[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]].map(([dx, dz]) => ({ x: TRELLIS.x + dx, z: TRELLIS.z + dz, r: 0.22 })),
-  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.95 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.3 })), { ...BASINS, r: 0.8 }, ...BICYCLES.flatMap((p) => [-0.5, 0.4].map((d) => ({ x: p.x + d * Math.cos(p.turn), z: p.z - d * Math.sin(p.turn), r: 0.42 }))), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
+  ...ALTARS.map((p) => ({ ...p, r: 0.45 })), ...HEDGE.map((p) => ({ ...p, r: 0.95 })), ...STALLS.map((p) => ({ ...p, r: 1.6 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.3 })), { ...BASINS, r: 0.8 }, ...BICYCLES.flatMap((p) => [-0.5, 0.4].map((d) => ({ x: p.x + d * Math.cos(p.turn), z: p.z - d * Math.sin(p.turn), r: 0.42 }))), { ...HAYSTACK, r: 1.75 }, { ...COOP, r: 1.1 }, ...[-2.3, 0, 2.3].flatMap((dx) => [-1.45, 1.45].map((dz) => ({ x: CAFE.x + dx, z: CAFE.z + dz, r: 0.2 }))), ...[0.75, 1.25, 1.75].map((dx) => ({ x: CAFE.x + dx, z: CAFE.z + 0.35, r: 0.5 })), { x: CAFE.x + 1.2, z: CAFE.z - 2, r: 0.5 }, ...[-1.3, -0.45, 0.45, 1.3].map((dx) => ({ x: SLIP.x + dx, z: SLIP.z, r: 0.62 })), ...[-0.5, 0, 0.5, 1.1].map((dx) => ({ x: CAKES.x + dx, z: CAKES.z, r: 0.45 })), ...[-0.6, 0.1, 0.8].map((d) => ({ x: BUFFALO.x + d * Math.cos(BUFFALO.turn), z: BUFFALO.z - d * Math.sin(BUFFALO.turn), r: 0.55 })),
   ...(['ma', 'ba', 'ti'] as const).map((id) => ({ ...SPOTS[id], r: 0.4 })), { x: -9.5, z: GOODS_BOAT.z, r: 0.9 },
 ];
 
@@ -165,7 +169,7 @@ export const TRAPS: Point[] = [{ x: 3.2, z: 2.2 }, { x: 5.6, z: -3.8 }, { x: -1.
 /** What stands on the ground heavily enough to darken it. */
 export const CONTACTS: (Point & { r: number })[] = [
   ...PALMS.map((p) => ({ ...p, r: 0.6 })), ...JARS.map((p) => ({ ...p, r: 0.56 })), ...CROCK_PLACES.map((p) => ({ ...p, r: 0.36 })), { ...NEST, r: 0.5 }, ...POLES.map((p) => ({ ...p, r: 0.4 })), ...ORCHARD.map((p) => ({ ...p, r: 0.75 })),
-  ...ALTARS.map((p) => ({ ...p, r: 0.4 })), ...STALLS.map((p) => ({ ...p, r: 2 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.6 })), { ...BASINS, r: 1.1 }, ...BICYCLES.map((p) => ({ x: p.x, z: p.z, r: 0.7 })), { ...HAYSTACK, r: 2.3 }, { ...COOP, r: 1.5 }, { ...TEA, r: 0.62 }, { x: TEA.x + 0.68, z: TEA.z + 0.04, r: 0.3 }, { x: TEA.x - 0.66, z: TEA.z + 0.1, r: 0.3 },
+  ...ALTARS.map((p) => ({ ...p, r: 0.4 })), { ...CAFE, r: 2.9 }, { ...CAKES, r: 1.2 }, { ...SLIP, r: 1.5 }, ...STALLS.map((p) => ({ ...p, r: 2 })), ...TARPS.map((p) => ({ x: p.x, z: p.z, r: 1.6 })), { ...BASINS, r: 1.1 }, ...BICYCLES.map((p) => ({ x: p.x, z: p.z, r: 0.7 })), { ...HAYSTACK, r: 2.3 }, { ...COOP, r: 1.5 }, { ...TEA, r: 0.62 }, { x: TEA.x + 0.68, z: TEA.z + 0.04, r: 0.3 }, { x: TEA.x - 0.66, z: TEA.z + 0.1, r: 0.3 },
   ...[2.1, 2.75, 3.45].map((x) => ({ x, z: 8.99, r: 0.62 })), { x: HOUSE.x0 + 0.75, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x0 + 1.35, z: PORCH.z1 + 0.4, r: 0.24 }, { x: HOUSE.x1 - 0.25, z: PORCH.z1 + 0.42, r: 0.3 }, { x: HOUSE.x1 - 0.85, z: PORCH.z1 + 0.36, r: 0.24 },
   ...[1.65, 3.75, 5.85, 7.95].map((x) => ({ x, z: PORCH.z1 - 0.16, r: 0.26 })),
 ];

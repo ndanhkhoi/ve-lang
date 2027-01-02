@@ -140,6 +140,16 @@ export class Shape {
     return this;
   }
 
+  /** A bent sheet through rows of points, smooth all over. `uv` and `color` are asked for every point. */
+  sheet(rows: Vector3[][], uv: (i: number, j: number) => [number, number], color: (i: number, j: number) => Color): this {
+    const ids = rows.map((row, i) => row.map((p, j) => this.vertex(p, color(i, j), ...uv(i, j))));
+    for (let i = 1; i < ids.length; i++) for (let j = 1; j < ids[i].length; j++) {
+      const [a, b, c, d] = [ids[i - 1][j - 1], ids[i - 1][j], ids[i][j], ids[i][j - 1]];
+      this.index.push(a, b, d, b, c, d);
+    }
+    return this;
+  }
+
   /** Pass `normals` to light the shape as something rounder than it is. */
   build(normals?: Vector3[]): BufferGeometry {
     const geometry = new BufferGeometry();

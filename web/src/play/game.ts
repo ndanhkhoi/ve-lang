@@ -13,24 +13,25 @@ import { Sky } from '../gfx/sky';
 import { Splashes } from '../gfx/splash';
 import { Actor } from '../people/actor';
 import { Animals } from '../people/animals';
+import { Crew } from '../people/crew';
 import { Seller } from '../people/seller';
+import { Villagers } from '../people/villagers';
 import { cleanName, FarmState, type Gender, type Person, WILD_FROM } from '../rules/farm-state';
 import type { GoodId } from '../rules/goods';
 import { marketOpen, type PageId, PAGES } from '../rules/hamlet';
-import { springOn, TIDE_NAME, tideAt, tideName } from '../rules/river';
+import type { NeighbourId } from '../rules/neighbours';
+import { floatOpen, springOn, TIDE_NAME, tideAt, tideName } from '../rules/river';
 import { Hud } from '../ui/hud';
-import { blockedText, CO_SAU, foodText, intro, MARKET, DRAW } from '../ui/words';
+import { blockedText, CO_SAU, DRAW, foodText, intro, MARKET } from '../ui/words';
 import { CONTACTS, floorHeight, PLOTS, SELLERS, shore, smoothstep, SPOTS, underRoof, water, WATER_LEVEL } from '../world/layout';
 import { CameraRig } from './camera';
 import { FieldWork } from './field-work';
 import { Gathering } from './gathering';
 import { findWay, Guide } from './guide';
-import { Villagers } from '../people/villagers';
-import type { NeighbourId } from '../rules/neighbours';
 import { Homestead } from './homestead';
 import { Rower } from './rower';
 import { loadGame, type People, Session } from './session';
-import { type Stage } from './stage';
+import type { Stage } from './stage';
 import { findTarget, placeOfGoal, showTarget, type Target } from './targets';
 import { Visits } from './visits';
 import { Walker } from './walker';
@@ -50,6 +51,8 @@ export class Game {
   readonly rower: Rower;
   private homestead: Homestead;
   readonly villagers: Villagers;
+  /** The traders of the floating market. */
+  readonly crew: Crew;
   private walker: Walker;
   private sky: Sky;
   private animals: Animals;
@@ -96,6 +99,7 @@ export class Game {
     this.homestead = new Homestead(this.s, this.fieldWork);
     this.seller = new Seller(people['co-sau']);
     this.villagers = new Villagers(scene, findWay);
+    this.crew = new Crew(scene);
     this.visits = new Visits(this.s, () => this.seller, this.villagers);
     this.mirror = new Mirror(world.unmirrored, light ? 320 : 1024, light ? 4 : 1, light);
     this.guide = new Guide(scene, stage.arrow);
@@ -370,6 +374,7 @@ export class Game {
       if (id !== 'co-sau') person.update(delta);
     }
     this.villagers.update(delta, s.state.hour, s.at, (actor) => rig.sees(actor.root.position), s.hud.speaking);
+    this.crew.update(delta, floatOpen(s.state.hour), (boat, into) => s.world.river.deck(boat, into), (p) => rig.sees(p), s.people.player.root);
     const trading = marketOpen(s.state.hour);
     for (const actor of this.sellers) {
       actor.root.visible = trading && rig.sees(actor.root.position);

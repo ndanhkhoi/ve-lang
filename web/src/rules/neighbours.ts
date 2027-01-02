@@ -13,10 +13,10 @@ export type Neighbour = {
   home: number;
 };
 export const NEIGHBOURHOOD = {
-  'di-tu': { name: 'Dì Tư', likes: ['dua_xiem', 'chuoi', 'mut_khom', 'trung'], home: 20, day: [{ from: 5.5, x: -31.4, z: 20.9, turn: Math.PI }] },
+  'di-tu': { name: 'Dì Tư', likes: ['dua_xiem', 'chuoi', 'mut_khom', 'trung'], home: 20, day: [{ from: 5.5, x: -32.2, z: 20.9, turn: Math.PI }] },
   'co-thao': { name: 'Cô Thảo', likes: ['guong_sen', 'khoai', 'dua_leo', 'bap'], home: 18, day: [{ from: 6.5, x: 11.6, z: 18.9, turn: -2.6 }, { from: 11, x: -30.2, z: 19.7, turn: -2.4 }, { from: 13.5, x: 18.2, z: 18.95, turn: 2.9 }] },
-  'ong-nam': { name: 'Ông Năm', likes: ['ca_loc', 'kho_ca_loc', 'mam_ca_linh', 'ot'], home: 19, day: [{ from: 6, x: -34.6, z: 15.9, turn: 2.6 }, { from: 14, x: -12.4, z: 16.3, turn: -2.9 }] },
-  'ba-bay': { name: 'Bà Bảy', likes: ['lua', 'mat_ong', 'trung', 'bi'], home: 18.5, day: [{ from: 5.5, x: -51.1, z: 19.4, turn: Math.PI }, { from: 11, x: -24.6, z: 18.95, turn: 2.8 }] },
+  'ong-nam': { name: 'Ông Năm', likes: ['ca_loc', 'kho_ca_loc', 'mam_ca_linh', 'ot'], home: 19, day: [{ from: 6, x: -33.4, z: 15.9, turn: 1.2 }, { from: 14, x: -12.4, z: 16.3, turn: -2.9 }] },
+  'ba-bay': { name: 'Bà Bảy', likes: ['lua', 'mat_ong', 'trung', 'bi'], home: 18.5, day: [{ from: 5.5, x: -51.1, z: 20.25, turn: Math.PI }, { from: 11, x: -24.6, z: 18.95, turn: 2.8 }] },
   'be-men': { name: 'Bé Mén', likes: ['bap', 'dua', 'banh_it', 'khom'], home: 18, day: [{ from: 7, x: 10.4, z: 19.1, turn: 1.5 }, { from: 11, x: -3.2, z: 12.6, turn: 0.4 }, { from: 14.5, x: -3.9, z: 16.9, turn: 0.2 }] },
   'chu-hau': { name: 'Chú Út Hậu', likes: ['lua', 'oc', 'ca_ro', 'trung_muoi'], home: 18.5, day: [{ from: 5.8, x: 34.5, z: 19.1, turn: 0.6 }, { from: 12, x: 26.8, z: 16.4, turn: 2.7 }] },
   'anh-lua': { name: 'Anh Hai Lúa', likes: ['banh_tet', 'ca_tre', 'muong', 'cua'], home: 19, day: [{ from: 5.8, x: 41, z: 16.5, turn: 2.6 }, { from: 11.5, x: 30.4, z: 18.9, turn: -2.6 }, { from: 14, x: 46, z: 19, turn: 0.3 }] },
