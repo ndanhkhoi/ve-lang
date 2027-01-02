@@ -24,6 +24,7 @@ import { CameraRig } from './camera';
 import { FieldWork } from './field-work';
 import { Gathering } from './gathering';
 import { Guide } from './guide';
+import { Rower } from './rower';
 import { loadGame, type People, Session } from './session';
 import { type Stage } from './stage';
 import { findTarget, placeOfGoal, showTarget, type Target } from './targets';
@@ -42,6 +43,7 @@ export class Game {
   readonly fieldWork: FieldWork;
   readonly quality: Quality;
   readonly mirror: Mirror;
+  readonly rower: Rower;
   private walker: Walker;
   private sky: Sky;
   private animals: Animals;
@@ -80,6 +82,7 @@ export class Game {
     });
     this.gathering = new Gathering(this.s, scene);
     this.walker = new Walker(this.s);
+    this.rower = new Rower(this.s);
     this.fieldWork = new FieldWork(this.s.bits, sound, hud, (index, job) => {
       if (job === 'trap') world.leaveTrap(index, this.s.state.day);
       this.s.changed();
@@ -224,7 +227,13 @@ export class Game {
       case 'find': return this.gathering.pickUp(target.index);
       case 'plot': return this.startWork(target.index);
       case 'seller': return this.visits.buyTicket();
-      case 'spot': return this.visits.visit(target.id);
+      case 'boat': return s.state.boat ? this.rower.board() : this.visits.mendBoat();
+      case 'ashore': return this.rower.leave(target.to);
+      case 'float': return this.visits.floatingMarket();
+      case 'wild': return this.gathering.pickWild(target.index);
+      case 'spot':
+        if (target.id === 'home') this.rower.home();
+        return this.visits.visit(target.id);
       case 'market':
         s.sound.tap();
         return marketOpen(s.state.hour) ? this.visits.market() : s.hud.notice(MARKET.closed);
@@ -321,11 +330,12 @@ export class Game {
       s.hud.time(hour);
       s.hud.tide(TIDE_NAME[tideName(day, hour)], spring > 0.66 ? 'con rong' : spring < 0.34 ? 'con kém' : 'con vừa');
     }
-    this.walker.update(delta, this.rig.orbit.yaw, fieldWork.busy, angler);
+    if (this.rower.aboard) this.rower.update(delta, this.rig.orbit.yaw);
+    else this.walker.update(delta, this.rig.orbit.yaw, fieldWork.busy, angler);
     const lifted = angler.update(delta);
     if (lifted !== null) player.work('angle', lifted);
     if (this.working || s.picking || angler.busy) return;
-    this.target = findTarget(s, this.seller);
+    this.target = findTarget(s, this.seller, this.rower);
     showTarget(s, this.target);
   }
 
@@ -337,6 +347,7 @@ export class Game {
       s.hud.notice(CO_SAU.call, 've_so');
     }
     s.world.deck(s.people['bac-ba'].root.position);
+    this.rower.settle(s.world.river.hull);
     for (const [id, person] of Object.entries(s.people)) {
       if (id !== 'player') person.root.visible = rig.sees(person.root.position) && (id !== 'co-sau' || seller.here);
       if (!person.root.visible) continue;

@@ -34,7 +34,16 @@ export const FIELDS: Box = box(32, 74, -8, 26.5);
 const FIELD = { w: 10.4, d: 8.4 };
 /** The big river in the west, with the morning market along its bank. */
 const RIVER_EAST = -34;
+/** The canal from behind the garden to the big river: the way out for a boat. */
+export const CANAL_WEST: Box = box(RIVER_EAST - 2, -15, -21.6, -15.6);
+/** Rừng tràm: a flooded forest north of the big river, all water between its trunks. */
+export const FOREST: Box = box(-90, -38, -74, -27);
+/** The mouth through which boats slip into it. */
+const FOREST_MOUTH: Box = box(-62, -52, -30, -20);
+const OPEN_WATER: Box[] = [CANAL_WEST, FOREST, FOREST_MOUTH];
 const FAR_BANKS: Box[] = [box(RIVER_EAST, -17, -200, 200), box(17, 200, -200, 200), box(-200, 200, -200, -23)];
+/** Little islands in the forest, where lotus and bees are. */
+export const ISLETS: (Point & { r: number })[] = [{ x: -48, z: -38, r: 3.4 }, { x: -72, z: -44, r: 4.2 }, { x: -58, z: -58, r: 4.6 }, { x: -82, z: -62, r: 3.2 }];
 
 export const PLOTS: Point[] = BEDS.flatMap((bed) =>
   [0.95, -0.85].flatMap((dz) =>
@@ -169,7 +178,7 @@ export const smoothstep = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-function inside(b: Box, p: Point, margin = 0): boolean {
+export function inside(b: Box, p: Point, margin = 0): boolean {
   return p.x >= b.x0 + margin && p.x <= b.x1 - margin && p.z >= b.z0 + margin && p.z <= b.z1 - margin;
 }
 
@@ -184,7 +193,10 @@ function edge(b: Box, p: Point): number {
 export function shore(p: Point): number {
   const wobble = 0.12 * Math.sin(p.x * 1.7 + p.z * 0.6) + 0.1 * Math.sin(p.z * 2.1 - p.x * 0.8);
   const near = Math.min(...[VILLAGE, HAMLET, ...BEDS].map((b) => edge(b, p)));
-  const far = Math.min(...FAR_BANKS.map((b) => edge(b, p))) + 6 * wobble;
+  // Cut out of the far banks: canals and the flooded forest.
+  const cut = Math.max(...OPEN_WATER.map((b) => -edge(b, p)));
+  const islet = Math.min(...ISLETS.map((i) => Math.hypot(i.x - p.x, i.z - p.z) - i.r));
+  const far = Math.min(Math.max(Math.min(...FAR_BANKS.map((b) => edge(b, p))), cut), islet) + 6 * wobble;
   return Math.min(near + wobble * 0.6, far);
 }
 

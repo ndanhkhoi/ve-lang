@@ -3,7 +3,7 @@ import {
   type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn, type Wanted } from '../rules/farm-state';
 import type { SpotId } from '../world/layout';
 import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOpen, rankOf, type RepairId, type Request, shipIsIn, weekday } from '../rules/hamlet';
-import { TICKET_PRICE } from '../rules/river';
+import { BOAT_PRICE, floatOpen, TICKET_PRICE, wildOn } from '../rules/river';
 
 /** Everything the game says. Southern Vietnamese, the way people talk in the Mekong Delta. */
 
@@ -134,6 +134,22 @@ export const friendship = (state: FarmState, who: Friend): string => '♥'.repea
 /** The morning market. */
 /** How much more the big boat pays, as people say it, by rank. */
 export const TIMES = ['đôi', 'hơn hai lần', 'hai lần rưỡi', 'ba'] as const;
+/** Chiếc xuồng ông nội để lại. */
+export const BOAT = {
+  board: 'Lên xuồng', ashore: 'Lên bờ', mend: `Sửa xuồng, ${BOAT_PRICE} đồng`,
+  mended: (state: FarmState) => [
+    'Chiếc xuồng này ông nội con đóng hồi ba mới mười tuổi. Ông chở lúa, chở ba đi học, chở cả má con về làm dâu.',
+    `Trét chai lại chắc ăn rồi đó. ${state.playerName} chèo cẩn thận nghen, ông nội thấy chắc ổng vui lắm.`,
+  ],
+  tip: 'Chèo ra sông cái: có chợ nổi, rừng tràm',
+};
+export const FLOAT = {
+  label: 'Ghé chợ nổi', title: 'Chợ nổi',
+  hello: 'Bà Chín Khóm: Chèo sớm dữ hông con! Mật ong, gương sen, đồ đồng là bà mua giá cao nhứt sông này.',
+  sold: (made: number) => `Bà Chín Khóm: Của con ${made} đồng nè. Nước còn xuôi, ghé hoài nghen!`,
+  noodles: 'Tô hủ tiếu nóng hổi, húp giữa sông. Khỏe re!', full: 'Còn no lắm, để bữa khác',
+};
+export const WILD_LABEL = { mat_ong: 'Lấy mật ong', guong_sen: 'Hái gương sen' } as const;
 export const MARKET = {
   label: 'Ghé chợ', closed: 'Chợ tan rồi',
   hello: (state: FarmState) => `Sáng nay chợ hút hàng: ${hotGoods(state.day, state.earned).map(low).join(', ')}.`,
@@ -162,6 +178,7 @@ export const GOOD_NOTE: Record<GoodId, string> = {
   thuoc_sau: 'Trị sâu ăn lá', thuoc_ray: 'Trị rầy nâu', bay_chuot: 'Trị chuột đồng', oc: 'Bắt ngoài ruộng, đem bán cho bác Ba',
   dua_xiem: 'Uống mát, hồi 8 sức', chuoi: 'Ăn hồi 5 sức', dien_dien: 'Nấu canh chua, hoặc đem bán', bong_sung: 'Nở buổi sáng ngoài ruộng. Nấu lẩu mắm là hết biết', cua: 'Sau mưa bò lên bờ ruộng. Nấu riêu, bán được giá', nam_rom: 'Mọc bên cây rơm sau mưa. Kho tiêu ăn với cơm nóng', ca_ro: 'Chiên giòn chấm mắm me, hoặc đem bán', ca_loc: 'Nướng trui là hết sảy, bán được giá', ca_tre: 'Kho gừng, hoặc đem bán', ca_linh: 'Mùa nước nổi nhiều lắm, đem bán', tom: 'Của hiếm, bác Ba mua giá cao',
   cau_cam: 'Cắm dưới mương, sáng mai thăm', luoi: 'Giăng ngang mương, sáng mai kéo. Nước rong thì đầy cá', ve_so: 'Chiều xổ, sáng mai biết',
+  mat_ong: 'Ong rừng tràm làm, chợ nổi mua giá cao', guong_sen: 'Ngọt bùi, ăn hồi 6 sức hay đem bán chợ nổi',
   banh_it: 'Ăn hồi 10 sức', ca_phe: 'Uống tỉnh người, hồi 16 sức',
 };
 export function itemNote(id: Wanted, seed = false): string {
@@ -173,10 +190,11 @@ export function itemNote(id: Wanted, seed = false): string {
 
 /** What to do next, worked out from the farm itself. */
 /** What to do next, and where: a person or place, or the plots it can be done on. */
-export type Goal = { text: string; at?: SpotId | 'market'; plots?: number[] };
+export type Goal = { text: string; at?: SpotId | 'market' | 'boat'; plots?: number[] };
 export const hint = (state: FarmState): string => goal(state).text;
 export function goal(state: FarmState): Goal {
   const { plots } = state;
+  if (state.afloat) return { text: floatOpen(state.hour) ? 'Chợ nổi đang họp ngoài sông cái' : wildOn(state.day).some((id, i) => id && !state.gathered.includes(i)) ? 'Rừng tràm bên kia sông có mật ong, gương sen' : 'Chèo về bến nhà nghỉ ngơi đi con' };
   const quest = state.request;
   const which = (test: (i: number) => boolean) => plots.flatMap((_, i) => (test(i) ? [i] : []));
   if (quest && state.canDeliver(quest.from)) return { text: `Đem ${low(quest.want)} cho ${SPEAKER[quest.from]}`, at: quest.from };
@@ -195,6 +213,7 @@ export function goal(state: FarmState): Goal {
   if (state.hour >= 17 && plots.some((p) => p.crop !== null)) return { text: 'Chiều tối rồi, vô nhà ngủ cho cây lớn', at: 'home' };
   if (quest && state.day > 1 && plots.some((p) => p.crop !== null)) return { text: `${SPEAKER[quest.from]} đang cần ${low(quest.want)} (${Math.min(state.owned(quest.want), quest.amount)}/${quest.amount})`, at: quest.from };
   const bare = which((i) => plots[i].tilled && !plots[i].crop);
+  if (!state.boat && state.money >= BOAT_PRICE * 1.3 && state.day > 4) return { text: 'Xuồng ông nội còn dưới bến, sửa lại đi con', at: 'boat' };
   // Two beds in use and money in hand: time for the third.
   if (!state.cleared && state.money >= CLEARING * 1.5 && plots.filter((p) => p.tilled).length >= 16) return { text: 'Liếp ba còn rậm, dọn ra là có thêm mười hai ô', plots: which((i) => state.isWild(i)) };
   const seeds = CROP_IDS.some((id) => state.seeds[id] > 0);

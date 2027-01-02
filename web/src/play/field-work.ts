@@ -10,7 +10,7 @@ import { NOZZLE, SPOUT, TOOLS } from '../people/tools';
 
 /** One piece of work on one plot, from the first movement to the last. */
 export class FieldWork {
-  private now: { action: Action; job: Exclude<Job, 'angle'>; index: number; held: Held; time: number; done: boolean } | null = null;
+  private now: { action: Action; job: Exclude<Job, 'angle' | 'row'>; index: number; held: Held; time: number; done: boolean } | null = null;
 
   constructor(private bits: Splashes, private sound: Sound, private hud: Hud, private finished: (index: number, job: Job) => void) {}
 
@@ -18,7 +18,7 @@ export class FieldWork {
 
   start(state: FarmState, index: number, held: Held): void {
     const action = state.nextAction(index, held)!;
-    const job = jobFor(action, state.plots[index], isCrop(held) ? held : 'lua') as Exclude<Job, 'angle'>;
+    const job = jobFor(action, state.plots[index], isCrop(held) ? held : 'lua') as Exclude<Job, 'angle' | 'row'>;
     if (job === 'water') this.sound.water();
     if (job === 'spray') this.sound.cure();
     this.now = { action, job, index, held, time: 0, done: false };

@@ -73,6 +73,16 @@ export class Gathering {
     this.s.changed();
   }
 
+  /** From the boat: a comb from the tree or a pod from the lotus bed. */
+  pickWild(index: number): void {
+    const { s } = this;
+    const found = s.state.pickWild(index);
+    if (!found) return;
+    s.sound[found === 'mat_ong' ? 'good' : 'catch']();
+    s.hud.notice(`+1 ${itemName(found).toLowerCase()}`, found);
+    s.changed();
+  }
+
   pickUp(index: number): void {
     const place = FORAGE_PLACES[index];
     this.s.facing = Math.atan2(place.x - this.s.at.x, place.z - this.s.at.z);

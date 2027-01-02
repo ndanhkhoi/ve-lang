@@ -150,10 +150,13 @@ export class Actor {
     this.carried = tool;
   }
   private carried: ToolId | null = null;
+  /** Wading, running, balancing or talking: the tool is put away until the hands are free again. */
+  handsFull = false;
 
   /** Keeps the tool in the palm while the arm swings. During a job the job decides where its own tool is. */
   private bear(): void {
     if (!this.carried) return;
+    if (this.handsFull) return void CARRIED[this.carried].tool.removeFromParent();
     const { tool, pitch, behind } = CARRIED[this.carried];
     const busy = this.job && TOOLS[this.job.kind];
     if (this.job && busy !== tool) return void tool.removeFromParent();
@@ -248,7 +251,7 @@ export class Actor {
     }
     if (this.body) {
       const tool = this.job && TOOLS[this.job.kind] !== null;
-      const want: unknown[] = [tool || this.carried !== null || (this.rail && this.rail.right), (tool && !ONE_HANDED.includes(this.job!.kind)) || (this.job && BASKETS[this.job.kind]) || (this.rail && !this.rail.right)];
+      const want: unknown[] = [tool || (this.carried !== null && !this.handsFull) || (this.rail && this.rail.right), (tool && !ONE_HANDED.includes(this.job!.kind)) || (this.job && BASKETS[this.job.kind]) || (this.rail && !this.rail.right)];
       this.closed = this.closed.map((now, i) => now + ((want[i] ? 1 : 0.12) - now) * (1 - Math.exp(-10 * delta)));
       this.body.morphTargetInfluences = this.closed;
     }

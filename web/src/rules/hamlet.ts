@@ -61,6 +61,7 @@ export const PAGES = {
   vuon: { name: 'Vườn nhà', reward: 300, get ids() { return CROP_IDS; } } as Page,
   nuoc: { name: 'Dưới nước', reward: 150, get ids() { return FISH_IDS; } } as Page,
   bo: { name: 'Quanh bờ', reward: 60, ids: ['dua_xiem', 'chuoi', 'dien_dien', 'oc'] } as Page,
+  rung: { name: 'Rừng tràm', reward: 200, ids: ['guong_sen', 'mat_ong'] } as Page,
   dong: { name: 'Ngoài đồng', reward: 120, ids: ['bong_sung', 'cua', 'nam_rom'] } as Page,
 };
 export type PageId = keyof typeof PAGES;

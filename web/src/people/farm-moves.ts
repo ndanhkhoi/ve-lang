@@ -10,7 +10,7 @@ type Pose = {
   /** Forward bend of the back in radians, and how far the hips sink. */
   bend: number; sink: number;
   right?: Vector3; left?: Vector3;
-  tool?: { at: Vector3; /** Tilt around the left-right axis: 0 points ahead, positive points up. */ pitch: number; turn?: number; /** Stays where the pose says even when the hands let go. */ free?: boolean };
+  tool?: { at: Vector3; /** Tilt around the left-right axis: 0 points ahead, positive points up. */ pitch: number; turn?: number; /** Where it points, when pitch and turn are not enough. */ along?: Vector3; /** Stays where the pose says even when the hands let go. */ free?: boolean };
   /** Something held against the left hip: the basket seeds, fertiliser and fruit go in and out of. */
   basket?: Vector3;
 };
@@ -85,6 +85,15 @@ export const POSES: Record<Job, (t: number) => Pose> = {
   },
   sow, strew, press, catch: pick, pick: gather, spray, trap: setTrap,
   dig: (t) => POSES.till(t),
+  /** `t` runs from 0.25 to 0.7 over one stroke: forward through the air, in, and back through the water. */
+  row(t) {
+    const p = (t - 0.25) / 0.45;
+    const reach = track(p, [0, -0.5], [0.34, 0.6], [0.46, 0.6], [0.92, -0.5], [1, -0.5]);
+    const lift = track(p, [0, 0.02], [0.16, 0.15], [0.34, 0.1], [0.46, 0], [0.9, 0], [1, 0.02]);
+    const top = V(-0.12, 0.86 + lift, 0.36 + 0.1 * reach);
+    const along = V(-0.42, -0.8, reach).normalize();
+    return { bend: 0.16 + 0.16 * reach, sink: 0, left: top, right: top.clone().addScaledVector(along, 0.5), tool: { at: top, pitch: 0, along, free: true } };
+  },
   till(t) {
     const pitch = track(t, [0, 0.2], [0.36, 1.12], [0.52, -0.82], [0.72, -0.72], [1, -0.3]);
     const back = track(t, [0, 0.24], [0.36, 0.24], [0.52, 0.3], [0.74, 0.16], [1, 0.18]);
@@ -112,6 +121,7 @@ export const POSES: Record<Job, (t: number) => Pose> = {
   },
 };
 
+const AHEAD = V(0, 0, 1);
 const BONES = [
   'Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand',
   'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftUpLeg', 'LeftLeg', 'LeftFoot',
@@ -250,7 +260,8 @@ export class FarmPoser {
     tool.visible = weight > 0.12;
     tool.scale.setScalar(smoothstep(0.1, 0.55, weight));
     if (!pose.tool) return;
-    tool.rotation.set(-pose.tool.pitch, pose.tool.turn ?? 0, 0, 'YXZ');
+    if (pose.tool.along) tool.quaternion.setFromUnitVectors(AHEAD, pose.tool.along);
+    else tool.rotation.set(-pose.tool.pitch, pose.tool.turn ?? 0, 0, 'YXZ');
     if (pose.tool.free) return void tool.position.copy(pose.tool.at);
     // It stays in the hand that carries it, also where the arm is too short for the plan.
     const main = job === 'till' || job === 'dig' ? 'Left' : 'Right';

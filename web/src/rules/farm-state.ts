@@ -8,7 +8,7 @@ export const MAX_NAME_LENGTH = 16;
 const HOME_SPOTS = 8;
 export const FORAGE_SPOTS = 12;
 import { BIG_POINTS, type BigOrder, bigOrder, CLOSER, closeness, DECOR, DECOR_IDS, type DecorId, type Friend, FRIENDS, marketPrice, PAGE_IDS, type PageId, PAGES, type Request, REPAIR_ENERGY, REPAIR_IDS, type RepairId, REPAIRS, REQUEST_POINTS, requestOn, shipIsIn, SUPPER, supperTime, TALK_POINTS } from './hamlet';
-import { catchOf, FISH_IDS, type FishId, lottery, TICKET_PRICE, TRAP_IDS, type TrapId } from './river';
+import { catchOf, FISH_IDS, type FishId, lottery, TICKET_PRICE, TRAP_IDS, type TrapId, BOAT_PRICE, floatPrice, NOODLES, WILD_SPOTS, wildOn } from './river';
 
 const SAVE_VERSION = 2;
 
@@ -60,6 +60,8 @@ export const GOODS = {
   bong_sung: { name: 'Bông súng', buyPrice: 0, sellPrice: 9, energy: 0 },
   cua: { name: 'Cua đồng', buyPrice: 0, sellPrice: 16, energy: 0 },
   nam_rom: { name: 'Nấm rơm', buyPrice: 0, sellPrice: 14, energy: 0 },
+  mat_ong: { name: 'Mật ong rừng tràm', buyPrice: 0, sellPrice: 42, energy: 0 },
+  guong_sen: { name: 'Gương sen', buyPrice: 0, sellPrice: 17, energy: 6 },
   banh_it: { name: 'Bánh ít', buyPrice: 9, sellPrice: 0, energy: 10 },
   ca_phe: { name: 'Cà phê sữa đá', buyPrice: 13, sellPrice: 0, energy: 16 },
   ca_ro: { name: 'Cá rô đồng', buyPrice: 0, sellPrice: 7, energy: 0 },
@@ -166,6 +168,9 @@ export const itemName = (id: Wanted | ToolId): string => (isCrop(id) ? CROPS[id]
 export const sellPrice = (id: Wanted): number => (isCrop(id) ? CROPS[id].sellPrice : GOODS[id].sellPrice);
 /** What it is worth at this time of the year. */
 export const priceOn = (id: Wanted, day: number): number => (inSeason(id, day) ? Math.ceil(sellPrice(id) * SEASON_BONUS) : sellPrice(id));
+
+/** Who is buying: bác Ba at home, the stalls on the lane, or the boats of the floating market. */
+export type Place = 'home' | 'lane' | 'float';
 
 /** The third bed lies wild until somebody pays for clearing it. */
 export const WILD_FROM = 24;
@@ -330,6 +335,28 @@ export class FarmState {
     return { order, closer: this.warm('bac-ba', BIG_POINTS) };
   }
 
+  /** The old boat at the landing has been mended. */
+  boat = false;
+  mendBoat(): boolean { return !this.boat && this.pay(BOAT_PRICE) && (this.boat = true); }
+  /** Out on the water right now; not kept in the save. */
+  afloat = false;
+  /** Spots in the forest already emptied today. */
+  gathered: number[] = [];
+  pickWild(spot: number): GoodId | null {
+    const found = wildOn(this.day)[spot];
+    if (!found || this.gathered.includes(spot)) return null;
+    this.gathered.push(spot);
+    this.goods[found] += 1;
+    this.note(found);
+    return found;
+  }
+  /** A bowl of hủ tiếu from the boat, eaten on the spot. */
+  eatNoodles(): boolean {
+    if (this.energy >= this.maxEnergy || !this.pay(NOODLES.price)) return false;
+    this.energy = Math.min(this.maxEnergy, this.energy + NOODLES.energy);
+    return true;
+  }
+
   cleared = false;
   isWild(index: number): boolean { return index >= WILD_FROM && !this.cleared; }
   /** Pays for cutting back the third bed: twelve plots more. */
@@ -471,6 +498,7 @@ export class FarmState {
     this.minute = WAKE;
     this.energy = this.maxEnergy + (this.supper === this.day - 1 ? SUPPER.morning : 0);
     this.foraged = [];
+    this.gathered = [];
     this.greeted = [];
     const wet = isWet(this.weather);
     for (const plot of this.plots) plot.watered = wet && plot.crop !== null;
@@ -566,13 +594,15 @@ export class FarmState {
   }
 
   /** What one of these brings: bác Ba always pays the same, the market by the day. */
-  price(id: Wanted, atMarket = false): number { return atMarket ? marketPrice(id, this.day, this.earned) : priceOn(id, this.day); }
+  price(id: Wanted, place: Place = 'home'): number {
+    return place === 'lane' ? marketPrice(id, this.day, this.earned) : place === 'float' ? floatPrice(id, this.day) : priceOn(id, this.day);
+  }
 
   /** Returns the money made. */
-  sell(id: Wanted, amount: number, atMarket = false): number {
+  sell(id: Wanted, amount: number, place: Place = 'home'): number {
     const sold = Math.max(0, Math.min(Math.floor(amount), this.sellable(id)));
     this.take(id, sold);
-    const made = sold * this.price(id, atMarket);
+    const made = sold * this.price(id, place);
     this.money += made;
     this.earned += made;
     return made;
@@ -656,8 +686,8 @@ export class FarmState {
   get hour(): number { return this.minute / 60; }
 
   toJSON() {
-    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries } = this;
-    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries };
+    const { playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered } = this;
+    return { version: SAVE_VERSION, minute: Math.floor(this.minute), playerName, day, money, earned, energy, quest, fedByMa, seeds, harvest, goods, tools, foraged, plots, gender, traps, hearts, greeted, helped, seen, pages, decor, supper, suppers, shipped, repairs, heard, cleared, deliveries, boat, gathered };
   }
 
   /** Returns null when the data is not a usable save. */
@@ -675,7 +705,7 @@ export class FarmState {
     if (!name || data.version !== SAVE_VERSION) return null;
     if (![data.day, data.money, data.earned, data.fedByMa].every((v) => count(v)) || !count(data.energy, MAX_ENERGY + DECOR_IDS.length + FRIENDS.length * CLOSER.length + REPAIR_IDS.length * REPAIR_ENERGY + SUPPER.morning) || !count(data.quest, QUESTS.length)) return null;
     // Things that came into the game later are simply not owned yet.
-    for (const id of [...FISH_IDS, ...TRAP_IDS, 've_so', 'bong_sung', 'cua', 'nam_rom']) if (data.goods && data.goods[id] === undefined) data.goods[id] = 0;
+    for (const id of [...FISH_IDS, ...TRAP_IDS, 've_so', 'bong_sung', 'cua', 'nam_rom', 'mat_ong', 'guong_sen']) if (data.goods && data.goods[id] === undefined) data.goods[id] = 0;
     if (data.tools && data.tools.can_cau === undefined) data.tools.can_cau = false;
     if (!all(CROP_IDS, data.seeds, count) || !all(CROP_IDS, data.harvest, count) || !all(GOOD_IDS, data.goods, count)) return null;
     if (!all(TOOL_IDS, data.tools, (v) => typeof v === 'boolean')) return null;
@@ -715,6 +745,8 @@ export class FarmState {
     // Farms from before there was anything to clear keep all their land.
     state.cleared = data.cleared !== false;
     if (count(data.deliveries, data.day)) state.deliveries = data.deliveries;
+    state.boat = data.boat === true;
+    if (Array.isArray(data.gathered)) state.gathered = data.gathered.filter((v: unknown) => count(v, WILD_SPOTS - 1));
     state.energy = Math.min(state.energy, state.maxEnergy + SUPPER.morning);
     if (data.gender === 'nam') state.gender = 'nam';
     if (data.traps) state.traps = data.traps.map((trap: Trap) => trap && { kind: trap.kind, day: trap.day });

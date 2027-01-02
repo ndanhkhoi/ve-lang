@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
+import { Color, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Job } from '../play/jobs';
 import type { ToolId } from '../rules/farm-state';
@@ -32,10 +32,16 @@ export async function forgeTools(models: GLTFLoader): Promise<void> {
 // Cần câu trúc: a thin bamboo pole, held near the thick end.
 const rod = new Mesh(new Shape().tube([V(0, 0, -0.35), V(0, 0, 0.6), V(0, -0.01, 1.6), V(0, -0.07, 2.55)], (t) => 0.014 - 0.011 * t, () => new Color('#c9ab68'), 7, 4).build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
 rod.castShadow = true;
+/** Mái dầm: a short paddle; its top is at the origin and the blade points along +z. */
+const paddle = new Mesh(new Shape()
+  .tube([V(0, 0, -0.04), V(0, 0, 0.95)], () => 0.016, () => new Color('#a8753f'), 7, 3)
+  .tube([V(-0.05, 0, -0.03), V(0.05, 0, -0.03)], () => 0.014, () => new Color('#a8753f'), 6)
+  .block(V(0.15, 0.022, 0.42), new Matrix4().makeTranslation(0, 0, 1.12), new Color('#9a6a38')).build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
+paddle.castShadow = true;
 export const ROD_TIP = V(0, -0.07, 2.55);
 
 /** What the right hand works with, or both hands. */
-export const TOOLS: Record<Job, Object3D | null> = { till: hoe, dig: hoe, sow: null, press: null, strew: null, water: can, reap: sickle, pick: null, catch: null, spray: sprayer, trap, angle: rod };
+export const TOOLS: Record<Job, Object3D | null> = { till: hoe, dig: hoe, sow: null, press: null, strew: null, water: can, reap: sickle, pick: null, catch: null, spray: sprayer, trap, angle: rod, row: paddle };
 /** Jobs that take from the basket or fill it. */
 export const BASKETS: Partial<Record<Job, Object3D>> = { sow: basket, strew: basket, pick: basket };
 /** A trap to leave behind in the field. */

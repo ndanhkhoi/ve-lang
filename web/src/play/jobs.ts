@@ -3,7 +3,7 @@ import { type Action, type CropId, type FeedId, isCut, isDug, type Plot } from '
 import type { Splash, Splashes } from '../gfx/splash';
 
 /** What the body does. One kind of farm work can be several: rice is cut, tomatoes are picked, sweet potatoes are dug up. */
-export type Job = 'till' | 'dig' | 'sow' | 'press' | 'strew' | 'water' | 'reap' | 'pick' | 'catch' | 'spray' | 'trap' | 'angle';
+export type Job = 'till' | 'dig' | 'sow' | 'press' | 'strew' | 'water' | 'reap' | 'pick' | 'catch' | 'spray' | 'trap' | 'angle' | 'row';
 
 /** Seeds are scattered; these grow from slips, crowns and stalks pressed into the soil one by one. */
 const SLIPS: CropId[] = ['khoai', 'khom', 'sa', 'dua', 'bi', 'dua_leo', 'bap'];
@@ -16,7 +16,7 @@ export function jobFor(action: Action, plot: Plot, seed: CropId): Job {
 }
 
 /** How long a job takes, and the moment in it, from 0 to 1, when the work is done. */
-export const PACE: Record<Exclude<Job, 'angle'>, { seconds: number; hit: number }> = {
+export const PACE: Record<Exclude<Job, 'angle' | 'row'>, { seconds: number; hit: number }> = {
   till: { seconds: 1.3, hit: 0.52 }, dig: { seconds: 1.3, hit: 0.52 }, sow: { seconds: 1.7, hit: 0.72 }, press: { seconds: 1.6, hit: 0.6 }, strew: { seconds: 1.9, hit: 0.72 },
   water: { seconds: 1.5, hit: 0.5 }, reap: { seconds: 1.15, hit: 0.5 }, pick: { seconds: 1.5, hit: 0.62 }, catch: { seconds: 1.3, hit: 0.5 },
   spray: { seconds: 1.9, hit: 0.6 }, trap: { seconds: 1.9, hit: 0.64 },

@@ -1,4 +1,4 @@
-import { isWet, luck, weatherOn } from './farm-state';
+import { isWet, luck, weatherOn, type GoodId, priceOn, type Wanted } from './farm-state';
 
 /** The river: when it rises and falls, and what swims in it. The same for everybody on the same day. */
 
@@ -73,3 +73,18 @@ export function lottery(day: number, tickets: number): number {
   }
   return won;
 }
+
+/** What mending the old boat at the landing costs. */
+export const BOAT_PRICE = 250;
+
+/** The floating market gathers at daybreak and has scattered by mid-morning. Goods from a boat fetch more there, and best of all what comes out of the wild. */
+export const FLOAT_HOURS = { from: 5.5, to: 9.5 } as const;
+export const floatOpen = (hour: number): boolean => hour >= FLOAT_HOURS.from && hour < FLOAT_HOURS.to;
+const WILD_GOODS: GoodId[] = ['mat_ong', 'guong_sen', 'bong_sung', 'dien_dien', 'cua', 'nam_rom'];
+export const floatPrice = (id: Wanted, day: number): number => Math.ceil(priceOn(id, day) * (WILD_GOODS.includes(id as GoodId) ? 1.5 : 1.25));
+export const NOODLES = { price: 12, energy: 14 } as const;
+
+/** Rừng tràm: honey in the trees and lotus round the islets, in four of eight places every day. */
+export const WILD_SPOTS = 8;
+export const wildOn = (day: number): ('mat_ong' | 'guong_sen' | null)[] =>
+  Array.from({ length: WILD_SPOTS }, (_, spot) => ((spot + day) % 2 ? null : luck(day, spot, 71) < 0.38 ? 'mat_ong' : 'guong_sen'));

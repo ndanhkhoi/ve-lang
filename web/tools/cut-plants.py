@@ -1,6 +1,6 @@
 """Cuts the plants out of Gemini's design sheets (art/design) and packs them into two pictures for the game.
 
-Usage: /usr/bin/python3 -W ignore web/tools/cut-plants.py    writes web/public/plants/*.webp and web/src/plant-atlas.json
+Usage: /usr/bin/python3 -W ignore web/tools/cut-plants.py    writes web/public/plants/*.webp and web/src/gfx/plant-atlas.json
 The sheets have a plain grey background; plants are told from it by colour, so gaps between leaves come out clean.
 """
 import json
@@ -23,11 +23,15 @@ CROPS = {
 TREES = {
     "coconut": ("palms", (0.02, 0.05, 0.3, 0.9), 0.03), "areca": ("palms", (0.3, 0.08, 0.21, 0.86), 0.03), "nipa": ("palms", (0.455, 0.45, 0.27, 0.49), 0.03),
     "banana": ("palms", (0.695, 0.25, 0.28, 0.68), 0.03), "bank": ("water-plants", (0.1, 0.02, 0.8, 0.96), 0.08), "apricot": ("trees", (0.05, 0.03, 0.9, 0.93), 0.03),
+    "tram": ("tram-cut", (0, 0, 1, 1), 0),
 }
 
 
 def cut(sheet, box, soil):
-    picture = Image.open(os.path.join(DESIGN, sheet + ".png")).convert("RGB")
+    picture = Image.open(os.path.join(DESIGN, sheet + ".png"))
+    if picture.mode == "RGBA":  # cut out already: pale bark has too little colour to be told from grey paper
+        return picture.crop(picture.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox())
+    picture = picture.convert("RGB")
     w, h = picture.size
     picture = picture.crop((int(box[0] * w), int(box[1] * h), int((box[0] + box[2]) * w), int((box[1] + box[3]) * h)))
     a = np.asarray(picture).astype(np.float32) / 255
@@ -87,7 +91,7 @@ def pack(items, name, width, height, cells):
 
 
 if __name__ == "__main__":
-    atlas = {"crops": pack(CROPS, "crops", 2048, 2048, (4, 4)), "trees": pack(TREES, "trees", 2048, 2048, (3, 2))}
-    with open(os.path.join(ROOT, "web/src/plant-atlas.json"), "w") as f:
+    atlas = {"crops": pack(CROPS, "crops", 2048, 2048, (4, 4)), "trees": pack(TREES, "trees", 2736, 2048, (4, 2))}
+    with open(os.path.join(ROOT, "web/src/gfx/plant-atlas.json"), "w") as f:
         json.dump(atlas, f, indent=1)
     print("plants", {k: len(v) for k, v in atlas.items()})

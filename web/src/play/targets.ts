@@ -1,16 +1,32 @@
 import { Seller } from '../people/seller';
 import { CLEARING, forageOn, isTool, stillThere } from '../rules/farm-state';
 import { marketOpen } from '../rules/hamlet';
+import { BOAT_PRICE, floatOpen, wildOn } from '../rules/river';
 import { actionPicture } from '../ui/hud';
-import { ACTION_LABEL, ANGLE, CO_SAU, CURE_LABEL, FORAGE_LABEL, goal, MARKET, SPOT_LABEL, SUPPER_TEXT, takeLabel, TRAP_LABEL } from '../ui/words';
+import { ACTION_LABEL, ANGLE, CO_SAU, CURE_LABEL, FORAGE_LABEL, goal, MARKET, SPOT_LABEL, SUPPER_TEXT, takeLabel, TRAP_LABEL, BOAT, FLOAT, WILD_LABEL } from '../ui/words';
 import { ANGLING, FORAGE_PLACES, onDock, PLOTS, type Point, type SpotId, SPOTS, STALLS, TRAPS } from '../world/layout';
+import { BERTH, FLOAT_BOATS, WILD_PLACES } from '../world/waterways';
+import { Rower } from './rower';
 import { Session } from './session';
 
 /** What the player could do right here, what the big button says about it, and where the arrows lead. */
-export type Target = { kind: 'angle'; index: number } | { kind: 'trap'; index: number } | { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | { kind: 'seller' } | { kind: 'market' } | null;
+export type Target = { kind: 'angle'; index: number } | { kind: 'trap'; index: number } | { kind: 'plot'; index: number } | { kind: 'find'; index: number } | { kind: 'spot'; id: SpotId } | { kind: 'seller' } | { kind: 'market' }
+  | { kind: 'boat' } | { kind: 'ashore'; to: Point } | { kind: 'float' } | { kind: 'wild'; index: number } | null;
+
+/** What can be done from the boat: trade, gather, or step ashore. */
+export function findFromBoat(s: Session, rower: Rower): Target {
+  const gap = (p: Point) => Math.hypot(p.x - rower.boat.x, p.z - rower.boat.z);
+  const wild = wildOn(s.state.day);
+  const index = WILD_PLACES.findIndex((p, i) => wild[i] && !s.state.gathered.includes(i) && gap(p) < 2.6);
+  if (index >= 0) return { kind: 'wild', index };
+  if (floatOpen(s.state.hour) && FLOAT_BOATS.some((b) => gap(b) < 7)) return { kind: 'float' };
+  const to = rower.landing;
+  return to && { kind: 'ashore', to };
+}
 
 /** The thing within reach. */
-export function findTarget(s: Session, seller: Seller): Target {
+export function findTarget(s: Session, seller: Seller, rower: Rower): Target {
+  if (rower.aboard) return findFromBoat(s, rower);
   // Look a little ahead, so the plot in front wins over the one underfoot.
   const ahead = { x: s.at.x + Math.sin(s.facing) * 0.65, z: s.at.z + Math.cos(s.facing) * 0.65 };
   const gap = (p: Point) => Math.hypot(p.x - ahead.x, p.z - ahead.z);
@@ -21,6 +37,8 @@ export function findTarget(s: Session, seller: Seller): Target {
     const away = id === 'bac-ba' && onDock(ahead) ? 0.9 : gap(SPOTS[id]);
     if (away < best) { best = away; found = { kind: 'spot', id }; }
   }
+  const berth = gap(rower.boat);
+  if (berth < 2) { best = Math.min(best, berth, 0.8); found = { kind: 'boat' }; }
   if (seller.here && gap(seller.at) < Math.min(best, 1.5)) { best = gap(seller.at) - 0.3; found = { kind: 'seller' }; }
   for (const stall of STALLS) if (gap(stall) < 3.1 && !found) found = { kind: 'market' };
   const finds = forageOn(s.state.day);
@@ -49,6 +67,10 @@ export function showTarget(s: Session, found: Target): void {
   if (found.kind === 'spot' && found.id === 'bac-ba') s.hud.expect('ghe-hang');
   if (found.kind === 'spot' && found.id === 'ma' && s.state.canDine) return s.hud.prompt(SUPPER_TEXT.label, '../portraits/ma');
   if (found.kind === 'spot') return s.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : found.id === 'home' ? '' : `../portraits/${found.id}`);
+  if (found.kind === 'boat') return s.state.boat ? s.hud.prompt(BOAT.board, 'xuong') : s.hud.prompt(BOAT.mend, 'xuong', s.state.money >= BOAT_PRICE);
+  if (found.kind === 'ashore') return s.hud.prompt(BOAT.ashore, '');
+  if (found.kind === 'float') { s.hud.expect('cho-noi'); return s.hud.prompt(FLOAT.label, 'tien'); }
+  if (found.kind === 'wild') { const id = wildOn(s.state.day)[found.index]!; return s.hud.prompt(WILD_LABEL[id], id); }
   if (found.kind === 'market') { const open = marketOpen(s.state.hour); return s.hud.prompt(open ? MARKET.label : MARKET.closed, 'tien', open); }
   if (found.kind === 'seller') return s.hud.prompt(CO_SAU.label, 've_so');
   if (found.kind === 'angle') return s.hud.prompt(ANGLE.cast, 'can_cau');
@@ -71,6 +93,7 @@ export function showTarget(s: Session, found: Target): void {
 export function placeOfGoal(s: Session): (Point & { high: number }) | null {
   const { at, plots } = goal(s.state);
   if (at === 'market') return { x: STALLS[0].x, z: STALLS[0].z - 2, high: 2.6 };
+  if (at === 'boat') return { x: BERTH.x, z: BERTH.z, high: 1.9 };
   if (at) return { ...SPOTS[at], high: 2.15 };
   if (!plots?.length) return null;
   const gap = (i: number) => Math.hypot(PLOTS[i].x - s.at.x, PLOTS[i].z - s.at.z);

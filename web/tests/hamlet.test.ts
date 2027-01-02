@@ -31,10 +31,10 @@ describe('morning market', () => {
   it('sells at the price it shows', () => {
     const farm = settled();
     farm.harvest.lua = 3;
-    const each = farm.price('lua', true);
+    const each = farm.price('lua', 'lane');
     const before = farm.money;
     const kept = farm.request?.want === 'lua' ? farm.request.amount : 0;
-    expect(farm.sell('lua', 3, true)).toBe((3 - Math.min(3, kept)) * each);
+    expect(farm.sell('lua', 3, 'lane')).toBe((3 - Math.min(3, kept)) * each);
     expect(farm.money - before).toBe((3 - Math.min(3, kept)) * each);
   });
 });

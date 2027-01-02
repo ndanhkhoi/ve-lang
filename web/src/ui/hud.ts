@@ -1,9 +1,11 @@
-import {
-  type Action, CROP_IDS, CROPS, type CropId, type FarmState, type Gender, type GoodId, GOOD_IDS, GOODS, type Held, inSeason, isCrop, isTool, priceOn, itemName, type Person, PESTS, type PestId, sellPrice, SUPPLY_IDS,
-  type SupplyId, TOOL_IDS, TOOLS, type ToolId, WEATHER, weatherOn, type Wanted } from '../rules/farm-state';
 import { carries } from '../core/art';
 import { DECOR, DECOR_IDS, type DecorId, hotGoods, PAGE_IDS, type PageId, PAGES, rankOf, REPAIR_ENERGY, REPAIRS, shipIsIn, WEEKDAY, weekday } from '../rules/hamlet';
-import { DECOR_NOTE, dishName, GOOD_NOTE, HELP, hint, itemNote, MARKET, REPAIR_NOTE, SELLING, SPEAKER, SUPPER_TEXT } from './words';
+import { NOODLES } from '../rules/river';
+import { DECOR_NOTE, dishName, GOOD_NOTE, HELP, hint, itemNote, MARKET, REPAIR_NOTE, SELLING, SPEAKER, SUPPER_TEXT, FLOAT } from './words';
+import {
+
+  type Action, CROP_IDS, CROPS, type CropId, type FarmState, type Gender, type GoodId, GOOD_IDS, GOODS, type Held, inSeason, isCrop, isTool, priceOn, itemName, type Person, type Place, PESTS, type PestId, sellPrice, SUPPLY_IDS,
+  type SupplyId, TOOL_IDS, TOOLS, type ToolId, WEATHER, weatherOn, type Wanted } from '../rules/farm-state';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -37,7 +39,7 @@ const HOP: Keyframe[] = [{ transform: 'none' }, { transform: 'translateY(-9px) s
 type Stall = 'sell' | 'order' | 'decor';
 
 /** Paintings that fill the screen beside a board, and which part of their height matters most. */
-const BACKDROPS = { 'ghe-hang': '8%', 'cho-rau': '70%', 'ghe-lon': '30%' };
+const BACKDROPS = { 'ghe-hang': '8%', 'cho-rau': '70%', 'ghe-lon': '30%', 'cho-noi': '35%' };
 type Backdrop = keyof typeof BACKDROPS;
 /** How a board is laid out: beside a painting, as the basket, as the menu, or plain. */
 type Look = Backdrop | 'bag' | 'menu' | '';
@@ -128,6 +130,8 @@ export class Hud {
       if (!image.src.endsWith(`troi-${weather}.webp`)) image.src = `items/troi-${weather}.webp`;
       image.alt = `${day === state.day ? 'Hôm nay' : 'Mai'}: ${WEATHER[weather].name}`;
     }
+    // Both hands are on the paddle.
+    $('#hotbar').hidden = state.afloat;
     $('#money').textContent = state.money.toLocaleString('vi');
     $('#energy').textContent = `${state.energy}/${state.maxEnergy}`;
     $('#energy-fill').style.transform = `scaleX(${state.energy / state.maxEnergy})`;
@@ -343,17 +347,17 @@ export class Hud {
     }
     if (this.tab === 'supplies') return [...SUPPLY_IDS, ...FOODS].map((id: SupplyId | GoodId) => this.card(id, GOODS[id].name, GOOD_NOTE[id], buy(id, GOODS[id].buyPrice, () => on.good(id), state.goods[id])));
     if (this.tab === 'tools') return TOOL_IDS.map((id) => this.card(id, TOOLS[id].name, TOOLS[id].gain, state.tools[id] ? [h('span', { className: 'owned' }, 'Đã có')] : buy(id, TOOLS[id].price, () => on.tool(id))));
-    return this.sellCards(state, (id, amount) => on.sell(id, amount), false);
+    return this.sellCards(state, (id, amount) => on.sell(id, amount), 'home');
   }
 
   /** Everything that can be sold, at bác Ba's steady prices or at the market's. */
-  private sellCards(state: FarmState, sell: (id: CropId | GoodId, amount: number) => void, atMarket: boolean): HTMLElement[] {
+  private sellCards(state: FarmState, sell: (id: CropId | GoodId, amount: number) => void, place: Place): HTMLElement[] {
     const goods = [...CROP_IDS, ...GOOD_IDS].filter((id) => state.sellable(id) > 0);
-    const hot = atMarket ? hotGoods(state.day, state.earned) : [];
+    const hot = place === 'lane' ? hotGoods(state.day, state.earned) : [];
     const want = state.request?.want;
     const kept = want && state.owned(want) > 0 && sellPrice(want) ? h('p', { className: 'kept' }, `Đã cất riêng ${state.owned(want) - state.sellable(want)} ${itemName(want).toLowerCase()} cho ${SPEAKER[state.request!.from]}, không bán lộn đâu.`) : null;
-    if (!goods.length) return [kept ?? h('p', { className: 'none' }, atMarket ? 'Giỏ trống trơn, chưa có gì bán. Sáng mai đem đồ ra sớm nghen.' : 'Chưa có gì bán hết trơn. Chừng nào chín thì chở ra đây bác mua cho.')];
-    const total = goods.reduce((sum, id) => sum + state.sellable(id) * state.price(id, atMarket), 0);
+    if (!goods.length) return [kept ?? h('p', { className: 'none' }, place !== 'home' ? 'Giỏ trống trơn, chưa có gì bán. Sáng mai đem đồ ra sớm nghen.' : 'Chưa có gì bán hết trơn. Chừng nào chín thì chở ra đây bác mua cho.')];
+    const total = goods.reduce((sum, id) => sum + state.sellable(id) * state.price(id, place), 0);
     // Selling everything takes two taps, so a stray thumb costs nothing.
     let sure = false;
     const all = h('button', { className: 'wood gold wide', key: 'all', onclick: () => {
@@ -363,11 +367,17 @@ export class Hud {
     } }, `Bán hết ${goods.length} món`, price(total));
     return [...(kept ? [kept] : []), all, ...goods.map((id) => {
       const count = state.sellable(id);
-      return this.card(id, `${itemName(id)} ×${count}`, hot.includes(id) ? `Đang hút hàng! ${state.price(id, true)} đồng, thường ${priceOn(id, state.day)}` : `${state.price(id, atMarket)} đồng một phần`, [
+      return this.card(id, `${itemName(id)} ×${count}`, hot.includes(id) ? `Đang hút hàng! ${state.price(id, place)} đồng, thường ${priceOn(id, state.day)}` : `${state.price(id, place)} đồng một phần`, [
         count > 1 && h('button', { className: 'wood', key: `${id}-1`, onclick: () => sell(id, 1) }, 'Bán 1'),
-        h('button', { className: 'wood green', key: `${id}-all`, onclick: () => sell(id, count) }, `Bán ${count}`, price(count * state.price(id, atMarket))),
+        h('button', { className: 'wood green', key: `${id}-all`, onclick: () => sell(id, count) }, `Bán ${count}`, price(count * state.price(id, place))),
       ]);
     })];
+  }
+
+  /** Chợ nổi: the best prices for what the river and the forest give, and a hot bowl of noodles. */
+  floatingMarket(state: FarmState, line: string, on: { sell(id: CropId | GoodId, amount: number): void; eat(): void }): void {
+    const bowl = this.card('suc', 'Tô hủ tiếu', `Ăn liền, hồi ${NOODLES.energy} sức`, [h('button', { className: 'wood green', key: 'noodles', disabled: state.money < NOODLES.price, onclick: on.eat }, 'Ăn', price(NOODLES.price))]);
+    this.board(FLOAT.title, state, [], [bowl, ...this.sellCards(state, on.sell, 'float')], [h('p', {}, line)], 'cho-noi');
   }
 
   /** The morning market: today's prices, and things for the yard. */
@@ -382,7 +392,7 @@ export class Hud {
       ...order.items.map(({ want, amount }) => this.card(want, `${itemName(want)} ×${amount}`, state.owned(want) >= amount ? 'Đủ rồi' : `Còn thiếu ${amount - state.owned(want)}`, [h('span', { className: 'owned' }, `Có ${state.owned(want)}`)])),
       h('button', { className: 'wood gold wide', key: 'ship', disabled: !state.canShip(), onclick: on.ship }, shipIsIn(state.day) ? 'Giao hết cho ghe' : 'Thứ bảy ghe ghé', price(order.money)),
     ] : null;
-    const cards = wanted ?? (this.stall === 'sell' ? this.sellCards(state, on.sell, true) : [...(repair ? [repair] : []), ...DECOR_IDS.filter((id) => carries(`models/${id}.glb`)).map((id) => this.card(id, DECOR[id].name, DECOR_NOTE[id], state.decor.includes(id)
+    const cards = wanted ?? (this.stall === 'sell' ? this.sellCards(state, on.sell, 'lane') : [...(repair ? [repair] : []), ...DECOR_IDS.filter((id) => carries(`models/${id}.glb`)).map((id) => this.card(id, DECOR[id].name, DECOR_NOTE[id], state.decor.includes(id)
       ? [h('span', { className: 'owned' }, 'Đã có')]
       : [h('button', { className: 'wood green', key: id, disabled: state.money < DECOR[id].price, onclick: () => on.decor(id) }, price(DECOR[id].price))]))]);
     this.board('Chợ trên bến', state, tabs, cards, [h('p', {}, this.stall === 'sell' ? line : this.stall === 'order' && order ? MARKET.order(order, shipIsIn(state.day), state.gender, rankOf(state.deliveries)) : MARKET.decor)], this.stall === 'order' ? 'ghe-lon' : 'cho-rau');

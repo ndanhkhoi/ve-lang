@@ -75,6 +75,7 @@ export class Walker {
     const east = Math.sin(this.s.facing) > 0;
     const held = this.s.at.x + (east ? 0.24 : -0.24);
     player.rail = balancing(this.s.at) ? { at: new Vector3(held, logHeight(held) + 0.97, LOG_BRIDGE.z + 0.33), right: east } : null;
+    player.handsFull = wading(this.s.at) > 0.12 || balancing(this.s.at) || this.s.hud.busy || (size > 0 && free && this.s.input.running);
     player.turnTo(this.s.facing, 1 - Math.exp(-13 * delta));
     this.remark -= delta;
     // Turned earth lies higher than the grass around it.

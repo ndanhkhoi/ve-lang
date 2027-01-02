@@ -5,7 +5,7 @@ import {
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CROPS, type CropId, type FarmState, forageOn, type GoodId, stillThere, WILD_FROM } from '../rules/farm-state';
 import {
-  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, GOODS_BOAT, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
+  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FOREST, FORAGE_PLACES, GOODS_BOAT, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, ISLETS, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL, CANAL_WEST, inside
 } from './layout';
 import { clock } from '../core/clock';
 import type { Lawn } from '../gfx/detail';
@@ -15,12 +15,14 @@ import { Fields, onWall } from './fields';
 import type { DecorId } from '../rules/hamlet';
 import { buildHouse } from './house';
 import { nature } from '../gfx/look';
+import { TRUNKS, TIED } from './waterways';
 import { Passing } from './passing';
 import { cropPicture, type TreeId, treePicture } from '../gfx/pictures';
 import { Repairs } from './repairs';
 import { random, Shape } from '../gfx/shapes';
 import { ring, touch } from '../gfx/touch';
 import { anotherTrap } from '../people/tools';
+import { RiverLife } from './river-life';
 import { Village } from './village';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -71,7 +73,8 @@ export class World {
 
   constructor(private scene: Scene, manager: LoadingManager, private models: GLTFLoader, private light: boolean) {
     this.textures = new Textures(manager, light);
-    this.repairs = new Repairs(scene, (file, into) => this.model(file, into));
+    this.repairs = new Repairs(scene, (file, into) => void this.model(file, into));
+    this.river = new RiverLife(scene, (file, into, y) => this.model(file, into, y));
     this.dry = this.textures.surface('soil', 1.5, { color: '#f2d3ae' });
     this.wet = this.textures.surface('soil', 1.5, { color: '#a37c5a', roughness: 0.62 });
     this.ripe = leaves(0.05, 0.8, { map: this.textures.load('../plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
@@ -112,6 +115,7 @@ export class World {
       this.model(id, stand);
     }
     this.repairs.show(state.repairs);
+    this.river.refresh(state);
     for (const thing of this.wild) thing.visible = !state.cleared;
     state.plots.forEach((plot, i) => {
       this.soil[i].visible = plot.tilled;
@@ -179,6 +183,7 @@ export class World {
     }
     this.passing.update(delta, hour, dark, nature.wind.value);
     this.repairs.light(dark);
+    this.river.update(hour);
     // Water lilies close before noon.
     for (const { bong_sung } of this.finds) if (bong_sung?.visible && !stillThere('bong_sung', hour)) bong_sung.visible = false;
     if (this.lantern) this.lantern.emissiveIntensity = Math.min(1, Math.max(0, (dark - 0.15) * 2)) * 2.4;
@@ -408,7 +413,7 @@ export class World {
     // The plain ones are the neighbours'.
     const goods = moor(GOODS_BOAT.x, GOODS_BOAT.z, GOODS_BOAT.turn);
     this.model('ghe-bac-ba', goods, -0.42);
-    const tied = [moor(12.6, -3.5, 1.35), moor(-13.2, -9, -1.5)];
+    const tied = TIED.map(({ x, z, turn }) => moor(x, z, turn - Math.PI / 2));
     for (const boat of tied) this.model('xuong-cot', boat, -0.26);
     this.boats = [goods, ...tied, ...MARKET_BOATS.map(({ x, z, turn, file }) => {
       const boat = moor(x, z, turn);
@@ -418,13 +423,14 @@ export class World {
     this.passing = new Passing(this.scene, (into) => this.model('melon-boat', into));
   }
 
+  readonly river: RiverLife;
   private repairs: Repairs;
   private decorated = new Set<DecorId>();
   private lantern: MeshStandardMaterial | null = null;
   private made = new Map<string, Promise<Group>>();
 
   /** Puts one of the models made after the designer's pictures into the world; it appears when it has arrived. Copies share one picture. */
-  private model(file: string, into: Object3D, y = 0): void {
+  private model(file: string, into: Object3D, y = 0): Promise<unknown> {
     let loading = this.made.get(file);
     if (!loading) {
       loading = this.models.loadAsync(`models/${file}.glb`).then(({ scene }) => {
@@ -445,7 +451,7 @@ export class World {
       });
       this.made.set(file, loading);
     }
-    void loading.then((scene) => {
+    return loading.then((scene) => {
       const copy = scene.clone();
       copy.position.y = y;
       into.add(copy);
@@ -469,7 +475,7 @@ export class World {
       this.scatter(palm.crown, palmLeaf, spots);
     }
     // Trees stay out of the hamlet and off the house across the river.
-    const wild = ({ x, z }: Point) => !(x > 15 && z > 1.5 && z < 27.5) && !(x > 29.5) && !(x < -33 && z < 27.5) && !(x < -15 && x > -30 && z > 13.5 && z < 27.5) && !(x < -13 && x > -25 && z > -4.6 && z < 5.4);
+    const wild = ({ x, z }: Point) => shore({ x, z }) < 0.3 && !(x > 15 && z > 1.5 && z < 27.5) && !(x > 29.5) && !(x < -33 && z < 27.5) && !(x < -15 && x > -30 && z > 13.5 && z < 27.5) && !(x < -13 && x > -25 && z > -4.6 && z < 5.4);
     // The far banks: nipa at the waterline, bananas and coconuts behind, leafy trees to close the view.
     const few = (count: number) => Math.round(count * (this.light ? 0.5 : 1));
     const bank = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
@@ -480,7 +486,8 @@ export class World {
     const behind = (count: number, from: number, to: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-34, 34), z: r(from, to), scale: r(...scale) })).filter((p) => Math.abs(p.x - NEIGHBOURS.tin.x) > NEIGHBOURS.tin.w / 2 + 1.2 || p.z > 32);
     // Everything across the water comes from the designer's pictures: cheaper than modelled leaves, and truer.
     const painted = leaves(0.1, 6, { map: this.textures.load('../plants/trees', true), alphaTest: 0.4, roughness: 0.9, color: '#d8d8d2' });
-    const grove = (tree: TreeId, high: number, spots: Spot[]) => void this.scatter(treePicture(tree, high), painted, spots);
+    const afloat = (p: Point) => p.x > FOREST.x0 - 3 && p.x < FOREST.x1 + 3 && p.z < FOREST.z1 + 3 && shore(p) > 0;
+    const grove = (tree: TreeId, high: number, spots: Spot[]) => void this.scatter(treePicture(tree, high), painted, tree === 'tram' ? spots : spots.filter((p) => !afloat(p)));
     grove('nipa', 3.6, bank(130, -0.6, 1.4, [0.75, 1.2]));
     grove('bank', 2.1, bank(60, -0.4, 0.8, [0.7, 1.2]));
     this.scatter(nipaPalm(4, false, this.light), lowLeaf, [
@@ -509,14 +516,20 @@ export class World {
     grove('coconut', 8.2, west(14, [0.9, 1.3]));
     grove('areca', 8, [...line(24, (t) => horizon(t, 7), [1.1, 1.5]), ...line(20, (t) => south(t, 7), [0.9, 1.2])]);
     grove('nipa', 3.6, line(64, (t) => across(t, 1.2), [0.9, 1.4]));
+    // Rừng tràm: slender paperbarks standing in the water.
+    grove('tram', 8.4, TRUNKS.map((p) => ({ ...p, y: groundHeight(p) + 0.35, scale: r(0.8, 1.25) })));
+    grove('tram', 8.4, ISLETS.flatMap((i) => Array.from({ length: 5 }, (_, k) => ({ x: i.x + Math.cos(k * 1.3) * i.r * 0.5, z: i.z + Math.sin(k * 1.3) * i.r * 0.5, scale: r(0.9, 1.3) }))));
+    grove('bank', 2.1, ISLETS.flatMap((i) => Array.from({ length: 9 }, (_, k) => ({ x: i.x + Math.cos(k * 0.7) * i.r * 0.95, z: i.z + Math.sin(k * 0.7) * i.r * 0.95, scale: r(0.5, 0.9) }))));
+    // Wide crowns would hang over the canal, and boats pass there.
+    const offCanal = (p: Point) => !inside(CANAL_WEST, p, -2.6);
     const tree = fruitTree(12);
-    const treeSpots: Spot[] = [...bank(150, 4, 22, [1.1, 2.1]), ...behind(44, 29, 42, [1.1, 1.9]), ...ORCHARD.map((p, i) => ({ ...p, scale: 0.78 + (i % 3) * 0.08 }))];
+    const treeSpots: Spot[] = [...bank(150, 4, 22, [1.1, 2.1]), ...behind(44, 29, 42, [1.1, 1.9]), ...ORCHARD.map((p, i) => ({ ...p, scale: 0.78 + (i % 3) * 0.08 }))].filter(offCanal);
     this.scatter(tree.trunk, thinNear(this.textures.surface('palmbark', 1, { vertexColors: true, color: '#c9b9a0' })), treeSpots);
     this.scatter(tree.crown, cards, treeSpots);
     const shrub = bush(3);
     const hedge: Spot[] = HEDGE.map((p) => ({ ...p, scale: r(0.5, 0.62), turn: r(0, 6.3) }));
     this.scatter(shrub.leaves, cards, [
-      ...bank(170, 1.5, 16, [0.9, 1.9]),
+      ...bank(170, 1.5, 16, [0.9, 1.9]).filter(offCanal),
       ...behind(60, 27.6, 36, [0.8, 1.6]), ...line(90, (t) => horizon(t, 5), [1.8, 3]), ...line(60, (t) => across(t, 6), [1.3, 2.4]), ...line(70, (t) => south(t, 6), [1, 1.9]),
       ...hedge,
     ]);

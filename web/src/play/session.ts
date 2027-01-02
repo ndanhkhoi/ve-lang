@@ -59,7 +59,7 @@ export class Session {
   hold(id: Held): void {
     this.held = id;
     if (isCrop(id)) this.seed = id;
-    this.people.player.take(isTool(id) ? id : null);
+    this.people.player.take(isTool(id) && !this.state.afloat ? id : null);
   }
 
   face(p: Point): void { this.facing = Math.atan2(p.x - this.at.x, p.z - this.at.z); }

@@ -1,7 +1,7 @@
 import { Seller } from '../people/seller';
 import { type GoodId, isCrop, isWet, itemName, MOST_TICKETS, QUESTS } from '../rules/farm-state';
 import { DECOR, type Friend, REPAIR_ENERGY, REPAIRS } from '../rules/hamlet';
-import { BAC_BA, CLOSER_TEXT, CO_SAU, dishName, friendship, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, story, SUPPER_TEXT, tiIdle } from '../ui/words';
+import { BAC_BA, CLOSER_TEXT, CO_SAU, dishName, friendship, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, story, SUPPER_TEXT, tiIdle, BOAT, FLOAT } from '../ui/words';
 import { type SpotId, SPOTS } from '../world/layout';
 import { Session } from './session';
 
@@ -96,13 +96,46 @@ export class Visits {
     }, friendship(this.s.state, id));
   }
 
+  /** Ba tells where the boat comes from while it is being mended. */
+  mendBoat(): void {
+    const { s } = this;
+    if (!s.state.mendBoat()) return s.sound.no();
+    s.sound.coin();
+    s.sound.good();
+    s.changed();
+    const [first, second] = BOAT.mended(s.state);
+    s.hud.talk('ba', first, () => setTimeout(() => s.hud.talk('ba', second, () => s.hud.notice(BOAT.tip, 'xuong')), 60));
+  }
+
+  /** Chợ nổi, from boat to boat. */
+  floatingMarket(line = FLOAT.hello): void {
+    const { s } = this;
+    s.input.release();
+    s.hud.floatingMarket(s.state, line, {
+      sell: (id, amount) => {
+        const made = s.state.sell(id, amount, 'float');
+        if (!made) return s.sound.no();
+        s.sound.coin();
+        s.changed();
+        this.floatingMarket(FLOAT.sold(made));
+      },
+      eat: () => {
+        if (!s.state.eatNoodles()) { s.sound.no(); return s.hud.notice(FLOAT.full); }
+        s.sound.eat();
+        s.changed();
+        s.hud.notice(FLOAT.noodles, 'suc');
+        this.floatingMarket(line);
+      },
+    });
+  }
+
   /** The morning market on the lane. */
   market(line = MARKET.hello(this.s.state)): void {
     const { state } = this.s;
     this.s.input.release();
     this.s.hud.market(state, line, {
       sell: (id, amount) => {
-        const made = state.sell(id, amount, true);
+        const made = state.sell(id, amount, 'lane');
         if (!made) return this.s.sound.no();
         this.s.sound.coin();
         this.s.changed();
