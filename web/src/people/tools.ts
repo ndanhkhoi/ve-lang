@@ -1,8 +1,8 @@
-import { Color, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
+import { Box3, Color, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Shape } from '../gfx/shapes';
 import type { Job } from '../play/jobs';
 import type { ToolId } from '../rules/goods';
-import { Shape } from '../gfx/shapes';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 // Tools are held at their origin and point along +z; the watering can hangs below the hand.
@@ -55,6 +55,18 @@ export const anotherTrap = (): Object3D => trap.clone();
 export const CARRIED: Record<ToolId, { tool: Object3D; pitch: number; behind: number }> = {
   hoe: { tool: hoe, pitch: 2.25, behind: 0 }, can: { tool: can, pitch: 0, behind: 0 }, sickle: { tool: sickle, pitch: -0.5, behind: 0 }, can_cau: { tool: rod, pitch: 0.75, behind: 0.1 },
 };
+const reaches = new Map<Object3D, number>();
+/** From the grip to the far end of a tool, in metres. */
+export function reachOf(tool: Object3D): number {
+  let far = reaches.get(tool);
+  if (far === undefined) {
+    const bare = tool.clone();
+    bare.position.set(0, 0, 0);
+    bare.rotation.set(0, 0, 0);
+    reaches.set(tool, far = new Box3().setFromObject(bare).max.z);
+  }
+  return far;
+}
 /** Where water leaves the can, in the can's own space. */
 export const SPOUT = V(0, -0.1, 0.3);
 /** Where the mist leaves the sprayer. */

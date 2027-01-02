@@ -12,7 +12,7 @@ export function buildTrades(scene: Scene, craft: Craft): Group {
   put(craft.stand(slipway()), SLIP);
   put(craft.stand(cakeTable(craft.light)), CAKES);
   buildNeighbourHouses(scene, craft);
-  for (const mesh of craft.crowd(stall(craft.light), STALLS.map((p, i) => new Matrix4().makeRotationY((i - 1) * 0.06).setPosition(p.x, groundHeight(p), p.z)))) scene.add(mesh);
+  STALLS.forEach((p, i) => put(craft.stand(stall(craft.light, i)), p, (i - 1) * 0.06));
   put(craft.stand(linePosts()), CLOTHES, Math.PI / 2);
   const washing = craft.stand(ourWashing());
   put(washing, CLOTHES, Math.PI / 2);
@@ -180,10 +180,18 @@ function cakeTable(light: boolean): Parts {
 }
 
 /** A market stall: thatch on rough posts, a counter heaped with what the gardens gave that morning. */
-function stall(light: boolean): Parts {
+/** What lies in heaps on each counter: size of one, colour, how many in a row, how far apart, how many. */
+const HEAPS: [Vector3, string, number, number, number][][] = [
+  [[V(0.052, 0.046, 0.052), '#d23a24', 4, 0.1, 20], [V(0.042, 0.042, 0.11), '#5a2f6b', 3, 0.095, 12], [V(0.032, 0.032, 0.13), '#5f9a3c', 3, 0.085, 12]],
+  [[V(0.062, 0.06, 0.062), '#e8862a', 4, 0.118, 23], [V(0.05, 0.05, 0.085), '#e6b23a', 3, 0.11, 14], [V(0.07, 0.07, 0.09), '#c23563', 2, 0.14, 9]],
+  [[V(0.04, 0.04, 0.12), '#e3bd3c', 4, 0.09, 17], [V(0.05, 0.045, 0.1), '#9a4654', 3, 0.108, 14], [V(0.05, 0.048, 0.05), '#a9c65c', 3, 0.1, 13]],
+];
+const AWNINGS = [null, ['#3c6ea5', '#ece6d6'], ['#b8402f', '#ecd9a8']] as const;
+
+function stall(light: boolean, which: number): Parts {
   const parts = blank();
   const { timber, plain } = parts;
-  const r: Random = random(47);
+  const r: Random = random(47 + which);
   const [wide, deep, high] = [1.28, 0.78, 2.02];
   for (const x of [-wide, wide]) for (const z of [-deep, deep]) timber.block(V(0.09, high + 0.1, 0.09), place(x, high / 2 - 0.05, z, r(-0.2, 0.2)), shade(PLANK, r(0.62, 0.8)));
   for (const z of [-deep, deep]) bamboo(parts, V(-wide - 0.2, high, z), V(wide + 0.2, high, z), 0.04, 0.85);
@@ -198,16 +206,19 @@ function stall(light: boolean): Parts {
   // Heaps, from left to right: cabbages, tomatoes, aubergines, cucumbers, chillies, greens, pumpkins.
   for (let i = 0; i < 5; i++) cabbage(plain, on(-1.08 + (i % 3) * 0.2, 0.12 + Math.floor(i / 3) * 0.24, 0.12), 0.105, r);
   const pile = (x: number, count: number, size: Vector3, color: string, cols: number, step: number) => { for (let i = 0; i < count; i++) plain.fruit(on(x + (i % cols) * step + r(-0.01, 0.01), 0.08 + Math.floor((i % (cols * 4)) / cols) * step, 0.05 + Math.floor(i / (cols * 4)) * step * 0.8), size, (_, v) => (v < 0.12 ? hex('#4b7a34') : hex(color)), undefined, light ? 7 : 11, light ? 5 : 8); };
-  pile(-0.5, 20, V(0.052, 0.046, 0.052), '#d23a24', 4, 0.1);
-  pile(-0.07, 12, V(0.042, 0.042, 0.11), '#5a2f6b', 3, 0.095);
-  pile(0.24, 12, V(0.032, 0.032, 0.13), '#5f9a3c', 3, 0.085);
+  [-0.5, -0.07, 0.24].forEach((x, i) => { const [size, color, cols, step, count] = HEAPS[which][i]; pile(x, count, size, color, cols, step); });
+  // A strip of cloth keeps the morning sun off two of them.
+  const cloth = AWNINGS[which];
+  if (cloth) plain.sheet([0, 0.5, 1, 1.15].map((v) => Array.from({ length: 27 }, (_, j) => V(-1.5 + (j / 26) * 3, high - 0.04 - v * 0.34 - (v > 1 ? 0.06 + 0.03 * Math.sin(j * 1.4) : 0.05 * Math.sin((j / 26) * 9.4) * v), -deep - 0.2 - Math.min(v, 1) * 0.72))), (i, j) => [j, i], (i, j) => shade(hex(cloth[Math.floor(j / 3) % 2]), i > 2 ? 0.8 : 1));
   for (let i = 0; i < (light ? 30 : 70); i++) plain.blade({ at: on(0.52 + r(0, 0.34), r(0.05, 0.5), 0.03), yaw: r(0, 6.3), pitch: r(0.3, 1.2), length: r(0.14, 0.24), width: r(0.05, 0.09), droop: 0.9, segments: 2, color: hex('#3f7a24'), tip: hex('#86b94c'), fold: 0.2 });
   for (const [x, d, size] of [[1.02, 0.16, 0.13], [1.06, 0.44, 0.15]] as const) plain.fruit(on(x, d, size * 0.75), V(size, size * 0.74, size), pumpkin, ribs, light ? 12 : 20, light ? 7 : 11);
   // On the ground in front: a basket of khóm and two melons. Strings of garlic hang from the beam.
   basket(plain, V(-0.98, 0, front - 0.36), 0.27, 0.24);
   for (let i = 0; i < 5; i++) pineapple(plain, V(-0.98 + Math.cos(i * 1.26) * 0.13, 0.27, front - 0.36 + Math.sin(i * 1.26) * 0.13), 0.17, 0.35, i * 1.26, light ? 4 : 8);
   for (const [x, z] of [[0.84, -0.3], [1.16, -0.34], [1.0, -0.56]]) plain.fruit(V(x, 0.135, front + z), V(0.17, 0.14, 0.145), greenStripes, undefined, light ? 14 : 22, light ? 7 : 12);
-  for (const x of [-0.8, -0.55, 0.6, 0.85]) for (let i = 0; i < 6; i++) plain.fruit(V(x + (i % 2 ? 0.022 : -0.022), high - 0.12 - i * 0.055, -deep), V(0.03, 0.028, 0.03), () => hex('#e9dfcf'), undefined, 7, 5);
+  // Two of them keep their stock in crates and open sacks.
+  if (which) for (const [x, z, y] of [[0.1, -0.34, 0], [0.5, -0.38, 0], [0.28, -0.35, 0.27]] as const) { for (let k = 0; k < 3; k++) { for (const s of [-1, 1]) { timber.block(V(0.38, 0.065, 0.014), place(x, y + 0.05 + k * 0.085, front + z + s * 0.14), shade(PLANK, r(0.9, 1.2))); timber.block(V(0.014, 0.065, 0.28), place(x + s * 0.19, y + 0.05 + k * 0.085, front + z), shade(PLANK, r(0.9, 1.2))); } } for (let k = 0; k < 12; k++) plain.fruit(V(x - 0.13 + (k % 4) * 0.088, y + 0.23, front + z - 0.09 + Math.floor(k / 4) * 0.09), V(0.047, 0.045, 0.047), () => hex(HEAPS[which][which - 1][1]), undefined, 8, 6); }
+  for (const x of which ? [-1.1, 1.05] : [-0.8, -0.55, 0.6, 0.85]) for (let i = 0; i < 6; i++) plain.fruit(V(x + (i % 2 ? 0.022 : -0.022), high - 0.12 - i * 0.055, -deep), V(0.03, 0.028, 0.03), () => hex('#e9dfcf'), undefined, 7, 5);
   // Shelf and sacks behind the seller.
   timber.block(V(2.4, 0.03, 0.32), place(0, 0.82, deep - 0.16), shade(PLANK, 0.85));
   for (let i = 0; i < 4; i++) { const x = -0.9 + i * 0.6; plain.tube([0, 0.2, 0.7, 1].map((t) => V(x, 0.835 + 0.3 * t, deep - 0.16)), (t) => [0.11, 0.135, 0.125, 0.07][Math.round(t * 3)], (t) => shade(hex(i % 2 ? '#c9ae82' : '#b9c0ac'), 0.8 + 0.25 * t), 11); }

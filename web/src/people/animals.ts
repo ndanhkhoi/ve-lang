@@ -3,11 +3,11 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clock } from '../core/clock';
 import { share } from '../gfx/look';
 import { inMetres } from '../gfx/materials';
+import { random, Shape } from '../gfx/shapes';
+import { ring, touch } from '../gfx/touch';
+import { canStand, COOP, groundHeight, type Point, shore, water } from '../world/layout';
 import { Buffalo } from './buffalo';
 import { Dog } from './dog';
-import { canStand, COOP, groundHeight, type Point, shore, water } from '../world/layout';
-import { random, Shape } from '../gfx/shapes';
-import { ring } from '../gfx/touch';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const hex = (color: string) => new Color(color);
@@ -89,6 +89,10 @@ class Flock {
   /** Returns true the moment the flock takes fright. */
   update(delta: number, player: Point, asleep: boolean): boolean {
     let startled = false;
+    // Hens go in at dusk and when it rains; ducks could not care less.
+    const indoors = !this.swims && (asleep || touch.raining.value > 0);
+    if (this.mesh) this.mesh.visible = !indoors;
+    if (indoors) return false;
     const t = clock.value;
     const world = new Matrix4();
     const turn = new Quaternion();

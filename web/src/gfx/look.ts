@@ -99,6 +99,16 @@ export function setLook(renderer: WebGLRenderer, light: boolean): void {
     float towards = pow( saturate( dot( normalize( vFogPlace - cameraPosition ), sunWay ) ), 3.0 );
     float low = saturate( 1.0 - vFogPlace.y / 4.0 ) * smoothstep( 14.0, 42.0, vFogDepth ) * 0.1;
     gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), glow, towards ), saturate( fogFactor + low ) );`);
+  // Rain darkens whatever lies open to the sky and makes it shine, most where it faces up. The land and the water do this in their own way.
+  const open = [HOUSE, KITCHEN].map((b, i) => `any(greaterThan(abs(vFogPlace.xz - vec2(${((b.x0 + b.x1) / 2).toFixed(2)}, ${((b.z0 + (i ? b.z1 : PORCH.z1)) / 2).toFixed(2)})), vec2(${((b.x1 - b.x0) / 2 + 0.3).toFixed(2)}, ${(((i ? b.z1 : PORCH.z1) - b.z0) / 2 + 0.3).toFixed(2)})))`).join(' && ');
+  (ShaderChunk as Record<string, string>).normal_fragment_maps += /* glsl */ `
+    #if defined( STANDARD ) && defined( USE_FOG ) && ! defined( OWN_WET )
+    if ( wet > 0.02 && ( vFogPlace.y > 2.6 || ( ${open} ) ) ) {
+      float rained = wet * saturate( inverseTransformDirection( normal, viewMatrix ).y * 0.75 + 0.35 );
+      diffuseColor.rgb *= 1.0 - 0.3 * rained;
+      roughnessFactor = mix( roughnessFactor, 0.3 + 0.2 * roughnessFactor, rained );
+    }
+    #endif`;
   if (light) {
     // A phone's chip skips hidden surfaces only where a shader never throws pixels away, so only leaves and trunks may thin out.
     (ShaderChunk as Record<string, string>).clipping_planes_fragment = ShaderChunk.clipping_planes_fragment.replace('! defined( PERSON )', '! defined( PERSON ) && ( defined( USE_ALPHATEST ) || defined( TRUNK ) )');

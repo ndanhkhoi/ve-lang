@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Object3D, Vector3 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clock } from '../core/clock';
 import { blocked, enterFullscreen, followScreen, view } from '../core/device';
@@ -11,6 +11,7 @@ import { Mirror } from '../gfx/mirror';
 import { Quality } from '../gfx/quality';
 import { Sky } from '../gfx/sky';
 import { Splashes } from '../gfx/splash';
+import { touch } from '../gfx/touch';
 import { Actor } from '../people/actor';
 import { Animals } from '../people/animals';
 import { Crew } from '../people/crew';
@@ -37,7 +38,7 @@ import { Visits } from './visits';
 import { Walker } from './walker';
 
 /** What the stage hands to the game: see stage.ts. */
-export type Cast = { leads: Record<Gender, Actor>; people: People };
+export type Cast = { leads: Record<Gender, Actor>; people: People; rainHats: Object3D[] };
 
 /** The running game: takes what the player does, moves everything by one frame, and draws it. */
 export class Game {
@@ -373,6 +374,7 @@ export class Game {
       person.talking = s.hud.speaking === id;
       if (id !== 'co-sau') person.update(delta);
     }
+    for (const hat of this.cast.rainHats) hat.visible = touch.raining.value > 0;
     this.villagers.update(delta, s.state.hour, s.at, (actor) => rig.sees(actor.root.position), s.hud.speaking);
     this.crew.update(delta, floatOpen(s.state.hour), (boat, into) => s.world.river.deck(boat, into), (p) => rig.sees(p), s.people.player.root);
     const trading = marketOpen(s.state.hour);

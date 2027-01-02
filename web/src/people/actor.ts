@@ -1,11 +1,14 @@
-import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, SkinnedMesh, Vector2, Vector3 } from 'three';
+import { AnimationAction, AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type Object3D, Quaternion, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { share } from '../gfx/look';
 import { clearView } from '../gfx/materials';
-import { FarmPoser } from './farm-moves';
 import type { Job } from '../play/jobs';
-import { teachGrip } from './grip';
 import type { ToolId } from '../rules/goods';
-import { BASKETS, CARRIED, TOOLS } from './tools';
+import { FarmPoser } from './farm-moves';
+import { teachGrip } from './grip';
+import { BASKETS, CARRIED, reachOf, TOOLS } from './tools';
+
+/** A tool that stands on its blade. */
+const UPRIGHT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI));
 
 export type Gait = 'breathing_idle' | 'neutral_idle' | 'standing_idle' | 'happy_idle' | 'bored_idle' | 'standard_walk' | 'slow_run';
 export type Move = 'waving' | 'cheering' | 'thankful' | 'head_nod_yes';
@@ -150,6 +153,9 @@ export class Actor {
     this.carried = tool;
   }
   private carried: ToolId | null = null;
+  /** How long this person has stood, and how far what they carry has been set down since. */
+  private still = 0;
+  private rested = 0;
   /** How far the arm has been brought up to hold something over the shoulder. */
   private lifted = 0;
   /** Wading, balancing or talking: the tool is put away until the hands are free again. */
@@ -171,7 +177,12 @@ export class Actor {
     tool.rotation.set(-pitch, over ? -0.24 : 0, over ? Math.PI : 0);
     this.palm ??= this.root.getObjectByName('mixamorigRightHand') ?? this.root.getObjectByName('mixamorig:RightHand')!;
     this.root.worldToLocal(this.palm.getWorldPosition(tool.position));
-    if (over) return;
+    if (over) {
+      // Standing still, its blade rests on the ground and the hand on its handle.
+      tool.quaternion.slerp(UPRIGHT, this.rested);
+      tool.position.y += (reachOf(tool) - tool.position.y) * this.rested;
+      return;
+    }
     tool.position.y -= 0.07 + Math.sin(pitch) * behind;
     tool.position.z -= Math.cos(pitch) * behind;
   }
@@ -263,7 +274,10 @@ export class Actor {
     }
     const over = this.carried !== null && !this.job && !this.handsFull && CARRIED[this.carried].pitch > Math.PI / 2;
     this.lifted += ((over ? 1 : 0) - this.lifted) * (1 - Math.exp(-9 * delta));
-    if (this.lifted > 0.02) this.poser.shoulder(this.lifted);
+    this.still = this.gait.getClip().name.endsWith('idle') ? this.still + delta : 0;
+    this.rested += ((over && this.still > 0.5 ? 1 : 0) - this.rested) * (1 - Math.exp(-7 * delta));
+    if (this.lifted > 0.02) this.poser.shoulder(this.lifted * (1 - this.rested));
+    if (this.rested > 0.02) this.poser.lean(this.rested);
     if (this.job) this.poser.apply(this.job.kind, this.job.t, TOOLS[this.job.kind], BASKETS[this.job.kind] ?? null);
     this.bear();
   }

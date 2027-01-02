@@ -145,6 +145,7 @@ export class Textures {
  */
 export function landMaterial(textures: Textures): MeshStandardMaterial {
   const material = textures.surface('grass', 2.6, { roughness: 1 });
+  material.defines = { ...material.defines, OWN_WET: '' };
   const extra = {
     yardMap: { value: textures.load('yard_color', true) }, yardNormal: { value: textures.load('yard_normal') },
     mudMap: { value: textures.load('mud_color', true) }, mudNormal: { value: textures.load('mud_normal') },
@@ -241,6 +242,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
     color: '#605f46', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
     envMapIntensity: 0.8,
   });
+  material.defines = { ...material.defines, OWN_WET: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { rings: touch.rings, raining: touch.raining, body: touch.body, boat: touch.boat, banks: { value: banks.texture }, bankArea: { value: banks.area }, standing: { value: standing.texture }, standingArea: { value: standing.area }, trading: touch.trading }, Mirror.uniforms);
     share(shader);
@@ -250,10 +252,10 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       if (mirrorOn > 0.0) {
         vec4 seen = mirrorMatrix * vec4(vFogPlace, 1.0);
         vec3 level = inverseTransformDirection(normal, viewMatrix);
-        vec2 spot = clamp(seen.xy / seen.w + level.xz * vec2(0.075, 0.11), 0.002, 0.998);
+        vec2 spot = clamp(seen.xy / seen.w + level.xz * vec2(0.05, 0.075), 0.002, 0.998);
         float glance = pow(1.0 - saturate(dot(geometryViewDir, normal)), 3.0);
         // Silt under the surface keeps its own colour; the flatter the look, the more of the bank is in it.
-        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * vec3(1.0, 0.97, 0.87) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post));
+        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * vec3(1.0, 0.97, 0.87) * (0.24 + 0.62 * glance) * (1.0 - 0.4 * shallow) * (1.0 - 0.45 * smoothstep(0.4, 0.0, post)) * (1.0 - 0.86 * duckweed);
         // Crests that catch the sun blink in scattered points.
         vec3 half_ = normalize(normalize(cameraPosition - vFogPlace) + sunWay);
         float blink = pow(saturate(dot(inverseTransformDirection(normalize(mix(nonPerturbedNormal, normal, 2.2)), viewMatrix), half_)), 420.0);
@@ -292,6 +294,7 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       }
       void main() {`).replace('#include <normal_fragment_maps>',
       ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz', 'rippleAt(vFogPlace.xz)') + /* glsl */ `
+      roughnessFactor = mix(roughnessFactor, 0.8, duckweed);
       vec2 slope = ringSlope(vFogPlace.xz) * 1.2 + bodySlope(vFogPlace.xz) + wake.xy;
       // The current breaks on whatever stands in it and runs off in fine rings.
       if (post < 1.7 && vFogDepth < 40.0) {
@@ -315,6 +318,14 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       foam = max(foam, 0.62 * smoothstep(0.075, 0.0, abs(lap)) * (0.45 + 0.55 * broken) * step(0.001, bank));
       // A second, fainter line runs out behind the first.
       foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(lap - 0.2 - 0.06 * sin(worldTime * 0.7 + vFogPlace.x * 2.3))) * broken * step(0.001, bank));
+      // Bèo tấm: a green skin of tiny leaves that gathers where the current is weak, between the trunks and along the banks.
+      float still = max(smoothstep(-26.0, -32.0, vFogPlace.z) * (0.34 + 0.5 * smoothstep(1.1, 0.1, fromStanding(vFogPlace.xz))), 0.5 * shallow);
+      vec2 raft = vFogPlace.xz * 0.75 + 0.5 * sin(vFogPlace.zx * 1.9 + 0.12 * worldTime);
+      float weed = still - 0.5 + 0.26 * sin(raft.x * 1.7 + 1.9 * sin(raft.y * 1.3)) * sin(raft.y * 1.9) + 0.2 * sin(vFogPlace.x * 7.3 + 2.0 * sin(vFogPlace.z * 5.1)) * sin(vFogPlace.z * 8.1);
+      vec2 cell = floor(vFogPlace.xz * 34.0);
+      float leaf_ = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+      float duckweed = smoothstep(0.0, 0.16, weed - 0.16 * mix(leaf_, 0.5, smoothstep(5.0, 14.0, vFogDepth)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.2, 0.3, 0.05), vec3(0.34, 0.45, 0.1), leaf_), duckweed * 0.9);
       // Close to a trunk or a hull lies its shadow, with a broken thread of foam in it.
       float post = fromStanding(vFogPlace.xz);
       foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(post - 0.07 - 0.03 * sin(worldTime * 1.1 + vFogPlace.x * 3.0))) * broken);

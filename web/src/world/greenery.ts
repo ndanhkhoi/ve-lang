@@ -1,10 +1,10 @@
-import { DoubleSide, MeshStandardMaterial } from 'three';
+import { Color, DoubleSide, MeshStandardMaterial } from 'three';
 import type { Lawn } from '../gfx/detail';
 import { leaves, rooted, thinNear } from '../gfx/materials';
 import { type TreeId, treePicture } from '../gfx/pictures';
 import { bananaPlant, bush, coconutPalm, fruitTree, grassTuft, hyacinth, nipaPalm } from '../gfx/plants';
-import { random } from '../gfx/shapes';
-import { Builder, type Spot } from './builder';
+import { random, Shape } from '../gfx/shapes';
+import { Builder, type Spot, V } from './builder';
 import { onWall } from './fields';
 import { BRIDGE, CAFE, CANAL_WEST, FOREST, FOREST_MOUTH, groundHeight, HALF_WIDTH, HEDGE, HOUSE, inside, ISLETS, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PALMS, PLOTS, type Point, PORCH, shore, SLIP, smoothstep, STALLS, WALLS, WATER_LEVEL } from './layout';
 import { TRUNKS, WILD_PLACES } from './waterways';
@@ -90,6 +90,12 @@ export function plantTrees(b: Builder): void {
   grove('nipa', 3.6, line(64, (t) => across(t, 1.2), [0.9, 1.4]));
   // Rừng tràm: slender paperbarks standing in the water.
   grove('tram', 8.4, TRUNKS.map((p) => ({ ...p, y: groundHeight(p) + 0.35, scale: r(0.62, 1.3) })));
+  // Each stands on a flared foot with buttress roots, black from the water and green with moss above it.
+  const foot = new Shape();
+  const footColor = (t: number) => new Color('#1f2015').lerp(new Color('#4d5a2c'), smoothstep(0.3, 0.55, t)).lerp(new Color('#8f8465'), smoothstep(0.6, 1, t));
+  foot.tube([-0.5, -0.1, 0.08, 0.25, 0.45, 0.68].map((h) => V(0, h, 0)), (t) => 0.085 + 0.2 * (1 - t) ** 1.9, footColor, b.light ? 8 : 12);
+  for (let k = 0; k < 5; k++) { const a = k * 1.2566 + 0.3; foot.tube([V(Math.cos(a) * 0.07, 0.48, Math.sin(a) * 0.07), V(Math.cos(a) * 0.24, 0.22, Math.sin(a) * 0.24), V(Math.cos(a) * 0.42, -0.25, Math.sin(a) * 0.42)], (t) => 0.028 + 0.026 * t, (t) => footColor(0.75 - 0.75 * t), 6); }
+  b.scatter(foot.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), TRUNKS.map((p) => ({ ...p, y: WATER_LEVEL, scale: r(0.75, 1.15) })));
   // The forest goes on behind its edges, with thickets at its feet, so that no bare sky shows between the trunks.
   const edge = (count: number, deep: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, (_, i) => {
     const t = (i + r(0, 1)) / few(count);

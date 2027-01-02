@@ -213,14 +213,20 @@ export class FarmPoser {
   }
 
   /** The right hand in front of the chest, holding what lies across the shoulder; `amount` from 0 to 1. */
-  shoulder(amount: number): void {
+  shoulder(amount: number): void { this.hold(V(-0.06, -0.24, 0.27), amount); }
+
+  /** The right hand on something that stands upright beside the foot. */
+  lean(amount: number): void { this.hold(V(-0.17, -0.36, 0.2), amount); }
+
+  /** Brings the right hand to a place measured from its shoulder. */
+  private hold(from: Vector3, amount: number): void {
     const { bones, root } = this;
     root.updateWorldMatrix(true, true);
     const facing = root.getWorldQuaternion(new Quaternion());
     const arm = [bones.RightArm, bones.RightForeArm];
     const before = arm.map((bone) => bone.quaternion.clone());
     // The hand rides with the chest, so that it does not stay behind when the body rises.
-    const hold = this.where(bones.RightArm).add(V(-0.06, -0.24, 0.27).applyQuaternion(facing));
+    const hold = this.where(bones.RightArm).add(from.applyQuaternion(facing));
     this.reach(bones.RightArm, bones.RightForeArm, bones.RightHand, hold, V(-0.6, -0.8, -0.2).applyQuaternion(facing));
     arm.forEach((bone, i) => bone.quaternion.copy(before[i].slerp(bone.quaternion.clone(), amount)));
   }

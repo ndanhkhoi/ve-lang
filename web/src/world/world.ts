@@ -60,8 +60,8 @@ export class World {
     this.nest = new Nest(scene);
     this.yard = new Boatyard(scene, this.b.craft, light);
     this.river = new RiverLife(scene, this.yard, this.b.craft, (file, into, y) => this.b.model(file, into, y));
-    this.dry = this.b.textures.surface('soil', 1.5, { color: '#c9a88c', vertexColors: true });
-    this.wet = this.b.textures.surface('soil', 1.5, { color: '#a08470', roughness: 0.66, vertexColors: true });
+    this.dry = this.b.textures.surface('soil', 1.5, { color: '#d8b99c', vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.wet = this.b.textures.surface('soil', 1.5, { color: '#b0917a', roughness: 0.8, vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.ripe = leaves(0.05, 0.8, { map: this.b.textures.load('../plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
     this.marker = this.buildMarker();
     this.buildLand();
@@ -294,7 +294,7 @@ export class World {
     const heap = new PlaneGeometry(1.9, 1.62, 36, 30).rotateX(-Math.PI / 2);
     const r = random(9);
     const at = heap.attributes.position;
-    const shade = new Float32Array(at.count * 3);
+    const shade = new Float32Array(at.count * 4);
     for (let i = 0; i < at.count; i++) {
       const x = at.getX(i);
       const z = at.getZ(i);
@@ -302,12 +302,14 @@ export class World {
       const out = (Math.abs(x * 0.84) ** 5 + Math.abs(z) ** 5) ** 0.2 + 0.035 * Math.sin(x * 9 + z * 3) + 0.03 * Math.sin(z * 13 - x * 5);
       const rim = smoothstep(0.8, 0.56, out);
       const ridge = Math.cos((x / 1.5) * Math.PI * 6 + 0.35 * Math.sin(z * 4));
-      at.setXYZ(i, x, rim * (0.085 + 0.05 * ridge + r(-0.014, 0.014)) - 0.02, z);
+      at.setXYZ(i, x, rim * (0.085 + 0.05 * ridge + r(-0.014, 0.014)) + 0.004, z);
       // Little light reaches the bottom of a furrow.
-      shade.fill(0.84 + 0.24 * ridge, i * 3, i * 3 + 3);
+      shade.fill(0.84 + 0.24 * ridge, i * 4, i * 4 + 3);
+      // Crumbs thin out into the grass.
+      shade[i * 4 + 3] = smoothstep(0.84, 0.7, out);
     }
     heap.computeVertexNormals();
-    heap.setAttribute('color', new BufferAttribute(shade, 3));
+    heap.setAttribute('color', new BufferAttribute(shade, 4));
     const uv = heap.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, at.getX(i), at.getZ(i));
     // Grains of fertiliser left on top of the earth.
