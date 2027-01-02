@@ -81,7 +81,8 @@ export function furnish(b: Builder): Group[] {
   put('altar', ALTARS.map((p) => ({ ...p, turn: 0 })));
   put('pots', [{ x: NEIGHBOURS.thatch.x - 2.5, z: NEIGHBOURS.thatch.z - 3.2, turn: Math.PI / 2 }, { x: 8.55, z: 10.35, turn: 0.3 }]);
   put('d-bong-giay', [{ x: NEIGHBOURS.tin.x + 2.9, z: NEIGHBOURS.tin.z - 4, scale: 0.8, turn: 1 }, { x: NEIGHBOURS.tin.x + 3.1, z: NEIGHBOURS.tin.z - 2.5, scale: 0.62, turn: 3 }]);
-  put('sap-bat', TARPS);
+  // A tarpaulin stretched at head height would otherwise fill the whole view of somebody behind it.
+  put('sap-bat', TARPS, (o) => o.traverse((node) => { if (node instanceof Mesh) { const skin = node.material as MeshStandardMaterial; skin.defines = { ...skin.defines, VEIL: '0.35' }; } }));
   put('xe-dap', BICYCLES);
   put('thau-ca', [{ ...BASINS, turn: 0.1 }]);
   for (const kind of ['garlic', 'corn'] as const) put(kind, DRYING.filter((d) => d.kind === kind).map((d) => ({ ...d, y: DRYING_HIGH, scale: 0.85 })));

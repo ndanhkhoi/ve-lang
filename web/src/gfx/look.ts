@@ -12,6 +12,8 @@ export const nature = {
   sunWay: { value: new Vector3(0.7, 0.5, 0.4).normalize() },
   /** 1 once rain has soaked the ground; it dries slowly afterwards. */
   wet: { value: 0 },
+  /** How high the water stands now. */
+  tide: { value: 0 },
   /** Where the camera looks (the player's chest) and how wide the view to it is kept open; 0 wide leaves everything standing. */
   sight: { value: new Vector4() },
   /** Colour the haze takes on towards the sun. */
@@ -21,7 +23,7 @@ export const nature = {
 export const share = (shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms'>) => void Object.assign(shader.uniforms, nature);
 
 const COMMON = /* glsl */ `
-uniform float worldTime, wind, clouds, wet;
+uniform float worldTime, wind, clouds, wet, tide;
 uniform vec3 sunWay, glow;
 uniform vec4 sight;
 /** Gusts cross the land as moving fronts, so a field bends in waves. */
@@ -112,6 +114,14 @@ export function setLook(renderer: WebGLRenderer, light: boolean): void {
       diffuseColor.rgb *= 1.0 - 0.3 * rained;
       roughnessFactor = mix( roughnessFactor, 0.3 + 0.2 * roughnessFactor, rained );
     }
+    // Wood that stands or floats in the river has drunk its fill up to a little above the water line.
+    #ifndef AFLOAT
+    if ( vFogPlace.y < tide + 0.3 ) {
+      float drunk = 1.0 - smoothstep( 0.06, 0.2, vFogPlace.y - tide + 0.025 * sin( vFogPlace.x * 11.0 + vFogPlace.z * 9.0 ) );
+      diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.46, 0.47, 0.4 ), drunk );
+      roughnessFactor = mix( roughnessFactor, 0.45, drunk );
+    }
+    #endif
     #endif`;
   if (light) {
     // A phone's chip skips hidden surfaces only where a shader never throws pixels away, so only leaves and trunks may thin out.

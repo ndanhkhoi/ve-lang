@@ -5,6 +5,7 @@ import { blocked, enterFullscreen, followScreen, view } from '../core/device';
 import { Input } from '../core/input';
 import { Sound } from '../core/sound';
 import { KEY, store } from '../core/storage';
+import { nature } from '../gfx/look';
 import { Contacts } from '../gfx/contact';
 import { Mirror } from '../gfx/mirror';
 import { Quality } from '../gfx/quality';
@@ -378,7 +379,7 @@ export class Game {
     else if (s.fresh-- <= 0) { s.fresh = 0; return; }
     const delta = Math.min(raw, 0.1);
     clock.value += delta;
-    water.level = WATER_LEVEL + tideAt(s.state.day, s.state.hour);
+    water.level = nature.tide.value = WATER_LEVEL + tideAt(s.state.day, s.state.hour);
     if (s.playing) {
       this.play(delta);
       this.quality.measure(raw);

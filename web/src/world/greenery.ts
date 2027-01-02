@@ -91,6 +91,8 @@ export function plantTrees(b: Builder): void {
   const west = (count: number, scale: [number, number]): Spot[] => Array.from({ length: few(count) }, () => ({ x: r(-92, -76), z: r(14, 30), scale: r(...scale) })).filter((p) => Math.abs(p.z - 17.7) > 1.6);
   grove('banana', 3.9, west(16, [0.9, 1.4]));
   grove('coconut', 8.2, west(14, [0.9, 1.3]));
+  // Low thickets close the last gaps behind the rice.
+  grove('bank', 2.1, [...line(70, (t) => horizon(t, 3), [2, 3.2])]);
   grove('areca', 8, [...line(24, (t) => horizon(t, 7), [1.1, 1.5]), ...line(20, (t) => south(t, 7), [0.9, 1.2])]);
   grove('nipa', 3.6, line(64, (t) => across(t, 1.2), [0.9, 1.4]));
   // Rừng tràm: slender paperbarks standing in the water.
@@ -110,7 +112,7 @@ export function plantTrees(b: Builder): void {
   grove('bank', 2.1, edge(190, 5, [0.9, 1.7]));
   grove('nipa', 3.6, edge(110, 7, [0.6, 1.1]));
   // Behind all that a tall dark wall of leaves, for whoever looks straight through.
-  grove('tram', 8.4, edge(90, 3, [0.9, 1.2]).map((p) => ({ ...p, x: p.x + Math.sign(p.x - (FOREST.x0 + FOREST.x1) / 2) * 9, z: p.z < FOREST.z0 ? p.z - 13 : p.z })));
+  grove('nipa', 3.6, edge(90, 3, [1.3, 1.9]).map((p) => ({ ...p, x: p.x + Math.sign(p.x - (FOREST.x0 + FOREST.x1) / 2) * 9, z: p.z < FOREST.z0 ? p.z - 13 : p.z })));
   grove('bank', 2.1, edge(80, 3, [2, 2.8]).map((p) => ({ ...p, z: p.z < FOREST.z0 ? p.z - 7 : p.z })));
   paperbarks(ISLETS.flatMap((i) => Array.from({ length: 5 }, (_, k) => ({ x: i.x + Math.cos(k * 1.3) * i.r * 0.5, z: i.z + Math.sin(k * 1.3) * i.r * 0.5, turn: r(0, 6.3), scale: r(0.8, 1.1) }))));
   // One beside every place where bees may hang their comb.
@@ -156,6 +158,7 @@ export function plantTrees(b: Builder): void {
     if (shore(p) > 0.5) still.push({ ...p, y: WATER_LEVEL - 0.1, scale: r(0.6, 1.1), turn: r(0, 6.3) });
   }
   const raft = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: DoubleSide });
+  raft.defines = { ...raft.defines, AFLOAT: '' };
   for (const some of [floating, still]) b.floats.push(...b.scatter(hyacinth(b.light), raft, some.map((p) => ({ ...p, y: p.y! + 0.1, scale: p.scale! * 1.25 })), false));
 }
 
