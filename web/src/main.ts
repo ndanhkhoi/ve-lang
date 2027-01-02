@@ -862,7 +862,7 @@ async function boot(): Promise<void> {
   let game: Game | undefined;
   guardViewport(() => game?.pause());
   if (import.meta.env.PROD) keepUpdated(() => game?.working ?? false);
-  document.querySelector('#version')!.textContent = `Bản ${__APP_VERSION__}`;
+  document.querySelector('#version')!.textContent = `Phiên bản: ${__APP_VERSION__}`;
   let hud: Hud | undefined;
   const fail = (message: string) => {
     document.querySelector<HTMLElement>('#progress')!.hidden = true;

@@ -208,7 +208,8 @@ h1 img { display: block; width: 300px; margin: -14px 0 -8px -8px; filter: drop-s
 .credit { position: absolute; right: 18px; bottom: 4px; font-size: 14px; }
 .credit summary { width: max-content; padding: 12px 2px; cursor: pointer; list-style: none; opacity: .8; text-decoration: underline; text-underline-offset: 3px; }
 .credit summary::-webkit-details-marker { display: none; }
-.credit p { position: absolute; right: 0; bottom: 100%; width: 400px; margin: 0; padding: 8px 12px; color: #3d2810; background: rgb(255 246 222 / .95); border-radius: 10px; }
+.credit p { position: absolute; right: 0; bottom: 100%; width: 400px; margin: 0; padding: 8px 12px; color: #3d2810; background: rgb(255 246 222 / .97); border-radius: 10px; text-shadow: none; line-height: 1.45; }
+.credit p span { display: block; margin-top: 4px; font-weight: 700; }
 #story { position: fixed; inset: 0; overflow: hidden; background: linear-gradient(#bfe0e6, #f6e6bd 62%, #e6cf95); opacity: 0; pointer-events: none; transition: opacity .6s; }
 #story.on { opacity: 1; pointer-events: auto; }
 #story img { filter: saturate(1.18) brightness(1.05); position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .9s; }
