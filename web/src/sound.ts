@@ -17,6 +17,8 @@ type Bed = (typeof BEDS)[number];
 /** The part of a bed that repeats sits this far from the ends of its file. */
 const LEAD = 0.3;
 const LOUD = 1.5;
+/** How loud the music is under everything else. */
+const SOFT = 0.34;
 type Track = 'garden' | 'fields' | 'rain';
 
 export type Ground = 'grass' | 'wood' | 'mud' | 'water' | 'lane';
@@ -43,7 +45,9 @@ export class Sound {
   private nextTrade = 2;
   private wide!: AudioNode;
 
-  constructor(public muted: boolean) {}
+  private band!: GainNode;
+
+  constructor(public muted: boolean, public music: boolean) {}
 
   /** Browsers only allow sound after the player has touched the page. */
   start(): void {
@@ -64,7 +68,7 @@ export class Sound {
     for (const name of Object.values(TAKES).flat()) void this.clip(name);
     this.player = new Audio();
     this.player.addEventListener('ended', () => { this.quiet = 70 + Math.random() * 90; });
-    context.createMediaElementSource(this.player).connect(new GainNode(context, { gain: 0.34 })).connect(this.out);
+    context.createMediaElementSource(this.player).connect((this.band = new GainNode(context, { gain: this.music ? SOFT : 0 }))).connect(this.out);
   }
 
   /** A sound that can't be fetched or read stays silent; the game goes on. */
@@ -120,6 +124,11 @@ export class Sound {
     if (!this.context || Math.abs(level - this.motor) < 0.01) return;
     this.motor = level;
     this.beds.get('bed-boat')?.gain.setTargetAtTime(level, this.context.currentTime, 0.4);
+  }
+
+  setMusic(music: boolean): void {
+    this.music = music;
+    if (this.context) this.band.gain.setTargetAtTime(music ? SOFT : 0, this.context.currentTime, 0.2);
   }
 
   setMuted(muted: boolean): void {

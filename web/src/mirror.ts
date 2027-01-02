@@ -17,8 +17,9 @@ export class Mirror {
     Mirror.uniforms.mirrorOn.value = 1;
   }
 
-  render(renderer: WebGLRenderer, scene: Scene, eye: PerspectiveCamera): void {
-    if (this.turn++ % this.every) return;
+  render(renderer: WebGLRenderer, scene: Scene, eye: PerspectiveCamera, far = false): void {
+    // Away from the water the picture in it may lag behind.
+    if (this.turn++ % (far ? this.every * 2 : this.every)) return;
     const { camera } = this;
     eye.updateMatrixWorld();
     // The eye, mirrored at the surface, looking up through it.

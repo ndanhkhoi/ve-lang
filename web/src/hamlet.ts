@@ -61,6 +61,7 @@ export const PAGES = {
   vuon: { name: 'Vườn nhà', reward: 300, get ids() { return CROP_IDS; } } as Page,
   nuoc: { name: 'Dưới nước', reward: 150, get ids() { return FISH_IDS; } } as Page,
   bo: { name: 'Quanh bờ', reward: 60, ids: ['dua_xiem', 'chuoi', 'dien_dien', 'oc'] } as Page,
+  dong: { name: 'Ngoài đồng', reward: 120, ids: ['bong_sung', 'cua', 'nam_rom'] } as Page,
 };
 export type PageId = keyof typeof PAGES;
 export const PAGE_IDS = Object.keys(PAGES) as PageId[];
@@ -76,3 +77,43 @@ export const DECOR = {
 } as const;
 export type DecorId = keyof typeof DECOR;
 export const DECOR_IDS = Object.keys(DECOR) as DecorId[];
+
+/** The week: day 1 is a Monday. */
+export const weekday = (day: number): number => (day - 1) % 7;
+export const WEEKDAY = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
+const weekOf = (day: number): number => Math.floor((day - 1) / 7);
+
+/** Mâm cơm chiều: one dish from the garden or the water, eaten with ba má. */
+export const SUPPER = { from: 17, to: 21.5, energy: 10, morning: 5, points: 4, treatEvery: 5 } as const;
+export const supperTime = (hour: number): boolean => hour >= SUPPER.from && hour < SUPPER.to;
+
+/** Ghe lớn: at the weekend a big boat comes for three goods at once and pays double. Word of it goes round from Thursday on. */
+export type BigOrder = { week: number; items: { want: Wanted; amount: number }[]; money: number };
+export const BIG_POINTS = 18;
+export const shipIsIn = (day: number): boolean => weekday(day) >= 5;
+export function bigOrder(day: number, earned: number, fishes: boolean): BigOrder | null {
+  if (weekday(day) < 3) return null;
+  const week = weekOf(day);
+  const grown = CROP_IDS.filter((id) => earned >= CROPS[id].opens);
+  // The dearer half of what can be grown, so the order keeps pace with the garden.
+  const dear = grown.slice(Math.max(0, grown.length - 6));
+  const first = Math.floor(luck(week, 41) * dear.length);
+  const second = (first + 1 + Math.floor(luck(week, 43) * (dear.length - 1))) % dear.length;
+  const wild: Wanted[] = fishes ? [...FISH_IDS] : ['dua_xiem', 'chuoi'];
+  const items = [
+    { want: dear[first] as Wanted, amount: 3 + Math.floor(luck(week, 47) * 3) }, { want: dear[second] as Wanted, amount: 2 + Math.floor(luck(week, 53) * 3) },
+    { want: wild[Math.floor(luck(week, 59) * wild.length)], amount: 2 },
+  ];
+  return { week, items, money: items.reduce((sum, { want, amount }) => sum + sellPrice(want) * amount * 2, 0) };
+}
+
+/** Sửa nhà cho ba má, one thing after another. Each makes every day a little easier. */
+export const REPAIRS = {
+  san: { name: 'Lót gạch lối đi', price: 400 },
+  cong: { name: 'Dựng cổng lá dừa', price: 900 },
+  ngoi: { name: 'Lợp mái ngói đỏ', price: 1800 },
+  den: { name: 'Giăng đèn khắp sân', price: 3000 },
+} as const;
+export type RepairId = keyof typeof REPAIRS;
+export const REPAIR_IDS = Object.keys(REPAIRS) as RepairId[];
+export const REPAIR_ENERGY = 3;

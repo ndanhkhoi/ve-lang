@@ -31,7 +31,7 @@ function painted(textures: Textures): MeshStandardMaterial {
 }
 
 /** One bundle of dry nipa leaf: long flat blades hanging side by side, frayed at the lower end. */
-function leafPicture(size: number): CanvasTexture {
+export function leafPicture(size: number): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const pen = canvas.getContext('2d')!;

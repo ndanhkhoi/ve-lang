@@ -95,7 +95,7 @@ export const HAYSTACK: Point = { x: -14.6, z: 22.6 };
 /** The neighbour's buffalo, tied in the grass beside the rice field. */
 export const BUFFALO = { x: 29.4, z: 13.2, turn: 2.5 };
 export const COOP: Point = { x: 16.4, z: 22.4 };
-export const POLES: Point[] = [-67.5, -54, -40.5, -27, -13.5, 0, 13.5, 27, 40.5, 54, 67.5].map((x) => ({ x, z: 19.3 }));
+export const POLES: Point[] = [-67.5, -54, -40.5, -27, -13.5, 3.2, 13.5, 27, 40.5, 54, 67.5].map((x) => ({ x, z: 19.3 }));
 /** The hibiscus hedge that lines the lane, with a gap at every gate. Its stems hold people back; only the outer twigs give way. */
 export const HEDGE: Point[] = Array.from({ length: 72 }, (_, i) => ({ x: -29 + i * 0.82, z: 20.05 })).concat(Array.from({ length: 22 }, (_, i) => ({ x: -9.2 + i * 0.86, z: 15.95 })))
   .filter((p) => [0, -22, 23.6, -4.6].every((gate) => Math.abs(p.x - gate) > 1.7));
@@ -157,6 +157,8 @@ export const CONTACTS: (Point & { r: number })[] = [
 /** Where something may be lying around in the morning. Coconuts need a palm, flowers need the bank. */
 export const FORAGE_PLACES: Point[] = [
   { x: -7.5, z: 12.9 }, { x: 6.2, z: 3.6 }, { x: -7.7, z: -2.2 }, { x: 7.6, z: -1.7 }, { x: 7.7, z: -8.2 }, { x: -7.7, z: -8.5 }, { x: 7.6, z: -13.9 }, { x: 2.9, z: 13.2 },
+  // On the walls between the rice fields, and beside the haystack.
+  { x: 36.5, z: 8.8 }, { x: 42.4, z: 12.5 }, { x: 47.5, z: 8.8 }, { x: -12.5, z: 22.3 },
 ];
 
 export const smoothstep = (a: number, b: number, v: number) => {
@@ -191,6 +193,11 @@ export function paddy(p: Point): number {
   const v = ((((p.z - FIELDS.z0) % FIELD.d) + FIELD.d) % FIELD.d);
   const inner = Math.min(u, FIELD.w - u, v, FIELD.d - v) - 0.62 + wobble * 0.5;
   return Math.min(inner, p.x - FIELDS.x0 - 0.5, Math.abs(p.z - (LANE.z0 + LANE.z1) / 2) - 2);
+}
+/** Lilies float in the field beside the wall, within reach of somebody standing on it. */
+export function lilyBeside(p: Point): Point {
+  const around = Array.from({ length: 32 }, (_, k) => ({ x: p.x + Math.cos(k * 0.196) * 1.1, z: p.z + Math.sin(k * 0.196) * 1.1 }));
+  return around.reduce((best, q) => (paddy(q) > paddy(best) ? q : best));
 }
 /** Each square stands at its own point of the season: 0 just planted, 1 green, 2 ripe. */
 export function season(p: Point): 0 | 1 | 2 {

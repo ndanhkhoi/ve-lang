@@ -3,8 +3,8 @@ import {
   type SupplyId, TOOL_IDS, TOOLS, type ToolId, WEATHER, weatherOn,
 } from './farm-state';
 import { carries } from './art';
-import { DECOR, DECOR_IDS, type DecorId, hotGoods, PAGE_IDS, type PageId, PAGES } from './hamlet';
-import { DECOR_NOTE, GOOD_NOTE, hint, itemNote, MARKET, SPEAKER, SELLING } from './words';
+import { DECOR, DECOR_IDS, type DecorId, hotGoods, PAGE_IDS, type PageId, PAGES, REPAIR_ENERGY, REPAIRS, shipIsIn, WEEKDAY, weekday } from './hamlet';
+import { DECOR_NOTE, dishName, GOOD_NOTE, HELP, hint, itemNote, MARKET, REPAIR_NOTE, SELLING, SPEAKER, SUPPER_TEXT } from './words';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -32,7 +32,10 @@ const TABS: [Tab, string][] = [['seeds', 'Giống'], ['supplies', 'Vật tư'], 
 const FOODS: GoodId[] = ['cau_cam', 'luoi', 'banh_it', 'ca_phe'];
 export type ShopActions = { sell(id: CropId | GoodId, amount: number): void; seed(id: CropId): void; good(id: GoodId): void; tool(id: ToolId): void };
 
-export type MarketActions = { sell(id: CropId | GoodId, amount: number): void; decor(id: DecorId): void };
+export type MarketActions = { sell(id: CropId | GoodId, amount: number): void; decor(id: DecorId): void; ship(): void; repair(): void };
+
+/** Something the player can turn on and off in the menu. */
+export type Switch = { name: string; note: string; on(): boolean; flip(): void };
 
 /** One picture of the story with the words under it. */
 export type Scene = { picture: string; words: string };
@@ -44,19 +47,13 @@ export class Hud {
   private onClose: (() => void) | null = null;
   private typing = 0;
   private tab: Tab = 'seeds';
-  private stall: 'sell' | 'decor' = 'sell';
+  private stall: 'sell' | 'order' | 'decor' = 'sell';
   private chosen: { id: CropId | GoodId; seed: boolean } | null = null;
   private barKey = '';
 
-  constructor(private on: { act(): void; choose(id: Held): void; mute(): boolean; bag(): void; eat(id: GoodId): void; claim(page: PageId): void; turn(): void }, muted: boolean) {
+  constructor(private on: { act(): void; choose(id: Held): void; menu(): void; bag(): void; eat(id: GoodId): void; claim(page: PageId): void; turn(): void }) {
     this.act.addEventListener('click', () => on.act());
-    const mute = $('#mute');
-    const label = (off: boolean) => {
-      mute.classList.toggle('off', off);
-      mute.setAttribute('aria-label', off ? 'Bật tiếng' : 'Tắt tiếng');
-    };
-    label(muted);
-    mute.addEventListener('click', () => label(this.on.mute()));
+    $('#pause-open').addEventListener('click', () => on.menu());
     $('#bag-open').addEventListener('click', () => on.bag());
     $('#talk').addEventListener('click', () => this.advance());
     for (const id of ['#board-list', '#bar']) $(id).addEventListener('scroll', () => { this.fade(id); this.label(); }, { passive: true });
@@ -96,7 +93,7 @@ export class Hud {
   }
 
   refresh(state: FarmState, held: Held): void {
-    $('#day').textContent = `Ngày ${state.day}`;
+    $('#day').textContent = `Ngày ${state.day} · ${WEEKDAY[weekday(state.day)]}`;
     this.time(state.hour);
     for (const [id, day] of [['#weather', state.day], ['#tomorrow', state.day + 1]] as const) {
       const image = $<HTMLImageElement>(id);
@@ -254,11 +251,39 @@ export class Hud {
     list.replaceChildren(...cards);
     $('#board-foot').replaceChildren(...foot.filter((f): f is Node | string => !!f));
     $('#board').classList.toggle('boat', boat);
+    $('#board').classList.remove('menu');
     if ($('#board').hidden) this.open('#board');
     $('#board').classList.toggle('bag', bag);
     list.scrollTop = scroll;
     this.fade('#board-list');
     if (focused) $('#board').querySelector<HTMLElement>(`[data-key="${focused}"]:not(:disabled)`)?.focus({ preventScroll: true });
+  }
+
+  /** The menu of the running game. The clock stands still while it is open. */
+  menu(state: FarmState, switches: Switch[], leave: () => void, help = false): void {
+    const again = (help: boolean) => () => {
+      $('#board-list').scrollTop = 0;
+      this.menu(state, switches, leave, help);
+    };
+    const tabs = ([['Tạm nghỉ', false], ['Cách chơi', true]] as const).map(([name, on]) => {
+      const tab = h('button', { className: 'tab', key: name, onclick: again(on) }, name);
+      tab.setAttribute('aria-pressed', String(on === help));
+      return tab;
+    });
+    const rows = switches.map(({ name, note, on, flip }) => {
+      const row = h('button', { className: 'switch', key: name, onclick: () => { flip(); this.menu(state, switches, leave); } }, h('span', { className: 'about' }, h('b', {}, name), h('small', {}, note)), h('i'));
+      row.setAttribute('role', 'switch');
+      row.setAttribute('aria-checked', String(on()));
+      return row;
+    });
+    const fine = matchMedia('(pointer: fine)').matches;
+    const pages = HELP.map(({ image, name, touch, keys }) => this.card(image, name, fine ? keys : touch, []));
+    this.board('Menu', state, tabs, help ? pages : rows, [
+      h('p', {}, h('b', {}, `Vườn của ${state.playerName}, ngày ${state.day}`), 'Vườn tự lưu sau mỗi việc.'),
+      h('button', { className: 'wood', key: 'leave', onclick: leave }, 'Về màn hình đầu'),
+      h('button', { className: 'wood green', key: 'go', onclick: () => this.close() }, 'Chơi tiếp'),
+    ]);
+    $('#board').classList.add('menu');
   }
 
   private card(image: string, name: string, note: string, side: Children, locked = false): HTMLElement {
@@ -320,16 +345,31 @@ export class Hud {
 
   /** The morning market: today's prices, and things for the yard. */
   market(state: FarmState, line: string, on: MarketActions): void {
-    const again = (stall: 'sell' | 'decor') => () => { this.stall = stall; $('#board-list').scrollTop = 0; this.market(state, line, on); };
-    const tabs = ([['sell', 'Bán hàng'], ['decor', 'Sắm đồ']] as const).map(([id, name]) => {
+    const again = (stall: 'sell' | 'order' | 'decor') => () => { this.stall = stall; $('#board-list').scrollTop = 0; this.market(state, line, on); };
+    const { order } = state;
+    if (!order && this.stall === 'order') this.stall = 'sell';
+    const stalls = [['sell', 'Bán hàng'], ...(order ? [['order', 'Ghe lớn']] : []), ['decor', 'Sắm đồ']] as ['sell' | 'order' | 'decor', string][];
+    const tabs = stalls.map(([id, name]) => {
       const tab = h('button', { className: 'tab', key: id, onclick: again(id) }, name);
       tab.setAttribute('aria-pressed', String(id === this.stall));
       return tab;
     });
-    const cards = this.stall === 'sell' ? this.sellCards(state, on.sell, true) : DECOR_IDS.filter((id) => carries(`models/${id}.glb`)).map((id) => this.card(id, DECOR[id].name, DECOR_NOTE[id], state.decor.includes(id)
+    const mend = state.nextRepair;
+    const repair = mend && this.card(`sua-${mend}`, `Sửa nhà: ${REPAIRS[mend].name}`, `${REPAIR_NOTE[mend]}. +${REPAIR_ENERGY} sức mỗi ngày`, [h('button', { className: 'wood gold', key: 'repair', disabled: state.money < REPAIRS[mend].price, onclick: on.repair }, 'Làm', price(REPAIRS[mend].price))]);
+    const wanted = this.stall === 'order' && order ? [
+      ...order.items.map(({ want, amount }) => this.card(want, `${itemName(want)} ×${amount}`, state.owned(want) >= amount ? 'Đủ rồi' : `Còn thiếu ${amount - state.owned(want)}`, [h('span', { className: 'owned' }, `Có ${state.owned(want)}`)])),
+      h('button', { className: 'wood gold wide', key: 'ship', disabled: !state.canShip(), onclick: on.ship }, shipIsIn(state.day) ? 'Giao hết cho ghe' : 'Thứ bảy ghe ghé', price(order.money)),
+    ] : null;
+    const cards = wanted ?? (this.stall === 'sell' ? this.sellCards(state, on.sell, true) : [...(repair ? [repair] : []), ...DECOR_IDS.filter((id) => carries(`models/${id}.glb`)).map((id) => this.card(id, DECOR[id].name, DECOR_NOTE[id], state.decor.includes(id)
       ? [h('span', { className: 'owned' }, 'Đã có')]
-      : [h('button', { className: 'wood green', key: id, disabled: state.money < DECOR[id].price, onclick: () => on.decor(id) }, price(DECOR[id].price))]));
-    this.board('Chợ trên bến', state, tabs, cards, [h('p', {}, this.stall === 'sell' ? line : MARKET.decor)], true);
+      : [h('button', { className: 'wood green', key: id, disabled: state.money < DECOR[id].price, onclick: () => on.decor(id) }, price(DECOR[id].price))]))]);
+    this.board('Chợ trên bến', state, tabs, cards, [h('p', {}, this.stall === 'sell' ? line : this.stall === 'order' && order ? MARKET.order(order, shipIsIn(state.day), state.gender) : MARKET.decor)], true);
+  }
+
+  /** Mâm cơm chiều: what is in the basket, by the name of the dish it would make. */
+  supper(state: FarmState, pick: (id: Parameters<typeof itemName>[0]) => void): void {
+    const cards = state.dishes.map((id) => this.card(id, dishName(id), `${itemName(id)}, đang có ${state.owned(id)}`, [h('button', { className: 'wood green', key: id, onclick: () => pick(id) }, 'Nấu')]));
+    this.board(SUPPER_TEXT.title, state, [], cards, [h('img', { src: 'portraits/ma.webp', alt: '' }), h('p', {}, SUPPER_TEXT.ask)]);
   }
 
   /** Sổ miệt vườn: what has been found so far, page by page. */
@@ -449,10 +489,25 @@ export class Hud {
     $('#menu').hidden = false;
     const name = $<HTMLInputElement>('#name');
     const resume = $<HTMLButtonElement>('#resume');
+    // Somebody with a farm sees only their farm; starting over takes a small link, a question, and the form.
+    const turnTo = (page: 'saved' | 'new') => {
+      $('#saved').hidden = page !== 'saved';
+      $('#new').hidden = page !== 'new';
+      $('#sure').hidden = true;
+    };
+    turnTo(saved ? 'saved' : 'new');
     if (saved) {
-      resume.hidden = false;
-      resume.textContent = `Chơi tiếp: ${saved.playerName}, ngày ${saved.day}`;
-      $('#warning').textContent = 'Bắt đầu mới sẽ xóa vườn đang chơi.';
+      $<HTMLImageElement>('#saved img').src = `portraits/${saved.gender}.webp`;
+      $('#saved b').textContent = `Vườn của ${saved.playerName}`;
+      $('#saved span').textContent = `Ngày ${saved.day}, có ${saved.money.toLocaleString('vi')} đồng`;
+      $('#sure-title').textContent = `Bỏ vườn của ${saved.playerName}?`;
+      $('#sure-text').textContent = `Vườn đang ở ngày ${saved.day}, có ${saved.money.toLocaleString('vi')} đồng. Làm lại từ đầu là mất hết, không lấy lại được.`;
+      $('#back').hidden = false;
+      $('#restart').addEventListener('click', () => { $('#sure').hidden = false; $('#sure-no').focus(); });
+      $('#sure-no').addEventListener('click', () => turnTo('saved'));
+      $('#sure').addEventListener('keydown', ({ key }) => { if (key === 'Escape') turnTo('saved'); });
+      $('#sure-yes').addEventListener('click', () => turnTo('new'));
+      $('#back').addEventListener('click', () => turnTo('saved'));
     } else if (matchMedia('(pointer: fine)').matches) name.focus();
     return new Promise((done) => {
       const finish = (choice: { resume: true } | { name: string; gender: Gender }) => {

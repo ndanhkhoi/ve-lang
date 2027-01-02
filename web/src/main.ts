@@ -11,7 +11,7 @@ import { Angler, type Strike } from './angler';
 import { Animals } from './animals';
 import { carries, fetchArt } from './art';
 import { blocked, enterFullscreen, feelNative, followScreen, guardViewport, scaleInterface, view } from './device';
-import { type Person, type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isWet, itemName, QUESTS } from './farm-state';
+import { type Person, type Action, cleanName, CROP_IDS, FarmState, forageOn, MOST_TICKETS, type Gender, type GoodId, type Held, isCrop, isWet, itemName, QUESTS, stillThere } from './farm-state';
 import { actionPicture, Hud } from './hud';
 import { Contacts } from './contact';
 import { Guide } from './guide';
@@ -23,20 +23,21 @@ import { clock } from './clock';
 import { halvePictures, thinNear } from './materials';
 import { appetite, bite, springOn, TIDE_NAME, tideAt, tideName } from './river';
 import { ring, touch, walkThrough } from './touch';
-import { DECOR, type Friend, marketOpen, PAGES } from './hamlet';
+import { DECOR, type Friend, marketOpen, PAGES, REPAIR_ENERGY, REPAIRS } from './hamlet';
 import { Mirror } from './mirror';
 import { Seller, ticketTray } from './seller';
 import { Sky } from './sky';
 import { Sound } from './sound';
 import { Splashes } from './splash';
 import { forgeTools, SPOUT, TOOLS } from './tools';
-import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, CLOSER_TEXT, CO_SAU, CURE_LABEL, foodText, FORAGE_LABEL, friendship, goal, intro, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, SPOT_LABEL, STOPPED, tiIdle, TRAP_LABEL, WADING } from './words';
+import { ACTION_LABEL, ANGLE, BAC_BA, blockedText, CLOSER_TEXT, dishName, CO_SAU, CURE_LABEL, foodText, FORAGE_LABEL, friendship, goal, intro, MA_GIVES, MARKET, morning, parentLine, questAsk, questThanks, REPAIR_THANKS, SPOT_LABEL, STOPPED, story, SUPPER_TEXT, tiIdle, TRAP_LABEL, WADING } from './words';
 import { keepUpdated } from './update';
 import { World } from './world';
 
 const SAVE_KEY = 've-lang/save';
 const MUTE_KEY = 've-lang/muted';
 const GUIDE_KEY = 've-lang/guide';
+const MUSIC_KEY = 've-lang/music';
 /** How far the picture was turned down after the device ran out of graphics memory: 0, 1 or 2. */
 const EASE_KEY = 've-lang/ease';
 /** How long each job takes, and the moment in it (0 to 1) when the work is done. */
@@ -107,10 +108,10 @@ class Game {
   private hud: Hud;
   private splashes: Splashes;
   private input: Input;
-  private sound = new Sound(store.get(MUTE_KEY) === '1');
+  private sound = new Sound(store.get(MUTE_KEY) === '1', store.get(MUSIC_KEY) !== '0');
 
-  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, light: boolean, models: GLTFLoader, private world: World,
-    private players: Record<Gender, Actor>, private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba' | 'co-sau', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0], muted: boolean) => Hud) {
+  constructor(private renderer: WebGLRenderer, private scene: Scene, private sun: DirectionalLight, fill: HemisphereLight, picture: Texture, private light: boolean, models: GLTFLoader, private world: World,
+    private players: Record<Gender, Actor>, private people: Record<'player' | 'ma' | 'ba' | 'ti' | 'bac-ba' | 'co-sau', Actor>, hud: (on: ConstructorParameters<typeof Hud>[0]) => Hud) {
     this.sky = new Sky(scene, sun, fill, picture, (delay) => this.sound.thunder(delay));
     this.animals = new Animals(scene, models, light, { duck: (pan, volume) => this.sound.duck(pan, volume), cluck: (pan) => this.sound.cluck(pan), bark: () => this.playing && this.sound.bark(), moo: (pan) => this.playing && this.sound.moo(pan) });
     this.angler = new Angler(scene, {
@@ -122,22 +123,10 @@ class Game {
     });
     this.mirror = new Mirror(world.unmirrored, light ? 384 : 1024, light ? 3 : 1);
     this.guide = new Guide(scene);
-    const arrows = document.querySelector('#guide')!;
-    arrows.setAttribute('aria-pressed', String(this.guiding));
-    arrows.addEventListener('click', () => {
-      this.guiding = !this.guiding;
-      store.set(GUIDE_KEY, this.guiding ? '1' : '0');
-      arrows.setAttribute('aria-pressed', String(this.guiding));
-      this.hud.notice(this.guiding ? 'Bật mũi tên chỉ đường' : 'Tắt mũi tên chỉ đường');
-    });
     this.hud = hud({
       act: () => this.act(),
       choose: (id) => this.choose(id),
-      mute: () => {
-        this.sound.setMuted(!this.sound.muted);
-        store.set(MUTE_KEY, this.sound.muted ? '1' : '0');
-        return this.sound.muted;
-      },
+      menu: () => this.openMenu(),
       bag: () => this.openBag(),
       eat: (id) => this.eat(id),
       turn: () => this.sound.page(),
@@ -149,7 +138,7 @@ class Game {
         this.changed();
         this.hud.book(this.state);
       },
-    }, this.sound.muted);
+    });
     this.splashes = new Splashes(scene);
     this.input = new Input(renderer.domElement, {
       act: () => this.act(),
@@ -158,7 +147,7 @@ class Game {
         if (id) this.choose(id);
       },
       bag: () => (this.hud.busy ? this.hud.close() : this.openBag()),
-      close: () => this.hud.close(),
+      close: () => (this.hud.busy ? this.hud.close() : this.openMenu()),
       look: (dx, dy) => {
         this.orbit.yaw -= dx * 0.0055;
         this.orbit.pitch = Math.min(Math.max(this.orbit.pitch + dy * 0.004, 0.08), 1.15);
@@ -265,6 +254,30 @@ class Game {
     this.input.release();
     this.sound.tap();
     this.hud.bag(this.state);
+  }
+
+  private openMenu(): void {
+    if (!this.playing || this.hud.busy || this.busy || this.work) return;
+    this.sound.tap();
+    this.input.release();
+    this.hud.menu(this.state, [
+      { name: 'Nhạc nền', note: 'Nhạc chơi lúc làm vườn', on: () => this.sound.music, flip: () => {
+        this.sound.setMusic(!this.sound.music);
+        store.set(MUSIC_KEY, this.sound.music ? '1' : '0');
+      } },
+      { name: 'Âm thanh', note: 'Tiếng chim, tiếng nước, cả nhạc', on: () => !this.sound.muted, flip: () => {
+        this.sound.setMuted(!this.sound.muted);
+        store.set(MUTE_KEY, this.sound.muted ? '1' : '0');
+      } },
+      { name: 'Bông dẫn đường', note: 'Cánh điên điển bay tới chỗ cần làm', on: () => this.guiding, flip: () => {
+        this.guiding = !this.guiding;
+        store.set(GUIDE_KEY, this.guiding ? '1' : '0');
+      } },
+    ], () => {
+      // The farm is saved after everything that happens; only the hour has moved on since.
+      this.changed();
+      location.reload();
+    });
   }
 
   private eat(id: GoodId): void {
@@ -416,6 +429,7 @@ class Game {
     const closer = this.state.greet(id);
     if (closer) { this.befriended(id, closer); this.changed(); }
     if (this.state.canDeliver(id)) return this.handOver(id);
+    if (id === 'ma' && this.state.canDine) return this.supper();
     // Somebody waiting for something says so once a day before anything else.
     const asks = this.state.request?.from === id;
     if (asks && person.root.userData.asked !== this.state.day) {
@@ -430,6 +444,25 @@ class Game {
     }
     person.once('head_nod_yes', 1.8);
     this.talkToParent(id);
+  }
+
+  /** Mâm cơm chiều: picks a dish, then the whole family sits down to it. */
+  private supper(): void {
+    const { state } = this;
+    if (!state.dishes.length) return this.hud.talk('ma', SUPPER_TEXT.bare, undefined, friendship(state, 'ma'));
+    this.hud.supper(state, (id) => {
+      this.hud.close();
+      const eaten = state.dine(id);
+      if (!eaten) return this.sound.no();
+      this.busy = true;
+      this.sound.eat();
+      void this.hud.story([{ picture: `mam-com-${state.gender}`, words: SUPPER_TEXT.eaten(dishName(id), state.suppers) }], () => this.changed(), 4).then(() => {
+        this.busy = false;
+        this.sound.good();
+        this.hud.notice(eaten.treat ? SUPPER_TEXT.treat : SUPPER_TEXT.gain, eaten.treat ? 'ca_phe' : 'suc');
+        for (const { who, gift } of eaten.closer) this.befriended(who, gift);
+      });
+    });
   }
 
   private buyTicket(): void {
@@ -450,6 +483,11 @@ class Game {
 
   /** Says that a friendship has grown, a moment after everything else has been said. */
   private befriended(who: Friend, [thing, amount]: [GoodId, number]): void {
+    // Each step brings a story of their own, told once the talk that led to it is over.
+    const lines = story(this.state, who);
+    const tell = (k: number): void => { if (lines[k]) this.hud.talk(who, lines[k], () => setTimeout(() => tell(k + 1), 60), friendship(this.state, who)); };
+    const begin = (): void => { if (this.hud.busy || this.busy) return void setTimeout(begin, 500); this.input.release(); tell(0); };
+    setTimeout(begin, 2700);
     setTimeout(() => { this.sound.good(); this.hud.notice(`♥ ${CLOSER_TEXT[who]}: +${amount} ${itemName(thing).toLowerCase()}, +1 sức mỗi ngày`, thing); }, 2600);
   }
 
@@ -484,6 +522,25 @@ class Game {
         this.hud.notice(`${DECOR[id].name} đã đem về sân nhà: +1 sức mỗi ngày`, id);
         this.changed();
         this.market(line);
+      },
+      ship: () => {
+        const sent = state.ship();
+        if (!sent) return this.sound.no();
+        this.sound.coin();
+        this.sound.good();
+        this.changed();
+        this.hud.notice(`+${sent.order.money} đồng`, 'tien');
+        if (sent.closer) this.befriended('bac-ba', sent.closer);
+        this.market(MARKET.shipped);
+      },
+      repair: () => {
+        const id = state.repair();
+        if (!id) return this.sound.no();
+        this.sound.good();
+        this.changed();
+        this.hud.close();
+        const [who, line] = REPAIR_THANKS[id];
+        this.hud.talk(who, line, () => this.hud.notice(`${REPAIRS[id].name}: +${REPAIR_ENERGY} sức mỗi ngày`, 'suc'), friendship(state, who));
       },
     });
   }
@@ -541,7 +598,7 @@ class Game {
     for (const stall of STALLS) if (gap(stall) < 3.1 && !found) found = { kind: 'market' };
     const finds = forageOn(this.state.day);
     FORAGE_PLACES.forEach((place, index) => {
-      if (finds[index] && !this.state.foraged.includes(index) && gap(place) < Math.min(best, 1.1)) { best = gap(place); found = { kind: 'find', index }; }
+      if (stillThere(finds[index], this.state.hour) && !this.state.foraged.includes(index) && gap(place) < Math.min(best, 1.1)) { best = gap(place); found = { kind: 'find', index }; }
     });
     if (this.state.tools.can_cau) ANGLING.forEach((place, index) => {
       if (gap(place) < Math.min(best, 1.2)) { best = gap(place); found = { kind: 'angle', index }; }
@@ -561,6 +618,7 @@ class Game {
   private show(found: Target, finds: (GoodId | null)[]): void {
     this.world.highlight(found?.kind === 'plot' ? found.index : null);
     if (!found) return this.hud.prompt(null);
+    if (found.kind === 'spot' && found.id === 'ma' && this.state.canDine) return this.hud.prompt(SUPPER_TEXT.label, '../portraits/ma');
     if (found.kind === 'spot') return this.hud.prompt(SPOT_LABEL[found.id], found.id === 'bac-ba' ? 'tien' : found.id === 'home' ? '' : `../portraits/${found.id}`);
     if (found.kind === 'market') { const open = marketOpen(this.state.hour); return this.hud.prompt(open ? MARKET.label : MARKET.closed, 'tien', open); }
     if (found.kind === 'seller') return this.hud.prompt(CO_SAU.label, 've_so');
@@ -701,6 +759,16 @@ class Game {
     this.sun.target.position.copy(this.focus);
   }
 
+  /** People cost as much as a house each: those behind the camera or too far off to make out are left out. */
+  private worthDrawing(p: Vector3): boolean {
+    const { position: eye } = this.camera;
+    const [dx, dz] = [p.x - eye.x, p.z - eye.z];
+    const far = Math.hypot(dx, dz);
+    if (far < 9) return true;
+    const [ax, az] = [this.focus.x - eye.x, this.focus.z - eye.z];
+    return far < (this.light ? 36 : 60) && (dx * ax + dz * az) / (far * Math.hypot(ax, az) + 1e-6) > 0.35;
+  }
+
   private resize(): void {
     this.renderer.setSize(view.width, view.height, false);
     this.camera.aspect = view.width / view.height;
@@ -733,7 +801,8 @@ class Game {
         this.people.player.work(this.picking ? 'catch' : null, 1 - this.picking);
       }
       if (!this.hud.busy && !this.busy) {
-        this.state.pass(delta);
+        // A day takes about eleven minutes.
+        this.state.pass(delta * 1.5);
         this.hud.time(this.state.hour);
         const spring = springOn(this.state.day);
         this.hud.tide(TIDE_NAME[tideName(this.state.day, this.state.hour)], spring > 0.66 ? 'con rong' : spring < 0.34 ? 'con kém' : 'con vừa');
@@ -750,6 +819,8 @@ class Game {
       this.hud.notice(CO_SAU.call, 've_so');
     }
     for (const [id, person] of Object.entries(this.people)) {
+      if (id !== 'player') person.root.visible = this.worthDrawing(person.root.position) && (id !== 'co-sau' || this.seller.here);
+      if (!person.root.visible) continue;
       if (id !== 'player' && person.seat === null && person.root.userData.look !== undefined) person.turnTo(person.root.userData.look, 1 - Math.exp(-5 * delta));
       person.talking = this.hud.speaking === id;
       if (id !== 'co-sau') person.update(delta);
@@ -757,7 +828,7 @@ class Game {
     const trading = marketOpen(this.state.hour);
     for (const seller of this.sellers) {
       const { position } = seller.root;
-      seller.root.visible = trading && Math.hypot(position.x - this.at.x, position.z - this.at.z) < 45;
+      seller.root.visible = trading && this.worthDrawing(position);
       if (!seller.root.visible) continue;
       seller.watching = this.people.player.root;
       seller.update(delta);
@@ -777,7 +848,7 @@ class Game {
     this.sound.update(delta);
     if (this.playing) this.swing(delta);
     this.aim(1 - Math.exp(-9 * delta));
-    this.mirror?.render(this.renderer, this.scene, this.camera);
+    this.mirror?.render(this.renderer, this.scene, this.camera, shore(this.at) < -11);
     // On a phone the shadows are redrawn every third frame: nobody can tell, and it halves the work.
     if (!this.renderer.shadowMap.autoUpdate) this.renderer.shadowMap.needsUpdate = this.frames++ % 3 === 0;
     this.renderer.render(this.scene, this.camera);
@@ -818,7 +889,7 @@ async function boot(): Promise<void> {
   const note = document.querySelector<HTMLElement>('#progress span')!;
   bar.style.transform = 'scaleX(0)';
   const megabytes = (bytes: number) => (bytes / 1048576).toFixed(1).replace('.', ',');
-  await fetchArt((path) => !path.startsWith('sound/') && path !== 'ui/banner.webp' && path !== (light ? 'sky/sky.webp' : 'sky/sky-small.webp'), (got, total) => {
+  await fetchArt((path) => !path.startsWith('sound/') && path !== 'ui/banner.webp' && path !== 'ui/nen-doc.webp' && path !== (light ? 'sky/sky.webp' : 'sky/sky-small.webp'), (got, total) => {
     bar.style.transform = `scaleX(${got / total})`;
     note.textContent = `Đang tải ${megabytes(got)}/${megabytes(total)} MB`;
   });
@@ -884,7 +955,7 @@ async function boot(): Promise<void> {
       lead.carry(worn, 'Head');
     }
     coSau.carry(ticketTray(manager), 'Spine1');
-    const playing = (game = new Game(renderer, scene, sun, fill, sky, light, models, world, { nu, nam }, { player: nu, ma, ba, ti, 'bac-ba': bacBa, 'co-sau': coSau }, (on, muted) => (hud = new Hud(on, muted))));
+    const playing = (game = new Game(renderer, scene, sun, fill, sky, light, models, world, { nu, nam }, { player: nu, ma, ba, ti, 'bac-ba': bacBa, 'co-sau': coSau }, (on) => (hud = new Hud(on))));
     if (import.meta.env.DEV) Object.assign(window, { game: playing });
     renderer.setAnimationLoop((now) => playing.frame(now));
     renderer.domElement.addEventListener('webglcontextlost', () => {

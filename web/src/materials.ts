@@ -40,6 +40,7 @@ export function clearView(shader: WebGLProgramParametersWithUniforms): void {
 /** The same for trunks. */
 export function thinNear(material: MeshStandardMaterial): MeshStandardMaterial {
   material.onBeforeCompile = (shader) => { share(shader); clearView(shader); };
+  material.defines = { ...material.defines, TRUNK: '' };
   material.customProgramCacheKey = () => 'trunk';
   return material;
 }
@@ -162,7 +163,7 @@ export function landMaterial(textures: Textures): MeshStandardMaterial {
     shader.fragmentShader = `uniform sampler2D yardMap, yardNormal, mudMap, mudNormal;\nvarying vec2 vGround;\n${shader.fragmentShader}`
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 far = texture2D(map, vMapUv * 0.17).rgb;
-        vec3 grass = texture2D(map, vMapUv).rgb * vec3(0.66, 0.92, 0.5) * (0.6 + 1.5 * far.g);
+        vec3 grass = texture2D(map, vMapUv).rgb * vec3(0.57, 0.9, 0.42) * (0.6 + 1.5 * far.g);
         // Delta soil is grey-brown silt; the scan is redder and speckled with weeds, so most of its colour is replaced.
         vec3 scan = texture2D(yardMap, vMapUv * 1.1, 0.8).rgb;
         vec3 yard = mix(scan, dot(scan, vec3(0.45, 0.45, 0.1)) * vec3(1.62, 1.24, 0.8), 0.78) * (0.82 + 0.7 * far.r);
@@ -198,7 +199,7 @@ export function bankMap(x0: number, z0: number, wide: number, deep: number): { t
 /** Green-brown canal water: clear and warm over the shallows, with a thin moving line of foam at the bank and wind patches further out. */
 export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap>): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
-    color: '#585c47', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.13, 0.13), transparent: true, opacity: 0.93,
+    color: '#55654c', roughness: 0.09, metalness: 0, normalMap: ripples, normalScale: new Vector2(0.2, 0.2), transparent: true, opacity: 0.93,
     envMapIntensity: 0.8,
   });
   material.onBeforeCompile = (shader) => {
@@ -213,7 +214,11 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
         vec2 spot = clamp(seen.xy / seen.w + level.xz * vec2(0.075, 0.11), 0.002, 0.998);
         float glance = pow(1.0 - saturate(dot(geometryViewDir, normal)), 3.0);
         // Silt under the surface keeps its own colour; the flatter the look, the more of the bank is in it.
-        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * (0.16 + 0.7 * glance) * (1.0 - 0.45 * shallow);
+        reflectedLight.indirectSpecular = texture2D(mirrorMap, spot).rgb * (0.24 + 0.68 * glance) * (1.0 - 0.4 * shallow);
+        // Crests that catch the sun blink in scattered points.
+        vec3 half_ = normalize(normalize(cameraPosition - vFogPlace) + sunWay);
+        float blink = pow(saturate(dot(inverseTransformDirection(normalize(mix(nonPerturbedNormal, normal, 2.2)), viewMatrix), half_)), 420.0);
+        reflectedLight.directSpecular += glow * blink * 2.6 * (1.0 - raining) * smoothstep(0.05, 0.3, sunWay.y);
         reflectedLight.indirectDiffuse *= 1.0 - 0.45 * glance;
       } else reflectedLight.indirectSpecular *= mix(vec3(0.25, 0.25, 0.14), vec3(0.96, 0.96, 0.94), smoothstep(0.1, 0.42, bounced.y));`;
     // Four readings at sizes and turns that never line up, bent by slow swells, hide the repeats; far away the ripples flatten out.
@@ -247,7 +252,10 @@ export function waterMaterial(ripples: Texture, banks: ReturnType<typeof bankMap
       diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.0, 0.95, 0.82), vec3(0.235, 0.205, 0.13), shallow * 0.62);
       diffuseColor.a *= 1.0 - 0.38 * shallow * shallow;
       float lap = bank - 0.09 - 0.05 * sin(worldTime * 0.9 + vFogPlace.x * 1.7 + vFogPlace.z * 2.1) - 0.04 * sin(vFogPlace.x * 5.3 - vFogPlace.z * 4.1);
-      foam = max(foam, 0.42 * smoothstep(0.07, 0.0, abs(lap)) * step(0.001, bank));
+      float broken = 0.5 + 0.5 * sin(vFogPlace.x * 9.1 + 2.0 * sin(vFogPlace.z * 6.3 + worldTime * 0.4)) * sin(vFogPlace.z * 8.3 - worldTime * 0.3);
+      foam = max(foam, 0.62 * smoothstep(0.075, 0.0, abs(lap)) * (0.45 + 0.55 * broken) * step(0.001, bank));
+      // A second, fainter line runs out behind the first.
+      foam = max(foam, 0.26 * smoothstep(0.05, 0.0, abs(lap - 0.2 - 0.06 * sin(worldTime * 0.7 + vFogPlace.x * 2.3))) * broken * step(0.001, bank));
       diffuseColor = vec4(mix(diffuseColor.rgb, vec3(0.72, 0.72, 0.6), foam * 0.8), min(1.0, diffuseColor.a + foam));`);
   };
   return material;

@@ -2,7 +2,7 @@ import {
   type Action, type Blocked, CROP_IDS, CROPS, type FarmState, type Gender, type GoodId, GOODS, type Held, isCrop, isWet, itemName, PESTS, type PestId, type Person, QUESTS, WEATHER, weatherOn,
 } from './farm-state';
 import type { SpotId } from './layout';
-import { closeness, type DecorId, type Friend, hotGoods, marketOpen, type Request } from './hamlet';
+import { type BigOrder, closeness, type DecorId, type Friend, hotGoods, marketOpen, type RepairId, type Request, shipIsIn, weekday } from './hamlet';
 import { TICKET_PRICE } from './river';
 
 /** Everything the game says. Southern Vietnamese, the way people talk in the Mekong Delta. */
@@ -54,6 +54,8 @@ export function morning(state: FarmState, night: { eaten: string[]; pests: PestI
   else if (night.won === 0) lines.push('Vé số trật lất.');
   if (state.day > 2) lines.push(MARKET.hello(state));
   if (state.traps.some(Boolean)) lines.push('Nhớ ra thăm câu, kéo lưới.');
+  if (state.order && weekday(state.day) === 3) lines.push('Cuối tuần có ghe lớn ghé bến gom hàng, trả gấp đôi.');
+  else if (state.order && shipIsIn(state.day)) lines.push('Ghe lớn ghé bến rồi, giao hàng trước khi chợ tan nghen.');
   return lines.join(' ');
 }
 
@@ -75,7 +77,7 @@ const CHAT: Record<'ma' | 'ba', ((state: FarmState) => string)[]> = {
     forecast,
     () => 'Phân chuồng thì gặt gấp đôi, phân đạm thì mau lớn, phân kali thì cây cứng, sâu rầy chê. Mỗi cây bón một lần thôi.',
     forecast,
-    () => 'Thấy ốc bươu thì bắt liền tay. Để ba đêm là nó ăn trụi.',
+    () => 'Thấy ốc bươu thì bắt liền tay. Để năm đêm là nó ăn trụi.',
   ],
 };
 export const parentLine = (who: 'ma' | 'ba', turn: number, state: FarmState): string => CHAT[who][turn % CHAT[who].length](state);
@@ -83,7 +85,7 @@ export const MA_GIVES = 'Má cho một cái bánh ít';
 
 /** The words that go with each request in QUESTS: asking, and getting it. */
 const ASKING: [ask: (state: FarmState) => string, thanks: string][] = [
-  [(s) => `Chị Hai ${s.playerName} về thiệt hả? Má em tính đổ bánh xèo mà thiếu gạo, chị cho em ba phần lúa nghen!`, 'Lúa thơm quá trời! Má em gửi tiền chị nè.'],
+  [(s) => `Chị Hai ${s.playerName} về thiệt hả? Ngoại em tính đổ bánh xèo mà thiếu gạo, chị cho em ba phần lúa nghen!`, 'Lúa thơm quá trời! Ngoại em gửi tiền chị nè.'],
   [() => 'Má thèm canh chua bông điên điển quá. Con thấy ngoài bờ mương có thì hái cho má hai nắm nghen.', 'Bông tươi rói! Chiều nay cả nhà ăn canh chua. Má có gói bánh cho con nè.'],
   [() => 'Chiều chiều ba thèm khoai lùi tro. Con trồng cho ba ba củ khoai lang đi.', 'Khoai bùi dữ bây! Ba ủ được ít phân chuồng, con lấy mà bón.'],
   [() => 'Tụi em đá banh xong khát khô cổ. Chị Hai có dưa hấu hông, cho em xin hai trái!', 'Trời ơi ngọt lịm! Tụi bạn em hùn tiền gửi chị đó.'],
@@ -91,12 +93,12 @@ const ASKING: [ask: (state: FarmState) => string, thanks: string][] = [
   [() => 'Sắp tới rằm rồi, má muốn cúng ba trái khóm vườn nhà mình. Con lo giùm má nghen.', 'Khóm vàng ươm, thơm nức nhà. Ông bà thấy chắc vui lắm. Má tự hào về con.'],
 ];
 /** Tí calls a sister `chị Hai` and a brother `anh Hai`. */
-const kin = (state: FarmState, line: string) => (state.gender === 'nam' ? line.replaceAll('chị', 'anh').replaceAll('Chị', 'Anh') : line);
+const kin = (state: FarmState, line: string) => (state.gender === 'nam' ? line.replace(/(?<!\p{L})chị(?!\p{L})/gu, 'anh').replace(/(?<!\p{L})Chị(?!\p{L})/gu, 'Anh') : line);
 const COUNT = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu'];
 /** How they ask once the first six wishes are done. {n} is how many, {x} what. */
 const WISHES: Record<Friend, [ask: string, thanks: string][]> = {
   ti: [
-    ['Chị Hai ơi, má em sai qua xin {n} phần {x} nè, chị có hông?', 'Chị Hai số một! Má em gửi tiền chị.'],
+    ['Chị Hai ơi, ngoại em sai qua xin {n} phần {x} nè, chị có hông?', 'Chị Hai số một! Ngoại em gửi tiền chị.'],
     ['Mấy đứa bạn tới nhà em chơi, chị cho em {n} phần {x} đãi tụi nó nghen!', 'Tụi nó khen quá trời luôn đó chị!'],
   ],
   ma: [
@@ -129,7 +131,9 @@ export const MARKET = {
   label: 'Ghé chợ', closed: 'Chợ tan rồi',
   hello: (state: FarmState) => `Sáng nay chợ hút hàng: ${hotGoods(state.day, state.earned).map(low).join(', ')}.`,
   sold: (made: number) => `Bán được ${made} đồng. Mai ghé nữa nghen!`,
-  decor: 'Đem về chưng trước sân, nhà cửa ấm cúng hẳn.',
+  decor: 'Chị Bảy Hường: Đem về chưng trước sân, nhà cửa ấm cúng hẳn.',
+  order: (order: BigOrder, here: boolean, gender: Gender) => here ? `Anh Tư Lắm: Ghe anh đậu đây tới hết sáng chủ nhật. Đủ ba món là anh trả ${order.money} đồng, tiền trao liền tay.` : `Anh Tư Lắm: Thứ bảy ghe lớn ghé bến, anh gom ba món này. ${gender === 'nam' ? 'Chú em' : 'Cô em'} lo giùm anh nghen, trả gấp đôi đó.`,
+  shipped: 'Anh Tư Lắm: Hàng đẹp hết sảy! Tuần sau ghe ghé nữa, nhớ để dành cho anh.',
 };
 export const DECOR_NOTE: Record<DecorId, string> = {
   'd-sen': 'Bông nở hồng bên hiên', 'd-long-den': 'Tối lên đèn cho vui cửa vui nhà', 'd-bong-giay': 'Trổ bông đỏ rực quanh năm',
@@ -149,7 +153,7 @@ export const BAC_BA = {
 export const GOOD_NOTE: Record<GoodId, string> = {
   phan: 'Bón một lần, gặt gấp đôi', dam: 'Bón một lần, lớn thêm một ngày liền', kali: 'Bón một lần, sâu rầy không bu',
   thuoc_sau: 'Trị sâu ăn lá', thuoc_ray: 'Trị rầy nâu', bay_chuot: 'Trị chuột đồng', oc: 'Bắt ngoài ruộng, đem bán cho bác Ba',
-  dua_xiem: 'Uống mát, hồi 8 sức', chuoi: 'Ăn hồi 5 sức', dien_dien: 'Nấu canh chua, hoặc đem bán', ca_ro: 'Chiên giòn chấm mắm me, hoặc đem bán', ca_loc: 'Nướng trui là hết sảy, bán được giá', ca_tre: 'Kho gừng, hoặc đem bán', ca_linh: 'Mùa nước nổi nhiều lắm, đem bán', tom: 'Của hiếm, bác Ba mua giá cao',
+  dua_xiem: 'Uống mát, hồi 8 sức', chuoi: 'Ăn hồi 5 sức', dien_dien: 'Nấu canh chua, hoặc đem bán', bong_sung: 'Nở buổi sáng ngoài ruộng. Nấu lẩu mắm là hết biết', cua: 'Sau mưa bò lên bờ ruộng. Nấu riêu, bán được giá', nam_rom: 'Mọc bên cây rơm sau mưa. Kho tiêu ăn với cơm nóng', ca_ro: 'Chiên giòn chấm mắm me, hoặc đem bán', ca_loc: 'Nướng trui là hết sảy, bán được giá', ca_tre: 'Kho gừng, hoặc đem bán', ca_linh: 'Mùa nước nổi nhiều lắm, đem bán', tom: 'Của hiếm, bác Ba mua giá cao',
   cau_cam: 'Cắm dưới mương, sáng mai thăm', luoi: 'Giăng ngang mương, sáng mai kéo. Nước rong thì đầy cá', ve_so: 'Chiều xổ, sáng mai biết',
   banh_it: 'Ăn hồi 10 sức', ca_phe: 'Uống tỉnh người, hồi 16 sức',
 };
@@ -176,6 +180,8 @@ export function goal(state: FarmState): Goal {
   if (state.energy <= 1) return { text: 'Hết sức rồi, ăn gì đó hoặc vô nhà ngủ', at: 'home' };
   const thirsty = which((i) => plots[i].crop !== null && !plots[i].watered);
   if (thirsty.length) return { text: 'Tưới nước cho cây đang lớn', plots: thirsty };
+  if (state.canShip() && marketOpen(state.hour)) return { text: 'Đủ hàng rồi, giao cho ghe anh Tư Lắm', at: 'market' };
+  if (state.canDine && state.dishes.length) return { text: 'Chiều rồi, vô dọn cơm với ba má', at: 'ma' };
   // With the garden looked after there is time for the market and for the neighbours.
   const wanted = state.day > 2 && marketOpen(state.hour) ? hotGoods(state.day, state.earned).find((id) => state.sellable(id) > 1) : undefined;
   if (wanted) return { text: `Chợ sáng đang hút ${low(wanted)}, đem ra bán đi`, at: 'market' };
@@ -197,5 +203,75 @@ export const TRAP_LABEL = { cau_cam: 'Cắm câu', luoi: 'Giăng lưới', lift:
 export const STOPPED = { deep: 'Sông sâu lắm, lội ra là hụt chân', edge: 'Hết xóm mình rồi, quay lại thôi' };
 export const WADING = 'Lội nước mau mệt nghen, đi cầu cho khỏe';
 
-export const FORAGE_LABEL: Partial<Record<GoodId, string>> = { dua_xiem: 'Lượm dừa', chuoi: 'Hái chuối', dien_dien: 'Hái bông' };
+export const FORAGE_LABEL: Partial<Record<GoodId, string>> = { dua_xiem: 'Lượm dừa', chuoi: 'Hái chuối', dien_dien: 'Hái bông', bong_sung: 'Hái bông súng', cua: 'Bắt cua', nam_rom: 'Hái nấm' };
 export const foodText = (id: GoodId) => `${GOODS[id].name}: +${GOODS[id].energy} sức`;
+
+/** Mâm cơm chiều: what má makes of whatever is brought in. */
+const DISHES: Partial<Record<Parameters<typeof itemName>[0], string>> = {
+  muong: 'Rau muống xào tỏi', lua: 'Cơm gạo mới, kho quẹt', cai: 'Canh cải nấu gừng', sa: 'Gà xào sả ớt', khoai: 'Khoai lang luộc, mắm đường', dua: 'Dưa hấu ướp lạnh tráng miệng', dua_leo: 'Dưa leo bóp giấm',
+  ot: 'Cá kho ớt cay xè', ca_chua: 'Trứng chưng cà chua', dau_bap: 'Đậu bắp luộc chấm chao', bap: 'Canh bắp nấu tôm khô', khom: 'Khóm xào lòng', bi: 'Canh bí đỏ đậu phộng', ca: 'Cà tím nướng mỡ hành',
+  oc: 'Ốc luộc lá ổi', dua_xiem: 'Thịt kho nước dừa', chuoi: 'Chuối chưng nước cốt dừa', dien_dien: 'Canh chua bông điên điển', bong_sung: 'Lẩu mắm bông súng', cua: 'Canh riêu cua đồng', nam_rom: 'Nấm rơm kho tiêu',
+  ca_ro: 'Cá rô kho tộ', ca_loc: 'Cá lóc nướng trui', ca_tre: 'Cá trê chiên, mắm gừng', ca_linh: 'Cá linh kho lạt', tom: 'Tôm càng kho tàu',
+};
+export const dishName = (id: Parameters<typeof itemName>[0]): string => DISHES[id] ?? itemName(id);
+export const SUPPER_TEXT = {
+  label: 'Dọn cơm', title: 'Mâm cơm chiều', ask: 'Má: Chiều nay ăn gì con? Chọn một món, má nấu cho.',
+  bare: 'Nhà hổng còn gì nấu con ơi. Kiếm mớ rau hay con cá về đây, má làm bữa cơm cho cả nhà.',
+  eaten: (dish: string, turn: number): string => [
+    `${dish}, cơm nóng, cả nhà quây quần. Ngày dài mấy cũng hết mệt.`, `Ba gắp cho con miếng ngon nhất. ${dish} má nấu, đi đâu cũng nhớ.`, `${dish} vừa dọn ra là thơm nức hiên nhà. Má cười hoài.`, `Đèn vừa lên, gió sông mát rượi. Cả nhà ngồi ăn ${low2(dish)}, kể chuyện hồi xưa.`,
+  ][turn % 4],
+  gain: '+10 sức, sáng mai khỏe thêm 5', treat: 'Má pha sẵn ly cà phê sữa đá cho con',
+};
+function low2(text: string): string { return text[0].toLowerCase() + text.slice(1); }
+
+/** Sửa nhà cho ba má. */
+export const REPAIR_NOTE: Record<RepairId, string> = {
+  san: 'Trời mưa má đi khỏi trơn trợt', cong: 'Trụ dừa, mái lá, lu nước mời khách đi đường', ngoi: 'Khỏi lo dột mỗi mùa mưa dầm', den: 'Tối tối cả xóm qua chơi cho vui',
+};
+export const REPAIR_THANKS: Record<RepairId, [Friend, string]> = {
+  san: ['ma', 'Trời đất, lối đi sạch trơn vầy nè! Má đi tới đi lui nãy giờ hổng biết mỏi.'],
+  cong: ['ba', 'Cổng lá dừa giống y cổng ông nội dựng hồi xưa. Để ba đổ nước vô lu, ai đi đường khát thì ghé uống.'],
+  ngoi: ['ma', 'Hồi đó mưa là má phải hứng mấy cái thau. Giờ nằm nghe mưa trên mái ngói, má ngủ ngon ơ.'],
+  den: ['ba', 'Nhà mình sáng nhất xóm rồi đó con. Con đi xa bao lâu, giờ về làm được vầy, ba má hổng mong gì hơn.'],
+};
+
+/** What each of them tells once a friendship has grown a step: theirs alone, and told only once. */
+const STORIES: Record<Friend, string[][]> = {
+  ma: [
+    ['Hồi con mới lên Sài Gòn, chiều nào má cũng ra đầu cầu ngó.', 'Má biết con chưa về đâu. Mà ngó vậy cho đỡ nhớ.'],
+    ['Cái khăn rằn này của bà ngoại con đó. Bà đội nó đi cấy từ hồi mười sáu tuổi.', 'Mai mốt má để lại cho con. Cũ chớ bền lắm.'],
+    ['Má nói thiệt, hồi con gọi về nói mệt, má thức trắng đêm.', 'Má đâu cần con giàu. Con ăn ngủ được là má mừng rồi.'],
+    ['Bữa nay má đi chợ, ai cũng hỏi thăm con.', 'Má nói con má về rồi, hổng đi nữa. Nói xong tự nhiên má cười hoài.'],
+  ],
+  ba: [
+    ['Ba liếp vườn này hồi xưa là bãi lau. Ba với ông nội đắp từng xuồng đất.', 'Đắp ba mùa nước mới nên hình đó con.'],
+    ['Con nhớ cây cầu ván hông? Con té xuống mương năm sáu tuổi, ba nhảy theo mất chiếc dép.', 'Chiếc còn lại ba để hoài, má con la quá mới bỏ.'],
+    ['Năm đó mất mùa, ba tính bán đất cho con đi học.', 'May bác Ba cho mượn tiền. Ơn đó nhà mình nhớ suốt đời nghen.'],
+    ['Ba ít nói. Mà bữa nay ba nói một lần.', 'Con làm vườn khéo hơn ba hồi đó. Ba yên tâm rồi.'],
+  ],
+  ti: [
+    ['Chị Hai biết hông, em có chỗ bí mật đó. Sau mưa, bên cây rơm mọc nấm quá trời.', 'Em chỉ mình chị thôi nghen, đừng nói ai!'],
+    ['Cô giáo biểu tả người em thương. Em tả chị đó.', 'Được tám điểm. Cô nói tả cái nón lá giống quá.'],
+    ['Ba má em đi làm trên Bình Dương, Tết mới về. Em ở với ngoại.', 'Từ hồi có chị, chiều em đỡ buồn hẳn.'],
+    ['Em tính rồi. Lớn lên em học làm kỹ sư nông nghiệp.', 'Em sẽ làm cái máy tưới cho chị khỏi xách thùng. Chị chờ em nghen!'],
+  ],
+  'bac-ba': [
+    ['Chiếc ghe này theo bác ba mươi năm. Con mắt trước mũi là bác tự vẽ.', 'Có mắt thì ghe mới biết đường về nhà, người xưa nói vậy.'],
+    ['Hồi trẻ bác chạy ghe lên tới Nam Vang. Gạo, khóm, chiếu, chở đủ thứ.', 'Đi đâu thì đi, tới con nước rong là bác nhớ cái bến này.'],
+    ['Vợ bác mất mười hai năm rồi. Chậu bông trên mui ghe là bả trồng.', 'Bác tưới hoài, mùa nào cũng trổ. Chắc bả còn theo ghe.'],
+    ['Bác hổng có con. Mai mốt bác già, chạy ghe hết nổi...', 'Con chịu thì bác chỉ con coi con nước, coi mối hàng. Nghề này phải có người nối.'],
+  ],
+};
+/** The story that goes with the step a friendship has just reached. */
+export const story = (state: FarmState, who: Friend): string[] => {
+  const told = STORIES[who][closeness(state.hearts[who]) - 1] ?? [];
+  return who === 'ti' ? told.map((line) => kin(state, line)) : told;
+};
+
+/** How to play, in the menu: for fingers, and for a keyboard with a mouse. */
+export const HELP: { image: string; name: string; touch: string; keys: string }[] = [
+  { image: 'd-non-bo', name: 'Đi đứng, ngó quanh', touch: 'Kéo ngón trái để đi, kéo bên phải để xoay. Chụm hai ngón để gần, xa.', keys: 'W A S D để đi, giữ Shift để chạy. Kéo chuột để xoay, lăn chuột để gần, xa.' },
+  { image: 'hoe', name: 'Làm vườn', touch: 'Chọn đồ ở hàng dưới, lại gần liếp, bấm nút lớn: cuốc, gieo, tưới, chờ chín rồi cắt.', keys: 'Chọn đồ bằng phím số, lại gần liếp, bấm E: cuốc, gieo, tưới, chờ chín rồi cắt.' },
+  { image: 'tien', name: 'Mua bán', touch: 'Bán cho ghe bác Ba ở bến. Chợ cuối lộ họp từ 6 tới 11 giờ sáng, có món được giá hơn.', keys: 'Bán cho ghe bác Ba ở bến. Chợ cuối lộ họp từ 6 tới 11 giờ sáng, có món được giá hơn.' },
+  { image: 'suc', name: 'Giữ sức', touch: 'Hết sức thì ăn bánh trong giỏ, chiều ăn cơm với ba má, tối vô nhà ngủ.', keys: 'Hết sức thì ăn bánh trong giỏ (phím B), chiều ăn cơm với ba má, tối vô nhà ngủ.' },
+];

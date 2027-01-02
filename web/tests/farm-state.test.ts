@@ -137,12 +137,12 @@ describe('pests', () => {
     }
   });
 
-  it('stop growth, and eat the plant on the third night', () => {
+  it('stop growth, and eat the plant on the fifth night', () => {
     const state = farm();
     Object.assign(state.plots[0], { tilled: true, crop: 'bap', watered: true, pest: 'chuot' });
     state.sleep();
     expect(state.plots[0]).toMatchObject({ growth: 0, pestNights: 1 });
-    state.sleep();
+    for (let night = 2; night < 5; night++) expect(state.sleep().eaten).toEqual([]);
     expect(state.sleep().eaten).toEqual(['bap']);
     expect(state.plots[0]).toMatchObject({ tilled: true, crop: null, pest: null, fed: null });
   });
@@ -285,7 +285,7 @@ describe('basket and trade', () => {
     const state = farm();
     state.goods.ca_phe = 1;
     expect(state.eat('ca_phe')).toBe(false);
-    state.energy = 20;
+    state.energy = MAX_ENERGY - 10;
     expect(state.eat('ca_phe')).toBe(true);
     expect(state.energy).toBe(MAX_ENERGY);
     expect(state.eat('ca_phe')).toBe(false);
@@ -314,7 +314,7 @@ describe('basket and trade', () => {
 
 describe('gathering', () => {
   it('has four finds a day, six after a storm, each taken once, and new ones tomorrow', () => {
-    for (let day = 1; day < 60; day++) expect(forageOn(day).filter(Boolean)).toHaveLength(weatherOn(day) === 'dong' ? 6 : 4);
+    for (let day = 1; day < 60; day++) expect(forageOn(day).slice(0, 8).filter(Boolean)).toHaveLength(weatherOn(day) === 'dong' ? 6 : 4);
     const state = farm();
     const spot = forageOn(1).findIndex(Boolean);
     const found = state.forage(spot)!;
@@ -326,7 +326,7 @@ describe('gathering', () => {
   });
 
   it('brings every kind within three days', () => {
-    expect(new Set([1, 2, 3].flatMap((day) => forageOn(day).filter(Boolean))).size).toBe(3);
+    expect(new Set([1, 2, 3].flatMap((day) => forageOn(day).slice(0, 8).filter(Boolean))).size).toBe(3);
   });
 });
 

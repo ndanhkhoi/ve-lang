@@ -30,8 +30,7 @@
     <p id="hint" role="status"><span id="hint-text"></span></p>
     <div id="corner">
       <button id="bag-open" aria-label="Giỏ đồ"><img src="items/gio.webp" alt=""><kbd>B</kbd><small>Giỏ</small></button>
-      <button id="guide" aria-label="Mũi tên chỉ đường"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m-6 6 6-6.500 6 6.500"/></svg><small>Chỉ đường</small></button>
-      <button id="mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg><small>Tiếng</small></button>
+      <button id="pause-open" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg><small>Menu</small></button>
     </div>
     <div id="stick"><i></i></div>
     <div id="hotbar"><div id="bar" class="scrolls" role="radiogroup" aria-label="Đang cầm"></div><span id="held"></span></div>
@@ -57,7 +56,11 @@
     <p class="lead">Bỏ phố về miệt vườn, lo mảnh vườn cho ba má nghỉ ngơi.</p>
     <p id="progress"><span>Đang tải</span><span class="bar"><i></i></span></p>
     <div id="menu" hidden>
-      <button id="resume" class="wood gold" hidden></button>
+      <div id="saved" hidden>
+        <div class="farm"><img alt=""><p><b></b><span></span></p></div>
+        <button id="resume" class="wood gold" type="button">Chơi tiếp</button>
+        <button id="restart" type="button">Làm lại từ đầu</button>
+      </div>
       <form id="new">
         <fieldset id="who" aria-label="Bạn là nam hay nữ">
           <label><input type="radio" name="gender" value="nu" checked><img src="portraits/nu.webp" alt=""><span>Nữ</span></label>
@@ -70,10 +73,17 @@
           <button class="wood green">Bắt đầu</button>
         </div>
         </div>
-        <p id="warning"></p>
+        <button id="back" type="button" hidden>Thôi, quay lại vườn cũ</button>
       </form>
     </div>
     <p id="failed" hidden></p>
+    <div id="sure" role="alertdialog" aria-labelledby="sure-title" aria-describedby="sure-text" hidden>
+      <div class="paper">
+        <b id="sure-title"></b>
+        <p id="sure-text"></p>
+        <div class="row"><button id="sure-yes" class="wood">Bỏ, làm lại</button><button id="sure-no" class="wood green">Giữ vườn cũ</button></div>
+      </div>
+    </div>
     <details class="credit"><summary>Giới thiệu</summary><p>Khối 3D: TRELLIS.2. Động tác: OpenGame Game Character Database. Vật liệu, bầu trời: Poly Haven. <span id="version"></span></p></details>
   </section>
   </div>
@@ -89,9 +99,9 @@
       <p class="install-note">Đã cài rồi? Bạn mở game từ biểu tượng trên màn hình chính nghen.</p>
     </div>
   </section>
-  <div class="sheet" id="rotate" role="alert"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="42" y="18" width="36" height="66" rx="7"/><path d="M20 78a46 46 0 0 0 46 26m0 0-9-8m9 8-10 7"/></svg><b>Xoay ngang để chơi</b><span>Nếu máy không tự xoay, bạn tắt khóa xoay màn hình giúp nghen.</span></div>
-  <div class="sheet" id="resize" role="alert"><b>Cửa sổ hơi nhỏ</b><span>Bạn kéo cửa sổ rộng ra, ít nhất 640×360, rồi chơi tiếp.</span></div>
-  <div class="sheet" id="update" role="alert" hidden><b>Đang cập nhật bản mới</b><span>Vườn đã lưu rồi, chờ chút xíu là chơi tiếp được.</span></div>
+  <div class="sheet" id="rotate" role="alert"><img class="mark" src="ui/logo.webp" alt="Về Làng"><div class="paper"><div class="phone" aria-hidden="true"><i></i></div><b>Xoay ngang để chơi</b><p>Máy không tự xoay thì bạn tắt khóa xoay màn hình giúp nghen.</p></div></div>
+  <div class="sheet" id="resize" role="alert"><img class="mark" src="ui/logo.webp" alt="Về Làng"><div class="paper"><b>Cửa sổ hơi nhỏ</b><p>Bạn kéo cửa sổ rộng ra, ít nhất 640×360, rồi chơi tiếp.</p></div></div>
+  <div class="sheet" id="update" role="alert" hidden><img class="mark" src="ui/logo.webp" alt="Về Làng"><div class="paper"><b>Đang cập nhật bản mới</b><p>Vườn đã lưu rồi, chờ chút xíu là chơi tiếp.</p><div class="bar"><i></i></div></div></div>
   <div id="story"><img alt=""><img alt=""><p role="status"></p></div>
   <script type="module" src="/src/main.ts"></script>
 </body>

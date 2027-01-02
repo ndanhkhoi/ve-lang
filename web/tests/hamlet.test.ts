@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CROP_IDS, CROPS, FarmState, isCrop, QUESTS, sellPrice } from '../src/farm-state';
-import { CLOSER, DECOR, DECOR_IDS, hotGoods, marketOpen, marketPrice, PAGES, requestOn } from '../src/hamlet';
+import { CROP_IDS, CROPS, FarmState, forageOn, isCrop, QUESTS, sellPrice } from '../src/farm-state';
+import { CLOSER, DECOR, DECOR_IDS, hotGoods, marketOpen, marketPrice, PAGES, REPAIR_IDS, requestOn } from '../src/hamlet';
 import { FISH_IDS } from '../src/river';
 
 const settled = () => Object.assign(new FarmState('Út'), { quest: QUESTS.length, earned: 800, day: 20 });
@@ -118,4 +118,85 @@ describe('book and yard', () => {
     expect([farm.hearts.ma, farm.hearts.ba, farm.helped]).toEqual([0, 0, 0]);
     expect(farm.decor).toEqual(['mai']);
   });
+});
+
+describe('supper with ba má', () => {
+  const evening = () => Object.assign(settled(), { minute: 18 * 60, helped: 20, energy: 5 });
+  it('is eaten once, only in the evening, with something from the basket', () => {
+    const farm = evening();
+    expect(farm.dine('ca')).toBeNull();
+    farm.harvest.ca = 2;
+    farm.minute = 12 * 60;
+    expect(farm.dine('ca')).toBeNull();
+    farm.minute = 18 * 60;
+    expect(farm.dine('ca')).not.toBeNull();
+    expect([farm.harvest.ca, farm.energy, farm.hearts.ma, farm.hearts.ba]).toEqual([1, 15, 4, 4]);
+    expect(farm.dine('ca')).toBeNull();
+  });
+  it('gives a better start the next morning, and a treat every fifth time', () => {
+    const farm = evening();
+    farm.harvest.ca = 9;
+    for (let i = 1; i <= 5; i++) {
+      farm.minute = 18 * 60;
+      farm.helped = farm.day;
+      expect(farm.dine('ca')!.treat).toBe(i === 5);
+      farm.sleep();
+      expect(farm.energy).toBe(farm.maxEnergy + 5);
+      expect(FarmState.parse(JSON.stringify(farm))).toEqual(farm);
+    }
+    expect(farm.goods.ca_phe).toBe(1);
+    farm.sleep();
+    expect(farm.energy).toBe(farm.maxEnergy);
+  });
+});
+
+describe('the big boat', () => {
+  it('is heard of from Thursday, comes at the weekend and stays the same all the while', () => {
+    const farm = settled();
+    for (let week = 1; week < 30; week++) {
+      const seen = [0, 1, 2, 3, 4, 5, 6].map((d) => { farm.day = week * 7 + d + 1; farm.earned += 7; return JSON.stringify(farm.order); });
+      expect(seen.slice(0, 3)).toEqual(['null', 'null', 'null']);
+      expect(new Set(seen.slice(3)).size).toBe(1);
+      const { items } = farm.order!;
+      expect(new Set(items.map((i) => i.want)).size).toBe(3);
+    }
+  });
+  it('pays double, once a week', () => {
+    const farm = Object.assign(settled(), { day: 20 });
+    const order = farm.order!;
+    expect(farm.ship()).toBeNull();
+    for (const { want, amount } of order.items) if (isCrop(want)) farm.harvest[want] += amount; else farm.goods[want] += amount;
+    const before = farm.money;
+    expect(farm.ship()!.order).toEqual(order);
+    expect(farm.money - before).toBe(order.items.reduce((sum, { want, amount }) => sum + sellPrice(want) * amount * 2, 0));
+    expect(farm.order).toBeNull();
+    farm.day = 21;
+    expect(farm.order).toBeNull();
+    farm.day = 25;
+    expect(farm.order).not.toBeNull();
+  });
+});
+
+it('mends the house in order, each time for a little more strength', () => {
+  const farm = Object.assign(settled(), { money: 399 });
+  const before = farm.maxEnergy;
+  expect(farm.repair()).toBeNull();
+  farm.money = 100000;
+  expect(REPAIR_IDS.map(() => farm.repair())).toEqual(REPAIR_IDS);
+  expect(farm.repair()).toBeNull();
+  expect(farm.maxEnergy).toBe(before + REPAIR_IDS.length * 3);
+  expect(FarmState.parse(JSON.stringify(farm))).toEqual(farm);
+});
+
+it('has lilies out in the fields in the morning only, crabs after rain, and all of them within two weeks', () => {
+  const kinds = new Set<string>();
+  for (let day = 1; day < 15; day++) for (const id of forageOn(day).slice(8)) if (id) kinds.add(id);
+  expect(kinds).toEqual(new Set(['bong_sung', 'cua', 'nam_rom']));
+  const day = Array.from({ length: 60 }, (_, i) => i + 1).find((d) => forageOn(d).slice(8).includes('bong_sung'))!;
+  const farm = Object.assign(settled(), { day });
+  const spot = forageOn(day).lastIndexOf('bong_sung');
+  farm.minute = 13 * 60;
+  expect(farm.forage(spot)).toBeNull();
+  farm.minute = 7 * 60;
+  expect(farm.forage(spot)).toBe('bong_sung');
 });

@@ -1,11 +1,11 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, type LoadingManager, type Material,
-  Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, Vector3,
+  Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, type LoadingManager, type Material,
+  Matrix4, Mesh, MeshStandardMaterial, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RepeatWrapping, Scene, Sphere, Vector3,
 } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CROPS, type CropId, type FarmState, forageOn, type GoodId } from './farm-state';
+import { CROPS, type CropId, type FarmState, forageOn, type GoodId, stillThere } from './farm-state';
 import {
-  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, LOG_BRIDGE, NEIGHBOURS, ORCHARD, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
+  ALTARS, BASINS, BICYCLES, CLOTHES, COOP, DECOR_SPOTS, FORAGE_PLACES, MARKET_BOATS, STALLS, BRIDGE, HAMMOCK, PORCH_FLOOR, LANE, lilyBeside, LOG_BRIDGE, NEIGHBOURS, ORCHARD, PADDY_LEVEL, WALLS, BRIDGE_SPANS, DOCK, DRYING, DRYING_HIGH, floorHeight, groundHeight, HALF_WIDTH, HAYSTACK, HEDGE, HOUSE, JARS, KITCHEN, paddy, PALMS, placed, PLOTS, type Point, PORCH, shore, smoothstep, SPOTS, TARPS, TEA, TRAPS, TRELLIS, water, WATER_LEVEL,
 } from './layout';
 import { clock } from './clock';
 import { bankMap, giveSway, halvePictures, inMetres, landMaterial, leaves, Textures, thinNear, waterMaterial } from './materials';
@@ -16,6 +16,7 @@ import { buildHouse } from './house';
 import { nature } from './look';
 import { Passing } from './passing';
 import { cropPicture, type TreeId, treePicture } from './pictures';
+import { Repairs } from './repairs';
 import { random, Shape } from './shapes';
 import { ring, touch } from './touch';
 import { Village } from './village';
@@ -47,7 +48,7 @@ export class World {
   private crops: Mesh[] = [];
   private tall: boolean[] = [];
   private pests: Mesh[] = [];
-  private finds: Partial<Record<GoodId, Mesh | InstancedMesh>>[] = [];
+  private finds: Partial<Record<GoodId, Object3D>>[] = [];
   private fedMarks: Mesh[] = [];
   private dry: MeshStandardMaterial;
   private wet: MeshStandardMaterial;
@@ -68,6 +69,7 @@ export class World {
 
   constructor(private scene: Scene, manager: LoadingManager, private models: GLTFLoader, private light: boolean) {
     this.textures = new Textures(manager, light);
+    this.repairs = new Repairs(scene, (file, into) => this.model(file, into));
     this.dry = this.textures.surface('soil', 1.5, { color: '#f2d3ae' });
     this.wet = this.textures.surface('soil', 1.5, { color: '#a37c5a', roughness: 0.62 });
     this.ripe = leaves(0.05, 0.8, { map: this.textures.load('../plants/crops', true), alphaTest: 0.45, roughness: 0.85, color: '#d2d2cc' });
@@ -104,6 +106,7 @@ export class World {
       this.scene.add(stand);
       this.model(id, stand);
     }
+    this.repairs.show(state.repairs);
     state.plots.forEach((plot, i) => {
       this.soil[i].visible = plot.tilled;
       this.soil[i].material = plot.watered ? this.wet : this.dry;
@@ -124,7 +127,9 @@ export class World {
     });
     const today = forageOn(state.day);
     this.finds.forEach((kinds, i) => {
-      for (const [id, mesh] of Object.entries(kinds)) mesh.visible = today[i] === id && !state.foraged.includes(i);
+      const id = today[i];
+      if ((id === 'bong_sung' || id === 'cua' || id === 'nam_rom') && !kinds[id]) this.showFieldFind(i, id);
+      for (const [id, mesh] of Object.entries(kinds)) mesh.visible = today[i] === id && stillThere(id as GoodId, state.hour) && !state.foraged.includes(i);
     });
   }
 
@@ -147,6 +152,9 @@ export class World {
       if (thing instanceof InstancedMesh) thing.position.z = 0.3 * Math.sin(clock.value * 0.11);
     }
     this.passing.update(delta, hour, dark, nature.wind.value);
+    this.repairs.light(dark);
+    // Water lilies close before noon.
+    for (const { bong_sung } of this.finds) if (bong_sung?.visible && !stillThere('bong_sung', hour)) bong_sung.visible = false;
     if (this.lantern) this.lantern.emissiveIntensity = Math.min(1, Math.max(0, (dark - 0.15) * 2)) * 2.4;
     this.village.light(dark);
     const t = clock.value;
@@ -238,7 +246,25 @@ export class World {
     geometry.setAttribute('ground', new BufferAttribute(new Float32Array(ground), 2));
     geometry.setIndex(index);
     geometry.computeVertexNormals();
-    this.add(geometry, landMaterial(this.textures), { cast: false });
+    // Cut into squares that share the same points, so only what is in view gets drawn.
+    const material = landMaterial(this.textures);
+    const squares = new Map<string, number[]>();
+    for (let i = 0; i < index.length; i += 6) {
+      const k = index[i + 1];
+      const key = `${Math.floor(position[k * 3] / 32)},${Math.floor(position[k * 3 + 2] / 32)}`;
+      if (!squares.has(key)) squares.set(key, []);
+      squares.get(key)!.push(...index.slice(i, i + 6));
+    }
+    for (const own of squares.values()) {
+      const part = new BufferGeometry();
+      for (const [name, values] of Object.entries(geometry.attributes)) part.setAttribute(name, values);
+      part.setIndex(own);
+      const box = new Box3();
+      for (const k of own) box.expandByPoint(V(position[k * 3], position[k * 3 + 1], position[k * 3 + 2]));
+      part.boundingBox = box;
+      part.boundingSphere = box.getBoundingSphere(new Sphere());
+      this.add(part, material, { cast: false });
+    }
   }
 
   private buildWater(): void {
@@ -362,6 +388,7 @@ export class World {
     this.passing = new Passing(this.scene, (into) => this.model('melon-boat', into));
   }
 
+  private repairs: Repairs;
   private decorated = new Set<DecorId>();
   private lantern: MeshStandardMaterial | null = null;
   private made = new Map<string, Promise<Group>>();
@@ -374,6 +401,8 @@ export class World {
         if (this.light) halvePictures(scene);
         scene.traverse((node) => {
           node.castShadow = node.receiveShadow = node instanceof Mesh;
+          // Carved from a very warm picture; cooler here, to sit with the house.
+          if (file === 'cong-la' && node instanceof Mesh) (node.material as MeshStandardMaterial).color.setRGB(0.8, 0.88, 0.98);
           // Paper lanterns shine with their own colours after dark.
           if (file === 'd-long-den' && node instanceof Mesh) {
             const paper = node.material as MeshStandardMaterial;
@@ -547,6 +576,22 @@ export class World {
         });
       });
     });
+  }
+
+  /** What can be found out in the fields; each is only fetched on a day that has it. */
+  private showFieldFind(i: number, id: 'bong_sung' | 'cua' | 'nam_rom'): void {
+    const stand = new Group();
+    let p = FORAGE_PLACES[i];
+    let high = groundHeight(p) + 0.01;
+    if (id === 'bong_sung') {
+      p = lilyBeside(p);
+      high = PADDY_LEVEL + 0.01;
+    }
+    stand.position.set(p.x, high, p.z);
+    stand.rotation.y = i * 1.9;
+    this.scene.add(stand);
+    this.model({ bong_sung: 'bong-sung', cua: 'cua', nam_rom: 'nam-rom' }[id], stand);
+    this.finds[i][id] = stand;
   }
 
   /** Hook lines on bent canes, and a net on two poles with its row of floats. */

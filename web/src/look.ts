@@ -63,11 +63,25 @@ export function setLook(renderer: WebGLRenderer): void {
   // Whatever stands between the camera and the player thins out to a fine grain.
   edit('clipping_planes_fragment', '#if NUM_CLIPPING_PLANES > 0', /* glsl */ `
     #if defined( USE_FOG ) && ! defined( PERSON )
-    if ( sight.w > 0.0 && vFogPlace.y > sight.y - 0.4 ) {
+    #ifdef TRUNK
+    if ( sight.w > 0.0 ) {
+    #else
+    if ( sight.w > 0.0 && vFogPlace.y > sight.y - 0.95 ) {
+    #endif
       vec3 look = sight.xyz - cameraPosition;
       float far = dot( vFogPlace - cameraPosition, look ) / dot( look, look );
-      float aside = length( vFogPlace - cameraPosition - look * far );
+      vec3 off = vFogPlace - cameraPosition - look * far;
+      // A trunk goes as a whole; a stump left standing would look sawn off.
+      #ifdef TRUNK
+      float aside = length( off.xz ) * 1.5;
+      #else
+      float aside = length( off );
+      #endif
       float cover = ( 1.0 - smoothstep( sight.w * 0.55, sight.w, aside ) ) * ( 1.0 - smoothstep( 0.74, 0.86, far ) );
+      // Close to the camera even the foot of a trunk gives way; near the player only what is above the knee.
+      #ifndef TRUNK
+      if ( vFogPlace.y < sight.y - 0.4 ) cover *= 1.0 - smoothstep( 0.5, 0.7, far );
+      #endif
       if ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) < cover * 0.9 ) discard;
     }
     #endif
